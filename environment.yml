@@ -9,8 +9,8 @@ dependencies:
   - pytorch-cuda=12.1
   - torchaudio
   - torchvision
+  - tensorboard
   - cachetools
-  - gymnasium=0.28.1
   - imageio
   - matplotlib
   - networkx
@@ -20,7 +20,9 @@ dependencies:
   - pip:
     - trimesh
     - CacheToolsUtils
-    - mujoco
+    - mujoco=2.3.7
     - stable-baselines3>=2.0.0
     - opencv-python
-#    - git+https://github.com/trieschlab/MIMo.git
+    - git+https://github.com/marcogfedozzi/MIMo.git
+    # - MIMo # cloned locally to 
+    - gymnasium=0.28.1
