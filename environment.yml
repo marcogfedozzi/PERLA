@@ -1,0 +1,26 @@
+name: bbr-env
+channels:
+  - defaults
+  - pytorch
+  - nvidia
+dependencies:
+  - python=3.10
+  - pytorch
+  - pytorch-cuda=12.1
+  - torchaudio
+  - torchvision
+  - cachetools
+  - gymnasium=0.28.1
+  - imageio
+  - matplotlib
+  - networkx
+  - numpy
+  - rtree
+  - scipy
+  - pip:
+    - trimesh
+    - CacheToolsUtils
+    - mujoco
+    - stable-baselines3>=2.0.0
+    - opencv-python
+#    - git+https://github.com/trieschlab/MIMo.git

@@ -1,0 +1,3 @@
+[submodule "MIMo"]
+  path = MIMo
+  url = git@github.com:marcogfedozzi/MIMo.git
