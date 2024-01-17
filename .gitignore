@@ -1,3 +1,11 @@
+
+## Saved Models ##
 models
 
+
+## Logs ##
 MUJOCO_LOG.TXT
+
+
+## Conda Environment
+.env

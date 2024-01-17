@@ -20,9 +20,9 @@ dependencies:
   - pip:
     - trimesh
     - CacheToolsUtils
-    - mujoco=2.3.7
+    - mujoco==2.3.7
     - stable-baselines3>=2.0.0
     - opencv-python
     - git+https://github.com/marcogfedozzi/MIMo.git
     # - MIMo # cloned locally to 
-    - gymnasium=0.28.1
+    - gymnasium==0.28.1
