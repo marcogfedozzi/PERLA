@@ -9,3 +9,8 @@ MUJOCO_LOG.TXT
 
 ## Conda Environment
 .env
+
+## Python Package
+
+__pycache__
+*.egg-info

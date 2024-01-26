@@ -1,0 +1,89 @@
+""" Simple script to view the showroom. We perform no training and MIMo takes no actions.
+"""
+
+import gymnasium as gym
+import time
+import numpy as np
+import mimoEnv
+from mimoEnv.envs.mimo_env import SCENE_DIRECTORY, DEFAULT_VISION_PARAMS
+from mimoVision.vision import LogPolarVision
+import os
+from cv2 import (imshow, waitKey, warpPolar,
+                 cvtColor, COLOR_RGB2BGR,
+                 WARP_INVERSE_MAP, WARP_POLAR_LOG, WARP_FILL_OUTLIERS,
+                 INTER_NEAREST)
+
+import babybotreprise as bbr
+
+SELFBODY_XML = os.path.join(SCENE_DIRECTORY, "selfbody_scene_mocapgaze.xml")
+
+LOGPOLAR_VISION_PARAMS = {
+    "eye_left":     {"width": 256, "height": 256, 'maxRadius': 128}, #  'logFraction': 0.125},
+    "eye_right":    {"width": 256, "height": 256, 'maxRadius': 128},
+}
+
+def show_eye(obs, left=True):
+    eye = 'left' if left else 'right'
+
+    lpcart = warpPolar(obs[f'eye_{eye}'], (256, 256), (128, 128), 128, WARP_INVERSE_MAP+WARP_POLAR_LOG+WARP_FILL_OUTLIERS+INTER_NEAREST)
+
+    imshow(f'eye_{eye}_lp', cvtColor(obs[f'eye_{eye}'], COLOR_RGB2BGR))
+    imshow(f'eye_{eye}_cart', 
+        cvtColor(lpcart, COLOR_RGB2BGR)
+    )
+
+    return lpcart
+
+
+def show_chroma(img):
+    h, w, c = img.shape
+
+    new_img = np.zeros((2*h, 2*w, 1), dtype=np.uint8)
+    new_img[:h, :w, :] = (img[:, :, 0:1]*255).astype(np.uint8)
+    new_img[:h, w:, :] = (img[:, :, 1:2]*255).astype(np.uint8)
+    new_img[h:, :w, :] = (img[:, :, 2:3]*255).astype(np.uint8)
+    new_img[h:, w:, :] = (img[:, :, 3:4]*255).astype(np.uint8)
+
+    imshow('chroma', new_img)
+
+
+def main():
+    """ Creates the environment and takes 200 time steps. MIMo takes no actions.
+    The environment is rendered to an interactive window.
+    """
+
+    v1hs = bbr.vision.V1HS(border_type="wrap_const", 
+    #                       inner_dog_sigma=3.0, outer_dog_sigma=11.0, 
+    #                       inner_dog_size=15, outer_dog_size=33
+    )
+
+
+    env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, vision_class=LogPolarVision, vision_params=LOGPOLAR_VISION_PARAMS)
+    #env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, vision_params=DEFAULT_VISION_PARAMS)
+
+    max_steps = 20000
+
+    _ = env.reset()
+
+
+    start = time.time()
+    for step in range(max_steps):
+        action = np.zeros(env.action_space.shape)
+        obs, reward, done, trunc, info = env.step(action)
+        env.render()
+
+        lpcart = show_eye(obs, left=True)
+
+        #show_chroma(v1hs(obs['eye_left']))
+        show_chroma(v1hs(lpcart))
+
+        waitKey(1)
+        # if done or trunc:
+        #     env.reset()
+
+    print("Elapsed time: ", time.time() - start, "Simulation time:", max_steps*env.dt)
+    env.close()
+
+
+if __name__ == "__main__":
+    main()
