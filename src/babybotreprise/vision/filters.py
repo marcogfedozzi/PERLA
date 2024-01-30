@@ -58,9 +58,12 @@ class V1HS():
         self._inner_gauss = cv.getGaussianKernel(ksize=inner_dog_size, sigma=inner_dog_sigma)
         self._outer_gauss = cv.getGaussianKernel(ksize=outer_dog_size, sigma=outer_dog_sigma)
 
-        self._filter = lambda img, filter: \
+        self._sep_filter = lambda img, filter: \
                 cv.sepFilter2D(img, ddepth=-1, kernelX=filter, kernelY=filter, 
                     borderType=cv.BORDER_ISOLATED)
+        
+        # Gabor filter
+        # TODO
 
         self.chroma_weight = chroma_weight
         self.orientation_weight = orientation_weight
@@ -108,7 +111,7 @@ class V1HS():
         Of these filtered images, the one with the highest maxima is returned, after
         weighting each map by a fixed coefficient.
 
-        Color filtering is based on double opponent cells of Red vs Green and Blue vs Yellow,
+        Color filtering is based on single and double opponent cells of Red vs Green and Blue vs Yellow,
         See:    Shapley, Robert, and Michael J. Hawken. "Color in the cortex: single-and double-opponent cells."
                 Vision research 51.7 (2011): 701-717.
         """
@@ -126,13 +129,16 @@ class V1HS():
         _b = img[:,:,2]
         _y = (_r + _g) / 2
 
-        _rg = (self._filter(_r, self._inner_gauss) - self._filter(_g, self._outer_gauss) + 1) / 2 # rescale to [0, 1]
+        ## Single Opponent Cells
+        # spatial tuning is a gaussian for every color channel
+        # color channels interact with each other through a difference of gaussians 
+        _rg = (self._sep_filter(_r, self._inner_gauss) - self._sep_filter(_g, self._outer_gauss) + 1) / 2 # rescale to [0, 1]
         
-        _gr = (self._filter(_g, self._inner_gauss) - self._filter(_r, self._outer_gauss) + 1) / 2
+        _gr = (self._sep_filter(_g, self._inner_gauss) - self._sep_filter(_r, self._outer_gauss) + 1) / 2
         
-        _by = (self._filter(_b, self._inner_gauss) - self._filter(_y, self._outer_gauss) + 1) / 2
+        _by = (self._sep_filter(_b, self._inner_gauss) - self._sep_filter(_y, self._outer_gauss) + 1) / 2
         
-        _yb = (self._filter(_y, self._inner_gauss) - self._filter(_b, self._outer_gauss) + 1) / 2
+        _yb = (self._sep_filter(_y, self._inner_gauss) - self._sep_filter(_b, self._outer_gauss) + 1) / 2
         
         chroma_img = self.chroma_weight * np.stack([_rg, _gr, _by, _yb], axis=-1) # [h, w, 4]
 

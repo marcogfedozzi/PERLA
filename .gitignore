@@ -14,3 +14,8 @@ MUJOCO_LOG.TXT
 
 __pycache__
 *.egg-info
+
+## Imgs
+
+*.jpg
+*.png
