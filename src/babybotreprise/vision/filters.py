@@ -11,8 +11,8 @@ import numpy as np
 from numpy.typing import NDArray
 
 from functools import partial
-from typing import Callable
-
+from typing import Callable, TypedDict, Dict
+from babybotreprise.vision.types import GaussParams, GaborParams
 
 class V1HS():
     _border_dict = {
@@ -21,10 +21,10 @@ class V1HS():
         "wrap": cv.BORDER_WRAP,
         "wrap_const": None
     }
-    def __init__(self, dog_ratio=5, border_type=None, 
-                inner_dog_size=5, outer_dog_size=25, 
-                inner_dog_sigma=1, outer_dog_sigma=5,
-                chroma_weight=1, orientation_weight=1, motion_weight=1,
+    def __init__(self,
+                chroma_params:      Dict[str, float],
+                orientation_params: Dict[str, float],
+                border_type=None, motion_weight=1,
                 chroma_orientation_weight=1, orientation_motion_weight=1
                 ) -> None:
         """
@@ -36,7 +36,6 @@ class V1HS():
 
         self.previous_image = None
 
-        self.dog_ratio = dog_ratio
 
         self.border_type = "const" if border_type is None else border_type
         
@@ -48,6 +47,10 @@ class V1HS():
         else:
             _w_func = cv.copyMakeBorder
 
+        ## TODO ##
+        # check consistency among filter sizes and use the larger one as the border size    
+        outer_dog_size = chroma_params["outer_gauss_params"]["ksize"]
+
         self.border_len = (outer_dog_size - 1) // 2 
         
         self._make_border: Callable[[NDArray,], NDArray] = partial(
@@ -55,18 +58,12 @@ class V1HS():
             top=self.border_len, bottom=self.border_len,
             left=self.border_len, right=self.border_len)
 
-        self._inner_gauss = cv.getGaussianKernel(ksize=inner_dog_size, sigma=inner_dog_sigma)
-        self._outer_gauss = cv.getGaussianKernel(ksize=outer_dog_size, sigma=outer_dog_sigma)
-
-        self._sep_filter = lambda img, filter: \
-                cv.sepFilter2D(img, ddepth=-1, kernelX=filter, kernelY=filter, 
-                    borderType=cv.BORDER_ISOLATED)
+        ## Chroma filter ##
+        self.chroma_filter = ChromaFilter(**chroma_params)
         
-        # Gabor filter
-        # TODO
+        # Orientation filter
+        self.orientation_filter = OrientationFilter(**orientation_params)
 
-        self.chroma_weight = chroma_weight
-        self.orientation_weight = orientation_weight
         self.motion_weight = motion_weight
         self.chroma_orientation_weight = chroma_orientation_weight
         self.orientation_motion_weight = orientation_motion_weight
@@ -86,7 +83,7 @@ class V1HS():
 
         return img
 
-    def __call__(self, img) -> Any:
+    def __call__(self, img: NDArray) -> Any:
         """Return saliency map of input image after performing filtering inspired by V1HS theory.
 
         Args:
@@ -116,35 +113,19 @@ class V1HS():
                 Vision research 51.7 (2011): 701-717.
         """
         # NOTE: compute entropy of each image to see whether it's a better metric than maxima
+        # or maybe just rescale the maximum by the entropy of the image?
 
-        img = img / 255.0 # rescale to [0, 1]
+        img = (img/255).astype(np.float32) # convert to float32
 
         img = self._make_border(img)
 
-        # Color filtering
-        # NOTE: do not "DoG" the image yet, as it is needed for the other filters
-        # it will be DOG'd later with the rest
-        _r = img[:,:,0]
-        _g = img[:,:,1]
-        _b = img[:,:,2]
-        _y = (_r + _g) / 2
+        ## Color filtering ##
 
-        ## Single Opponent Cells
-        # spatial tuning is a gaussian for every color channel
-        # color channels interact with each other through a difference of gaussians 
-        _rg = (self._sep_filter(_r, self._inner_gauss) - self._sep_filter(_g, self._outer_gauss) + 1) / 2 # rescale to [0, 1]
-        
-        _gr = (self._sep_filter(_g, self._inner_gauss) - self._sep_filter(_r, self._outer_gauss) + 1) / 2
-        
-        _by = (self._sep_filter(_b, self._inner_gauss) - self._sep_filter(_y, self._outer_gauss) + 1) / 2
-        
-        _yb = (self._sep_filter(_y, self._inner_gauss) - self._sep_filter(_b, self._outer_gauss) + 1) / 2
-        
-        chroma_img = self.chroma_weight * np.stack([_rg, _gr, _by, _yb], axis=-1) # [h, w, 4]
+        chroma_img = self.chroma_filter(img) # [h, w, 4]
 
         # Orientation filtering
         ...
-        orientation_img = ... # [h, w, 8] (8: directions of angles)
+        orientation_img = self.orientation_filter(img) # [h, w, n_theta*n_sigma] (e.g. 8: directions of angles, 3: sigmas = 24 maps)
 
         # Motion filtering
         ...
@@ -168,14 +149,158 @@ class V1HS():
         # compute the maxima of each map keeping only the best one at each
         # given moment?
 
+        saliency_bank = np.concatenate([chroma_img, orientation_img], axis=-1) # [h, w, n]
         saliency = ... # [h, w, 1]
 
         self.previous_image = img[self.border_len:-self.border_len, self.border_len:-self.border_len, :] # remove borders
+
         
-        return chroma_img # TMP
+        
+        return saliency_bank # TMP
     
-        return saliency
+        # return saliency
 
 
 # TODO: replicate operation with PyTorch computation only, to test differences in performances
     # https://pytorch.org/docs/stable/generated/torch.nn.functional.conv2d.html#torch.nn.functional.conv2d
+
+
+class _DoGFilter_DoubleOpponent:
+    def __init__(self, positive_gauss: GaussParams, negative_gauss: GaussParams, border_type=cv.BORDER_ISOLATED):
+        self.positive_kernel = cv.getGaussianKernel(**positive_gauss)
+        self.negative_kernel = cv.getGaussianKernel(**negative_gauss)
+        self.border_type = border_type
+
+    def __call__(self, img1, img2):
+        out =   cv.sepFilter2D(img1, ddepth=-1, kernelX=self.positive_kernel, kernelY=self.positive_kernel, 
+                    borderType=cv.BORDER_ISOLATED) - \
+                cv.sepFilter2D(img1, ddepth=-1, kernelX=self.negative_kernel, kernelY=self.negative_kernel, 
+                    borderType=cv.BORDER_ISOLATED)
+    
+        out = (out + 1) /2 # rescale to [0, 1]
+    
+        return out
+
+class _DoGFilter_SingleOpponent(_DoGFilter_DoubleOpponent):
+    def __call__(self, img) -> Any:
+        return super().__call__(img, img)
+
+def _get_kernel_bank(kernel_params: GaussParams | GaborParams, kernel_getter: Callable):
+    """
+    Generate a kernel bank based on the given kernel parameters.
+
+    Args:
+        kernel_params (GaussParams | GaborParams): The parameters for generating the kernels.
+        kernel_getter (Callable): A function that returns a kernel based on the given parameters.
+
+    Returns:
+        List: A list of kernels generated based on the given parameters.
+    """
+    
+    _kernel_bank = []
+    
+    def _rec_foo(key_list, tp):
+        if len(key_list) == 0:
+            _kernel_bank.append(kernel_getter(**tp))
+            return
+
+        k = key_list[0]
+        v = kernel_params[k]
+        if isinstance(v, list):
+            for vv in v:
+                tp[k] = vv
+                _rec_foo(key_list[1:], tp)
+        else:
+            tp[k] = v
+            _rec_foo(key_list[1:], tp)
+    
+    _rec_foo(list(kernel_params.keys()), {})
+    return _kernel_bank
+
+
+class ChromaFilter:
+
+    def __init__(self, 
+                inner_gauss_params: GaussParams = GaussParams(ksize=5,sigma=1),
+                outer_gauss_params: GaussParams = GaussParams(ksize=25,sigma=5)    , weight=1.0):
+
+        self.inner_kernel = cv.getGaussianKernel(**inner_gauss_params)
+        self.outer_kernel = cv.getGaussianKernel(**outer_gauss_params)
+
+        self._dog_filter = _DoGFilter_DoubleOpponent(positive_gauss=inner_gauss_params, negative_gauss=outer_gauss_params)
+        
+        self.weight = weight
+    
+    def __call__(self, img: NDArray) -> NDArray:
+
+        # NOTE: do not "DoG" the image yet, as it is needed for the other filters
+        # it will be DOG'd later with the rest
+        _r = img[:,:,0]
+        _g = img[:,:,1]
+        _b = img[:,:,2]
+        _y = (_r + _g) / 2
+
+        ## Single Opponent Cells
+        # spatial tuning is a gaussian for every color channel
+        # color channels interact with each other through a difference of gaussians 
+        _rg = self._dog_filter(_r, _g)
+        
+        _gr = self._dog_filter(_g, _r)
+        
+        _by = self._dog_filter(_b, _y)
+        
+        _yb = self._dog_filter(_y, _b)
+        
+        chroma_img = self.weight * np.stack([_rg, _gr, _by, _yb], axis=-1) # [h, w, 4]
+
+        return chroma_img
+    
+class OrientationFilter:
+
+    def __init__(self, gabor_params: GaborParams, 
+                inner_gauss_params: GaussParams = GaussParams(ksize=5,sigma=1),
+                outer_gauss_params: GaussParams = GaussParams(ksize=25,sigma=5),
+                 downsample_iter: int = 3, weight=1.0, border_type=cv.BORDER_REPLICATE,):
+        self.kernel_bank = _get_kernel_bank(gabor_params, cv.getGaborKernel) # [num_combinations, ksize, ksize]
+        self._dog_filter = _DoGFilter_SingleOpponent(positive_gauss=inner_gauss_params, negative_gauss=outer_gauss_params)
+        self.weight = weight
+        self.downsample_iter = downsample_iter
+
+        self.border_type = border_type
+    
+    
+    def _iso_orientation_suppression(self, img: NDArray) -> NDArray:
+        # 1. downsample image
+        img = cv.normalize(cv.pyrDown(img), None, 0, 1, cv.NORM_MINMAX, cv.CV_32F)
+
+        # 2. apply DoG to suppress activity of points close to each other
+        img = self._dog_filter(img)
+
+        return img
+
+    
+    def __call__(self, img) -> Any:
+        # Q: should I pyrDown it here? Shoould I assume it was downsampled before?
+        img_bank = np.zeros((img.shape[0], img.shape[1], len(self.kernel_bank)), dtype=img.dtype)
+
+        img = cv.cvtColor(img, cv.COLOR_RGB2GRAY)
+
+        for i, kernel in enumerate(self.kernel_bank):
+            img_bank[:,:,i] = cv.filter2D(img, -1, kernel, self.border_type) # would be great to parallelize this
+
+            for _ in range(self.downsample_iter):
+                # NOTE: I could avoid resizing up to fit the downsampled image
+                # by designing a custom function to compute the mean of each pixel
+                # in the original image... but I don't know how to do that in a way
+                # that is faster than just resizing the image
+
+                img_bank[:,:,i] += cv.resize(
+                    self._iso_orientation_suppression(img_bank[:,:,i]),
+                    dsize=img.shape[:2], interpolation=cv.INTER_NEAREST
+                )
+                # NOTE: if you want to weight the sum based on the entropy of the image
+                # to it befoer resizing it
+
+        img_bank = self.weight * img_bank / self.downsample_iter
+
+        return img_bank

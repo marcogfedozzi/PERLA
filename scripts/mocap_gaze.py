@@ -12,8 +12,13 @@ from cv2 import (imshow, waitKey, warpPolar,
                  cvtColor, COLOR_RGB2BGR,
                  WARP_INVERSE_MAP, WARP_POLAR_LOG, WARP_FILL_OUTLIERS,
                  INTER_NEAREST)
+import cv2 as cv
+
+from time import sleep
 
 import babybotreprise as bbr
+from babybotreprise.vision.types import GaussParams, GaborParams
+from math import ceil
 
 SELFBODY_XML = os.path.join(SCENE_DIRECTORY, "selfbody_scene_mocapgaze.xml")
 
@@ -22,10 +27,31 @@ LOGPOLAR_VISION_PARAMS = {
     "eye_right":    {"width": 256, "height": 256, 'maxRadius': 128},
 }
 
+NUM_THETAS = 4
+CHROMA_PARAMS = dict(
+    weight=1.0, 
+    inner_gauss_params=GaussParams(ksize=5,sigma=1), 
+    outer_gauss_params=GaussParams(ksize=25,sigma=5)
+)
+ORIENTATION_PARAMS = dict(
+    weight=1.0, 
+    gabor_params=GaborParams(
+        ksize=(21,21), 
+        #sigma=3,
+        #theta=0.0,
+        sigma=[1,2], # NOTE: roughly 1/5 of the size of the gaussian blur applied pre-V1SH 
+        theta=[2*np.pi *i/NUM_THETAS for i in range(NUM_THETAS)],
+        lambd=21, gamma=0.5, psi=np.pi/2),
+    inner_gauss_params=GaussParams(ksize=3,sigma=0.3), 
+    outer_gauss_params=GaussParams(ksize=7,sigma=1),
+    downsample_iter=5
+)
+
 def show_eye(obs, left=True):
     eye = 'left' if left else 'right'
 
-    lpcart = warpPolar(obs[f'eye_{eye}'], (256, 256), (128, 128), 128, WARP_INVERSE_MAP+WARP_POLAR_LOG+WARP_FILL_OUTLIERS+INTER_NEAREST)
+    lpcart = warpPolar(obs[f'eye_{eye}'], (256, 256), (128, 128), 128, 
+                       WARP_INVERSE_MAP+WARP_POLAR_LOG+WARP_FILL_OUTLIERS+INTER_NEAREST)
 
     imshow(f'eye_{eye}_lp', cvtColor(obs[f'eye_{eye}'], COLOR_RGB2BGR))
     imshow(f'eye_{eye}_cart', 
@@ -46,20 +72,43 @@ def show_chroma(img):
 
     imshow('chroma', new_img)
 
+def show_orientation(img):
+
+    h, w, c = img.shape
+
+    if c == 1:
+        imshow('orientation', (img[:, :, 0]*255).astype(np.uint8))
+        return
+    
+    h_2, w_2 = h//2, w//2
+
+    n_cols = 4
+    n_rows = ceil(c/n_cols)
+
+    new_img = np.zeros((n_rows*h//2, n_cols*w//2, 1), dtype=np.uint8)
+
+    for i in range(n_rows):
+        for j in range(n_cols):
+            if i*n_rows+j >= c:
+                break
+            new_img[i*h_2:(i+1)*h_2, j*w_2:(j+1)*w_2, 0] = (img[::2, ::2, i*n_cols+j]*255).astype(np.uint8)
+
+    imshow('orientation', new_img)
+
 
 def main():
     """ Creates the environment and takes 200 time steps. MIMo takes no actions.
     The environment is rendered to an interactive window.
     """
 
-    v1hs = bbr.vision.V1HS(border_type="wrap_const", 
-    #                       inner_dog_sigma=3.0, outer_dog_sigma=11.0, 
-    #                       inner_dog_size=15, outer_dog_size=33
+    v1hs = bbr.vision.V1HS(border_type="wrap_const",
+                        chroma_params=CHROMA_PARAMS,
+                        orientation_params=ORIENTATION_PARAMS,
     )
 
 
-    env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, vision_class=LogPolarVision, vision_params=LOGPOLAR_VISION_PARAMS)
-    #env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, vision_params=DEFAULT_VISION_PARAMS)
+    #env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, vision_class=LogPolarVision, vision_params=LOGPOLAR_VISION_PARAMS)
+    env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, vision_params=DEFAULT_VISION_PARAMS)
 
     max_steps = 20000
 
@@ -72,12 +121,22 @@ def main():
         obs, reward, done, trunc, info = env.step(action)
         env.render()
 
+        # TODO: add gaussian blur to image in infant model before filtering it 
+
+        for k in 'eye_left', 'eye_right':
+            obs[k] = cv.GaussianBlur(obs[k], (11,11), 0.0)
+
         lpcart = show_eye(obs, left=True)
 
-        #show_chroma(v1hs(obs['eye_left']))
-        show_chroma(v1hs(lpcart))
 
+        #show_chroma(v1hs(obs['eye_left']))
+        img_bank = v1hs(obs['eye_left'])
+
+        show_chroma(img_bank[:,:,:4])
+        show_orientation(img_bank[:,:,4:])
         waitKey(1)
+
+        
         # if done or trunc:
         #     env.reset()
 
