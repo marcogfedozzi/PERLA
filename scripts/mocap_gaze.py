@@ -32,9 +32,9 @@ LOGPOLAR_VISION_PARAMS = {
 NUM_THETAS = 4
 CHROMA_PARAMS = dict(
     weight=1.0, 
-    inner_sigma=1, 
-    outer_sigma=5,
-    kernel_size=25
+    inner_sigma=1, # 1
+    outer_sigma=5, # 5
+    kernel_size=15 # 15
 )
 ORIENTATION_PARAMS = dict(
     weight=1.0, 
@@ -68,11 +68,32 @@ def show_eye(obs, left=True):
 def show_chroma(img):
     h, w, c = img.shape
 
+    img = (img + 1) / 2  # normalize from [-1, 1] to [0, 1]
+
     new_img = np.zeros((2*h, 2*w, 1), dtype=np.uint8)
-    new_img[:h, :w, :] = (img[:, :, 0:1]*255).astype(np.uint8)
-    new_img[:h, w:, :] = (img[:, :, 1:2]*255).astype(np.uint8)
-    new_img[h:, :w, :] = (img[:, :, 2:3]*255).astype(np.uint8)
-    new_img[h:, w:, :] = (img[:, :, 3:4]*255).astype(np.uint8)
+    new_img[:h, :w, :] = (img[:, :, 0:1]*255).astype(np.uint8) # r+g-
+    new_img[:h, w:, :] = (img[:, :, 1:2]*255).astype(np.uint8) # g+r-
+    new_img[h:, :w, :] = (img[:, :, 2:3]*255).astype(np.uint8) # b+y-
+    new_img[h:, w:, :] = (img[:, :, 3:4]*255).astype(np.uint8) # y+b-
+
+    imshow('chroma', new_img)
+
+
+def _test_show_chroma(img):
+    h, w, c = img.shape
+
+    img = img / 2  # normalize from [-1, 1] to [0, 1]
+
+    new_img = np.zeros((2*h, 4*w, 1), dtype=np.uint8)
+    new_img[:h, :w, :]      = (img[:, :, 0:1]*255).astype(np.uint8) # r+
+    new_img[:h, w:2*w, :]   = (img[:, :, 3:4]*255).astype(np.uint8) # g-
+    new_img[:h, 2*w:3*w, :] = (img[:, :, 2:3]*255).astype(np.uint8) # g+
+    new_img[:h, -w:, :]     = (img[:, :, 1:2]*255).astype(np.uint8) # r-
+
+    new_img[h:, :w, :]      = (img[:, :, 4:5]*255).astype(np.uint8) # b+
+    new_img[h:, w:2*w, :]   = (img[:, :, 7: ]*255).astype(np.uint8) # y-
+    new_img[h:, 2*w:3*w, :] = (img[:, :, 6:7]*255).astype(np.uint8) # y+
+    new_img[h:, -w:, :]     = (img[:, :, 5:6]*255).astype(np.uint8) # b-
 
     imshow('chroma', new_img)
 
@@ -109,7 +130,6 @@ def main():
                         chroma_params=CHROMA_PARAMS,
                         orientation_params=ORIENTATION_PARAMS,
     )
-    print(v1hs.device)
 
     #env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, vision_class=LogPolarVision, vision_params=LOGPOLAR_VISION_PARAMS)
     env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, vision_params=DEFAULT_VISION_PARAMS)
@@ -134,9 +154,11 @@ def main():
 
 
         #show_chroma(v1hs(obs['eye_left']))
+        imshow('eye_left', cvtColor(obs['eye_left'], COLOR_RGB2BGR))
         img_bank = v1hs(obs['eye_left'])
 
         show_chroma(img_bank[:,:,:4])
+        #_test_show_chroma(img_bank)
         #show_orientation(img_bank[:,:,4:])
         waitKey(1)
 

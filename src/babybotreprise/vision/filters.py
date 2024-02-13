@@ -166,7 +166,10 @@ class V1HS():
         # self.previous_image = img[self.border_len:-self.border_len, self.border_len:-self.border_len, :] # remove borders
 
         
-        
+        #### NOTE ####
+        # remember to search for both the maxima and minima of the saliency map
+        # in order to account for symmetric patterns (e.g. chromatic (r+ - g-) = -(g- - r+) )
+        #### //// ####
         return saliency_bank # TMP
     
         # return saliency
@@ -212,23 +215,30 @@ class GaussianFilter(GaussianMeta, torch.nn.Conv2d):
         self.weight.data = kernel.unsqueeze(0).unsqueeze(0)
         self.weight.requires_grad = False
 
-class DoGFilter_SingleOpponent(GaussianMeta, torch.nn.Conv2d):
+class DoGFilter_SingleOpponent_SingleChannel(GaussianMeta, torch.nn.Conv2d):
     def __init__(self,
-                *args,
-                positive_sigma: float,
-                negative_sigma: float,
+                in_channels: int,
+                kernel_size: int,
+                sigma_positive: float = 1.0,
+                sigma_negative: float = 5.0,
+                padding: str = 'same',
+                padding_mode: str = 'reflect',
                 device: str | torch.device = "cpu",
                 dtype: torch.dtype = torch.float32,
                 **kwargs
         ) -> None:
         """The kernel is a Difference of Gaussians with one channel"""
 
-        super().__init__(*args, device=device, dtype=dtype, **kwargs, bias=False)
-
+        super().__init__(
+            in_channels, in_channels, kernel_size,
+            stride=1, padding=padding, padding_mode=padding_mode,
+            dilation=1, bias=False,
+            device=device, dtype=dtype, **kwargs
+        )
         kernel = torch.zeros(self.kernel_size, requires_grad=False)
 
-        kernel += self._get_gaussian_kernel(self.kernel_size[0], positive_sigma)
-        kernel -= self._get_gaussian_kernel(self.kernel_size[0], negative_sigma)
+        kernel += self._get_gaussian_kernel(self.kernel_size[0], sigma_positive)
+        kernel -= self._get_gaussian_kernel(self.kernel_size[0], sigma_negative)
 
         self.weight.data = kernel.unsqueeze(0).unsqueeze(0)
         self.weight.requires_grad = False
@@ -241,7 +251,7 @@ class DoGFilter_SingleOpponent(GaussianMeta, torch.nn.Conv2d):
         """
         return super().forward(x)
 
-class DoGFilter_DoubleOpponent(GaussianMeta, torch.nn.Conv2d):
+class DoGFilter_SingleOpponent_SplitChannels(GaussianMeta, torch.nn.Conv2d):
     def __init__(self,
                 in_channels: int,
                 kernel_size: int,
@@ -273,8 +283,9 @@ class DoGFilter_DoubleOpponent(GaussianMeta, torch.nn.Conv2d):
             requires_grad=False)
         
         self.weight.requires_grad = False
-        self.weight.data[0::2, :] += self._get_gaussian_kernel(self.kernel_size[0], sigma_positive)
-        self.weight.data[1::2, :] -= self._get_gaussian_kernel(self.kernel_size[0], sigma_negative)
+        self.weight.data[0::2, :] = self._get_gaussian_kernel(self.kernel_size[0], sigma_positive)
+        self.weight.data[1::2, :] = self._get_gaussian_kernel(self.kernel_size[0], sigma_negative)
+
 
         self.M = torch.zeros((self.out_channels, self.out_channels*2),
                             device=self.device, dtype=self.dtype,
@@ -285,6 +296,7 @@ class DoGFilter_DoubleOpponent(GaussianMeta, torch.nn.Conv2d):
             self.M[i, i*2] = 1
             j = (1+i//2) * self.out_channels - 2 * (i % 2) - 1 
             self.M[i, j] = -1
+        
 
     def forward(self, x):
         """
@@ -333,6 +345,13 @@ def _get_kernel_bank(kernel_params: GaussParams | GaborParams, kernel_getter: Ca
 
 
 class ChromaFilter(nn.Module):
+    """
+    Model of V1 single opponent cells for chrominance inspired by:
+
+    [Johnson, Elizabeth N., Michael J. Hawken, and Robert Shapley. 
+    "The orientation selectivity of color-responsive neurons in macaque V1." 
+    Journal of Neuroscience 28.32 (2008): 8096-8106.]
+    """
 
     def __init__(self, 
                 inner_sigma: float = 1.0, outer_sigma: float = 5.0, 
@@ -342,7 +361,7 @@ class ChromaFilter(nn.Module):
         
         super().__init__(**kwargs)
 
-        self._dog_filter = DoGFilter_DoubleOpponent(
+        self._dog_filter = DoGFilter_SingleOpponent_SplitChannels(
             in_channels=4, kernel_size=kernel_size,
             sigma_positive=inner_sigma, sigma_negative=outer_sigma,
             padding=0, device=device, dtype=dtype
@@ -352,7 +371,7 @@ class ChromaFilter(nn.Module):
     
     def forward(self, img: torch.Tensor) -> torch.Tensor:
         """
-        img: [3, h, w]
+        img: [(r,g,b), h, w]
         """
 
         # NOTE: do not "DoG" the image yet, as it is needed for the other filters
@@ -363,12 +382,12 @@ class ChromaFilter(nn.Module):
         #_y = (_r + _g) / 2
         img = torch.concatenate([img, (img[0]+img[1]).unsqueeze(0)/2], dim=0) # [4, h, w]
         
-
         ## Single Opponent Cells
         # spatial tuning is a gaussian for every color channel
         # color channels interact with each other through a difference of gaussians 
         
-        chroma_img = self.weight * self._dog_filter(img) # [4, h, w]
+        chroma_img = self.weight * 2 * self._dog_filter(img) # [4, h, w]
+        # NOTE: chroma image values are in the range [-1, 1]
 
         return chroma_img
     
@@ -381,7 +400,7 @@ class OrientationFilter:
                 device: str | torch.device = "cpu"):
         
         self.kernel_bank = _get_kernel_bank(gabor_params, cv.getGaborKernel) # [num_combinations, ksize, ksize]
-        self._dog_filter = DoGFilter_SingleOpponent(positive_gauss=inner_gauss_params, negative_gauss=outer_gauss_params)
+        self._dog_filter = DoGFilter_SingleOpponent_SingleChannel(positive_gauss=inner_gauss_params, negative_gauss=outer_gauss_params)
         self.weight = weight
         self.downsample_iter = downsample_iter
         self.device = torch.device(device)
