@@ -1,6 +1,6 @@
 """ Simple script to view the showroom. We perform no training and MIMo takes no actions.
 """
-
+import torch
 import gymnasium as gym
 import time
 import numpy as np
@@ -20,6 +20,8 @@ import babybotreprise as bbr
 from babybotreprise.vision.types import GaussParams, GaborParams
 from math import ceil
 
+device = "cuda" if torch.cuda.is_available() else "cpu"
+
 SELFBODY_XML = os.path.join(SCENE_DIRECTORY, "selfbody_scene_mocapgaze.xml")
 
 LOGPOLAR_VISION_PARAMS = {
@@ -30,8 +32,9 @@ LOGPOLAR_VISION_PARAMS = {
 NUM_THETAS = 4
 CHROMA_PARAMS = dict(
     weight=1.0, 
-    inner_gauss_params=GaussParams(ksize=5,sigma=1), 
-    outer_gauss_params=GaussParams(ksize=25,sigma=5)
+    inner_sigma=1, 
+    outer_sigma=5,
+    kernel_size=25
 )
 ORIENTATION_PARAMS = dict(
     weight=1.0, 
@@ -42,8 +45,9 @@ ORIENTATION_PARAMS = dict(
         sigma=[1,2], # NOTE: roughly 1/5 of the size of the gaussian blur applied pre-V1SH 
         theta=[2*np.pi *i/NUM_THETAS for i in range(NUM_THETAS)],
         lambd=21, gamma=0.5, psi=np.pi/2),
-    inner_gauss_params=GaussParams(ksize=3,sigma=0.3), 
-    outer_gauss_params=GaussParams(ksize=7,sigma=1),
+    inner_sigma=0.3, 
+    outer_sigma=1,
+    kernel_size=7,
     downsample_iter=5
 )
 
@@ -101,11 +105,11 @@ def main():
     The environment is rendered to an interactive window.
     """
 
-    v1hs = bbr.vision.V1HS(border_type="wrap_const",
+    v1hs = bbr.vision.V1HS(padding_mode="toroidal", device=device,
                         chroma_params=CHROMA_PARAMS,
                         orientation_params=ORIENTATION_PARAMS,
     )
-
+    print(v1hs.device)
 
     #env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, vision_class=LogPolarVision, vision_params=LOGPOLAR_VISION_PARAMS)
     env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, vision_params=DEFAULT_VISION_PARAMS)
@@ -123,17 +127,17 @@ def main():
 
         # TODO: add gaussian blur to image in infant model before filtering it 
 
-        for k in 'eye_left', 'eye_right':
-            obs[k] = cv.GaussianBlur(obs[k], (11,11), 0.0)
+        # for k in 'eye_left', 'eye_right':
+        #     obs[k] = cv.GaussianBlur(obs[k], (11,11), 0.0)
 
-        lpcart = show_eye(obs, left=True)
+        #lpcart = show_eye(obs, left=True)
 
 
         #show_chroma(v1hs(obs['eye_left']))
         img_bank = v1hs(obs['eye_left'])
 
         show_chroma(img_bank[:,:,:4])
-        show_orientation(img_bank[:,:,4:])
+        #show_orientation(img_bank[:,:,4:])
         waitKey(1)
 
         
