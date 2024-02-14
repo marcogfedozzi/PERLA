@@ -96,7 +96,7 @@ class V1HS():
         return new_img
 
     def _filter_image(self, img: torch.Tensor) -> torch.Tensor:
-        c, h, w = img.shape
+        _, c, h, w = img.shape
 
         img = self._pad(img) # TODO: update make border to only use tensors
 
@@ -134,7 +134,7 @@ class V1HS():
 
         saliency_bank = torch.permute(
             torch.concat(
-                [center_crop(i, (h,w)) for i in (chroma_img, orientation_img)], dim=0), 
+                [center_crop(i.squeeze(0), (h,w)) for i in (chroma_img, orientation_img)], dim=0), 
                 (1,2,0)).cpu().numpy() # [h, w, 4+num_gabor]
     
         return saliency_bank
@@ -181,7 +181,11 @@ class V1HS():
         # or maybe just rescale the maximum by the entropy of the image?
 
 
-        img = torch.permute(torch.tensor(img/255.0, device=self.device, dtype=self.dtype, requires_grad=False), (2, 0, 1)) # [c, h, w]
+        img = torch.permute(
+            torch.tensor(img/255.0, device=self.device, dtype=self.dtype, requires_grad=False),
+            (2, 0, 1)).unsqueeze(0) # [1, c, h, w]
+
+        img = torch.nn.functional.interpolate(img, scale_factor=0.5, mode='bilinear', align_corners=False)
 
         multiscale_img = [img,]
         multiscale_bank = [self._filter_image(img),]
@@ -334,7 +338,7 @@ class DoGFilter_SingleOpponent_SplitChannels(GaussianMeta, torch.nn.Conv2d):
 
         out = (super().forward(x) + 1) / 2 # [8,H,W]
         # stringify out to 2D, multiply by M, then reshape back to 3D
-        out = torch.matmul(self.M, out.view((out.shape[0], -1))).view((-1, out.shape[1], out.shape[2])) # [4,1,H,W]
+        out = torch.matmul(self.M, out.view((out.shape[-3], -1))).view((-1, out.shape[-2], out.shape[-1])) # [1,4,H,W]
         return out
 
 def _get_kernel_bank(kernel_params: GaussParams | GaborParams, kernel_getter: Callable,
@@ -411,13 +415,13 @@ class ChromaFilter(nn.Module):
         #_g = img[:,:,1]
         #_b = img[:,:,2]
         #_y = (_r + _g) / 2
-        img = torch.concatenate([img, (img[0]+img[1]).unsqueeze(0)/2], dim=0) # [4, h, w]
+        img = torch.concatenate([img, (img[:,0]+img[:,1]).unsqueeze(0)/2], dim=1) # [1, 4, h, w]
         
         ## Single Opponent Cells
         # spatial tuning is a gaussian for every color channel
         # color channels interact with each other through a difference of gaussians 
         
-        chroma_img = self.weight * 2 * self._dog_filter(img) # [4, h, w]
+        chroma_img = self.weight * 2 * self._dog_filter(img).unsqueeze(0) # [1, 4, h, w]
         # NOTE: chroma image values are in the range [-1, 1]
 
         return chroma_img

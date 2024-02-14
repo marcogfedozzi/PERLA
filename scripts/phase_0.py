@@ -21,7 +21,7 @@ from math import ceil
 #torch.set_float32_matmul_precision('high')
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
-# device = "cpu"
+device = "cpu"
 
 SELFBODY_XML = os.path.join(SCENE_DIRECTORY, "selfbody_scene_mocapgaze.xml")
 
@@ -30,7 +30,7 @@ LOGPOLAR_VISION_PARAMS = {
     "eye_right":    {"width": 256, "height": 256, 'maxRadius': 128},
 }
 
-NUM_THETAS = 4
+NUM_THETAS = 1
 CHROMA_PARAMS = dict(
     weight=1.0,
     params=DoGParams(
@@ -63,7 +63,7 @@ def show_eye(obs, left=True):
 
     return lpcart
 
-def show_chroma(img):
+def show_chroma(img, num = 0):
     h, w, c = img.shape
 
     img = (img + 1) / 2  # normalize from [-1, 1] to [0, 1]
@@ -74,7 +74,7 @@ def show_chroma(img):
     new_img[h:, :w, :] = (img[:, :, 2:3]*255).astype(np.uint8) # b+y-
     new_img[h:, w:, :] = (img[:, :, 3:4]*255).astype(np.uint8) # y+b-
 
-    imshow('chroma', new_img)
+    imshow(f'chroma-{num}', new_img)
 
 def _test_show_chroma(img):
     h, w, c = img.shape
@@ -94,14 +94,14 @@ def _test_show_chroma(img):
 
     imshow('chroma', new_img)
 
-def show_orientation(img):
+def show_orientation(img, num = 0):
 
     h, w, c = img.shape
     img = (img + 1) / 2  # normalize from [-1, 1] to [0, 1]
 
 
     if c == 1:
-        imshow('orientation', (img[:, :, 0]*255).astype(np.uint8))
+        imshow(f'orientation-{num}', (img[:, :, 0]*255).astype(np.uint8))
         return
     
     h_2, w_2 = h//2, w//2
@@ -157,10 +157,10 @@ def main():
         imshow('eye_left', cvtColor(obs['eye_left'], COLOR_RGB2BGR))
         multiscale_bank, multiscale_img = v1hs(obs['eye_left'])
 
-        for out, img in enumerate(zip(multiscale_bank, multiscale_img)):
-            show_chroma(out[:,:,:4])
+        for i, (out, img) in enumerate(zip(multiscale_bank, multiscale_img)):
+            show_chroma(out[:,:,:4], i)
             #_test_show_chroma(img_bank)
-            show_orientation(out[:,:,4:])
+            show_orientation(out[:,:,4:], i)
         waitKey(1)
 
         
