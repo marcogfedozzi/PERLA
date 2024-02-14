@@ -134,10 +134,15 @@ class V1HS():
         # NOTE: compute entropy of each image to see whether it's a better metric than maxima
         # or maybe just rescale the maximum by the entropy of the image?
 
-        h, w, c = img.shape
 
-        img = torch.permute(torch.tensor(img/255.0, device=self.device, dtype=torch.float32, requires_grad=False), (2, 0, 1)) # [c, h, w]
-
+        img = torch.nn.functional.interpolate(
+            torch.permute(
+                torch.tensor(img/255.0, device=self.device, dtype=torch.float32, requires_grad=False),
+                (2, 0, 1)).unsqueeze(0),
+            scale_factor=0.5, mode='bilinear', align_corners=False).squeeze(0) # [c, h, w]
+        
+        c, h, w = img.shape
+        
         img = self._pad(img) # TODO: update make border to only use tensors
 
         ## Color filtering ##
