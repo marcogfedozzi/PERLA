@@ -17,6 +17,9 @@ import babybotreprise as bbr
 from babybotreprise.vision.types import DoGParams, GaborParams
 from math import ceil
 
+#torch.backends.cudnn.benchmark = True # see [1]
+#torch.set_float32_matmul_precision('high')
+
 device = "cuda" if torch.cuda.is_available() else "cpu"
 # device = "cpu"
 
@@ -60,7 +63,6 @@ def show_eye(obs, left=True):
 
     return lpcart
 
-
 def show_chroma(img):
     h, w, c = img.shape
 
@@ -73,7 +75,6 @@ def show_chroma(img):
     new_img[h:, w:, :] = (img[:, :, 3:4]*255).astype(np.uint8) # y+b-
 
     imshow('chroma', new_img)
-
 
 def _test_show_chroma(img):
     h, w, c = img.shape
@@ -127,6 +128,8 @@ def main():
     v1hs = bbr.vision.V1HS(padding_mode="replicate", device=device,
                         chroma_params=CHROMA_PARAMS,
                         orientation_params=ORIENTATION_PARAMS,
+                        downsample_iterations=0,
+                        dtype=torch.half if device == "cuda" else torch.float32,
     )
 
     #env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, vision_class=LogPolarVision, vision_params=LOGPOLAR_VISION_PARAMS)
@@ -152,11 +155,12 @@ def main():
 
         #show_chroma(v1hs(obs['eye_left']))
         imshow('eye_left', cvtColor(obs['eye_left'], COLOR_RGB2BGR))
-        img_bank = v1hs(obs['eye_left'])
+        multiscale_bank, multiscale_img = v1hs(obs['eye_left'])
 
-        show_chroma(img_bank[:,:,:4])
-        #_test_show_chroma(img_bank)
-        show_orientation(img_bank[:,:,4:])
+        for out, img in enumerate(zip(multiscale_bank, multiscale_img)):
+            show_chroma(out[:,:,:4])
+            #_test_show_chroma(img_bank)
+            show_orientation(out[:,:,4:])
         waitKey(1)
 
         

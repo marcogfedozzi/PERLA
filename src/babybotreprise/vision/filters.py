@@ -25,9 +25,11 @@ class V1HS():
     def __init__(self,
                 chroma_params:      Dict[str, float | DoGParams],
                 orientation_params: Dict[str, float | GaborParams],
+                downsample_iterations: int = 0,
                 padding_mode=None, motion_weight=1,
                 chroma_orientation_weight=1, orientation_motion_weight=1,
-                device: str | torch.device ="cpu"
+                device: str | torch.device ="cpu",
+                dtype: torch.dtype = torch.float32
                 ) -> None:
         """
         
@@ -39,10 +41,10 @@ class V1HS():
         self.previous_image = None
 
         self.device = torch.device(device)
+        self.dtype = dtype
+        self.downsample_iterations = downsample_iterations
 
         self.border_len = max([c['params']['kernel_size'] for c in (chroma_params, orientation_params)])//2
-
-        padding = 'same'
 
         self.padding_mode = "const" if padding_mode is None else padding_mode
         
@@ -60,10 +62,10 @@ class V1HS():
             )
         
         ## Chroma filter ##
-        self.chroma_filter = ChromaFilter(**chroma_params, device=self.device)
+        self.chroma_filter = ChromaFilter(**chroma_params, device=self.device, dtype=self.dtype)
         
         # Orientation filter
-        self.orientation_filter = OrientationFilter(**orientation_params, device=self.device)
+        self.orientation_filter = OrientationFilter(**orientation_params, device=self.device, dtype=self.dtype)
 
         self.motion_weight = motion_weight
         self.chroma_orientation_weight = chroma_orientation_weight
@@ -92,6 +94,50 @@ class V1HS():
         new_img[:, -right:, :] = new_img[:, -1:, :]
 
         return new_img
+
+    def _filter_image(self, img: torch.Tensor) -> torch.Tensor:
+        c, h, w = img.shape
+
+        img = self._pad(img) # TODO: update make border to only use tensors
+
+        ## Color filtering ##
+
+        chroma_img = self.chroma_filter(img) # [4, h, w]
+
+        ## Orientation filtering ##
+
+        grayscale_img = rgb_to_grayscale(img) # [1, h, w]
+        
+        orientation_img = self.orientation_filter(grayscale_img) # [h, w, n_theta*n_sigma] (e.g. 8: directions of angles, 3: sigmas = 24 maps)
+
+        # Motion filtering
+        ...
+        motion_img = ... # [h, w, 1]
+
+        # Sum of color and orientation
+        ...
+        chroma_orientation_img = ... # [h, w, 3*8]
+
+        # Sum of orientation and motion
+        ...
+        orientation_motion_img = ... # [h, w, 8*1]
+
+        # DoG all images
+        # img_stack = np.concatenate([
+        #     chroma_img, orientation_img, motion_img,
+        #     chroma_orientation_img, orientation_motion_img
+        # ], axis=-1) # [h, w, 44]
+
+        # NOTE: is the concat final image too big? Would it be better to
+        # compute the maxima of each map keeping only the best one at each
+        # given moment?
+
+        saliency_bank = torch.permute(
+            torch.concat(
+                [center_crop(i, (h,w)) for i in (chroma_img, orientation_img)], dim=0), 
+                (1,2,0)).cpu().numpy() # [h, w, 4+num_gabor]
+    
+        return saliency_bank
 
     def __call__(self, img: NDArray) -> Any:
         """Return saliency map of input image after performing filtering inspired by V1HS theory.
@@ -134,61 +180,26 @@ class V1HS():
         # NOTE: compute entropy of each image to see whether it's a better metric than maxima
         # or maybe just rescale the maximum by the entropy of the image?
 
-        h, w, c = img.shape
 
-        img = torch.permute(torch.tensor(img/255.0, device=self.device, dtype=torch.float32, requires_grad=False), (2, 0, 1)) # [c, h, w]
+        img = torch.permute(torch.tensor(img/255.0, device=self.device, dtype=self.dtype, requires_grad=False), (2, 0, 1)) # [c, h, w]
 
-        img = self._pad(img) # TODO: update make border to only use tensors
+        multiscale_img = [img,]
+        multiscale_bank = [self._filter_image(img),]
 
-        ## Color filtering ##
-
-        chroma_img = self.chroma_filter(img) # [4, h, w]
-
-        # Orientation filtering
-
-        grayscale_img = rgb_to_grayscale(img) # [1, h, w]
+        # for _ in range(self.downsample_iterations):
+        #     #img = torch.nn.functional.interpolate(img, scale_factor=0.5, mode='linear', align_corners=False)
+        #     _img = img.copy()
+        #     multiscale_img.append(_img)
+        #     multiscale_bank.append(self._filter_image(_img))
         
-        orientation_img = self.orientation_filter(grayscale_img) # [h, w, n_theta*n_sigma] (e.g. 8: directions of angles, 3: sigmas = 24 maps)
 
-        # Motion filtering
-        ...
-        motion_img = ... # [h, w, 1]
-
-        # Sum of color and orientation
-        ...
-        chroma_orientation_img = ... # [h, w, 3*8]
-
-        # Sum of orientation and motion
-        ...
-        orientation_motion_img = ... # [h, w, 8*1]
-
-        # DoG all images
-        # img_stack = np.concatenate([
-        #     chroma_img, orientation_img, motion_img,
-        #     chroma_orientation_img, orientation_motion_img
-        # ], axis=-1) # [h, w, 44]
-
-        # NOTE: is the concat final image too big? Would it be better to
-        # compute the maxima of each map keeping only the best one at each
-        # given moment?
-
-        saliency_bank = torch.permute(
-            torch.concat(
-                [center_crop(i, (h,w)) for i in (chroma_img, orientation_img)], dim=0), 
-                (1,2,0)).cpu().numpy() # [h, w, 4+num_gabor]
-
-        # saliency_bank = np.concatenate([chroma_img, orientation_img], axis=-1) # [h, w, n]
-        saliency = ... # [h, w, 1]
-
-        # self.previous_image = img[self.border_len:-self.border_len, self.border_len:-self.border_len, :] # remove borders
-
-        
         #### NOTE ####
         # remember to search for both the maxima and minima of the saliency map
         # in order to account for symmetric patterns (e.g. chromatic (r+ - g-) = -(g- - r+) )
         #### //// ####
-        return saliency_bank # TMP
-    
+        saliency = ... # [h, w]
+
+        return multiscale_bank, multiscale_img # TMP
         # return saliency
 
 
@@ -215,8 +226,6 @@ class GaussianMeta(object):
         kernel = torch.exp(-torch.sum(support ** 2, dim=-1) / (2 * sigma ** 2)).to(self.dtype)
 
         return kernel / torch.sum(kernel)
-        #return kernel / kernel.sum()
-
 
 class GaussianFilter(GaussianMeta, torch.nn.Conv2d):
     def __init__(self,
@@ -328,7 +337,6 @@ class DoGFilter_SingleOpponent_SplitChannels(GaussianMeta, torch.nn.Conv2d):
         out = torch.matmul(self.M, out.view((out.shape[0], -1))).view((-1, out.shape[1], out.shape[2])) # [4,1,H,W]
         return out
 
-
 def _get_kernel_bank(kernel_params: GaussParams | GaborParams, kernel_getter: Callable,
                     device: str | torch.device = "cpu", dtype: torch.dtype = torch.float32):
     """
@@ -367,7 +375,6 @@ def _get_kernel_bank(kernel_params: GaussParams | GaborParams, kernel_getter: Ca
 
 
     return torch.stack(_kernel_bank, dim=0)
-
 
 class ChromaFilter(nn.Module):
     """
