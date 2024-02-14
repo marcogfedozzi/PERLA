@@ -17,7 +17,7 @@ NUM_POINTS = 3
 FILT_DOWNSIZE_PYR = False # whether to use pyrDown or pixel_max_resize to downsize the image before DoG filtering
 
 SHOW_FILT = False
-
+SHOW_GABOR = True
 
 borderType = cv.BORDER_REPLICATE
 # borderType = cv.BORDER_REFLECT
@@ -36,7 +36,7 @@ default_args = dict(
     ksize = 21  ,#7,
     sigma = None,#1,
     theta = 0, #-np.pi/4,
-    lambd = None  ,#1,
+    lambd = 15  ,#1,
     gamma = 0.5  ,#0.5,
     psi = np.pi/2,
 )   
@@ -182,9 +182,9 @@ def show_gabor(params: List[str], tmp_d: Dict, img, param_name: str = ''):
 
         prt_t = f"{param_name}={tmp_d[param_name]}"
         
-        if SHOW_FILT:
+        if SHOW_GABOR:
             cv.imshow(f"gabor_{prt_t}", cv.normalize(kernel, None, 0, 255, cv.NORM_MINMAX, cv.CV_8U))
-
+        if SHOW_FILT:
             _t = np.zeros((32,32,1))
             h, w = _t.shape[0:2]
             _t[h//2, w//2] = 1

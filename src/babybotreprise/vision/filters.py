@@ -9,21 +9,22 @@ import cv2 as cv
 
 import torch
 from torch import nn
+from torchvision.transforms.functional import rgb_to_grayscale, center_crop
 # import torchvision.transforms.v2 as T
 
 import numpy as np
 from numpy.typing import NDArray
 
 from functools import partial
-from typing import Callable, TypedDict, Dict
-from babybotreprise.vision.types import GaussParams, GaborParams
+from typing import Callable, TypedDict, Dict, Tuple
+from babybotreprise.vision.types import GaussParams, DoGParams, GaborParams
 
 from math import ceil
 
 class V1HS():
     def __init__(self,
-                chroma_params:      Dict[str, float],
-                orientation_params: Dict[str, float],
+                chroma_params:      Dict[str, float | DoGParams],
+                orientation_params: Dict[str, float | GaborParams],
                 padding_mode=None, motion_weight=1,
                 chroma_orientation_weight=1, orientation_motion_weight=1,
                 device: str | torch.device ="cpu"
@@ -39,7 +40,7 @@ class V1HS():
 
         self.device = torch.device(device)
 
-        self.border_len = max([c['kernel_size'] for c in (chroma_params, orientation_params)])//2
+        self.border_len = max([c['params']['kernel_size'] for c in (chroma_params, orientation_params)])//2
 
         padding = 'same'
 
@@ -52,17 +53,17 @@ class V1HS():
             self._pad = self._toroidal_pad
         else: 
             self._pad = partial(
-                torch.nn.functional.pad(
-                    pad=self.border_len,
-                    mode=self.padding_mode
-                )
+                torch.nn.functional.pad,
+                pad=[self.border_len,]*4,
+                mode=self.padding_mode,
+                value=0
             )
-
+        
         ## Chroma filter ##
         self.chroma_filter = ChromaFilter(**chroma_params, device=self.device)
         
         # Orientation filter
-        # TODO: self.orientation_filter = OrientationFilter(**orientation_params, device=self.device)
+        self.orientation_filter = OrientationFilter(**orientation_params, device=self.device)
 
         self.motion_weight = motion_weight
         self.chroma_orientation_weight = chroma_orientation_weight
@@ -100,13 +101,22 @@ class V1HS():
         
 
         Filtering includes:
-        - color filtering (Difference of Gaussians, 5:1 ratio)
-        - orientation filtering (Gabor filters + DoG)
-        - motion filtering (time difference + DoG)
+        - color filtering ( 2-channels-Difference of Gaussians, 5:1 ratio)
+        - orientation filtering (Gabor filters)
+        - motion filtering (time difference)
 
         2 additional filtered images are generated as the sum of the maps for:
         - color + orientation
         - orientation + motion
+
+        This filtering is performed at different scales (by resizing the image).
+        The responses of the same filter at different scales are then summed, and the
+        maximum is computed over this average response across filter types.
+
+        NOTE: is there a way to parallelize this downsizing operation?
+            The easiest approach would be to duplicate all filters at different scales,
+            but this seems rather inefficient. However, with hardware acceleration, it
+            could be the fastest approach. To test.
 
         The Difference of Gaussians (DoG)(or its inverse) is applied to all images in order to simulate the recurrent
         connections of neurons in V1 area, as the activity of one neuron is inhibited (enhanced) by that of it
@@ -124,17 +134,21 @@ class V1HS():
         # NOTE: compute entropy of each image to see whether it's a better metric than maxima
         # or maybe just rescale the maximum by the entropy of the image?
 
+        h, w, c = img.shape
+
         img = torch.permute(torch.tensor(img/255.0, device=self.device, dtype=torch.float32, requires_grad=False), (2, 0, 1)) # [c, h, w]
 
         img = self._pad(img) # TODO: update make border to only use tensors
 
         ## Color filtering ##
 
-        chroma_img = self.chroma_filter(img) # [h, w, 4]
+        chroma_img = self.chroma_filter(img) # [4, h, w]
 
         # Orientation filtering
-        ...
-        #orientation_img = self.orientation_filter(img) # [h, w, n_theta*n_sigma] (e.g. 8: directions of angles, 3: sigmas = 24 maps)
+
+        grayscale_img = rgb_to_grayscale(img) # [1, h, w]
+        
+        orientation_img = self.orientation_filter(grayscale_img) # [h, w, n_theta*n_sigma] (e.g. 8: directions of angles, 3: sigmas = 24 maps)
 
         # Motion filtering
         ...
@@ -158,7 +172,10 @@ class V1HS():
         # compute the maxima of each map keeping only the best one at each
         # given moment?
 
-        saliency_bank = torch.permute(chroma_img, (1,2,0)).cpu().numpy() # [h, w, 4]
+        saliency_bank = torch.permute(
+            torch.concat(
+                [center_crop(i, (h,w)) for i in (chroma_img, orientation_img)], dim=0), 
+                (1,2,0)).cpu().numpy() # [h, w, 4+num_gabor]
 
         # saliency_bank = np.concatenate([chroma_img, orientation_img], axis=-1) # [h, w, n]
         saliency = ... # [h, w, 1]
@@ -197,7 +214,8 @@ class GaussianMeta(object):
 
         kernel = torch.exp(-torch.sum(support ** 2, dim=-1) / (2 * sigma ** 2)).to(self.dtype)
 
-        return kernel / kernel.sum()
+        return kernel / torch.sum(kernel)
+        #return kernel / kernel.sum()
 
 
 class GaussianFilter(GaussianMeta, torch.nn.Conv2d):
@@ -301,17 +319,18 @@ class DoGFilter_SingleOpponent_SplitChannels(GaussianMeta, torch.nn.Conv2d):
     def forward(self, x):
         """
         e.g. 
-            x:      [4,1,H,W] -> [(r,g,b,y), 1, H, W]
+            x:      [4,1,H,W] -> [(r,g,b,y), H, W]
             out:    [4,1,H,W] -> [(r+ g-), (g+ r-), (b+ y-), (y+ b-), 1, H, W]
         """
 
-        out = (super().forward(x) + 1) / 2 # [8,1,H,W]
+        out = (super().forward(x) + 1) / 2 # [8,H,W]
         # stringify out to 2D, multiply by M, then reshape back to 3D
         out = torch.matmul(self.M, out.view((out.shape[0], -1))).view((-1, out.shape[1], out.shape[2])) # [4,1,H,W]
         return out
 
 
-def _get_kernel_bank(kernel_params: GaussParams | GaborParams, kernel_getter: Callable):
+def _get_kernel_bank(kernel_params: GaussParams | GaborParams, kernel_getter: Callable,
+                    device: str | torch.device = "cpu", dtype: torch.dtype = torch.float32):
     """
     Generate a kernel bank based on the given kernel parameters.
 
@@ -327,7 +346,11 @@ def _get_kernel_bank(kernel_params: GaussParams | GaborParams, kernel_getter: Ca
     
     def _rec_foo(key_list, tp):
         if len(key_list) == 0:
-            _kernel_bank.append(kernel_getter(**tp))
+            t = torch.tensor(
+                    kernel_getter(**tp),
+                    device=device, dtype=dtype, requires_grad=False
+                )
+            _kernel_bank.append(t / torch.sum(torch.abs(t)))
             return
 
         k = key_list[0]
@@ -341,7 +364,9 @@ def _get_kernel_bank(kernel_params: GaussParams | GaborParams, kernel_getter: Ca
             _rec_foo(key_list[1:], tp)
     
     _rec_foo(list(kernel_params.keys()), {})
-    return _kernel_bank
+
+
+    return torch.stack(_kernel_bank, dim=0)
 
 
 class ChromaFilter(nn.Module):
@@ -354,16 +379,15 @@ class ChromaFilter(nn.Module):
     """
 
     def __init__(self, 
-                inner_sigma: float = 1.0, outer_sigma: float = 5.0, 
-                kernel_size: int = 25, weight=1.0,
+                params: DoGParams, weight=1.0,
                 device: str | torch.device = "cpu", dtype: torch.dtype = torch.float32,
                 **kwargs):
         
         super().__init__(**kwargs)
 
         self._dog_filter = DoGFilter_SingleOpponent_SplitChannels(
-            in_channels=4, kernel_size=kernel_size,
-            sigma_positive=inner_sigma, sigma_negative=outer_sigma,
+            in_channels=4, kernel_size=params['kernel_size'],
+            sigma_positive=params['inner_sigma'], sigma_negative=params['outer_sigma'],
             padding=0, device=device, dtype=dtype
         )
         
@@ -391,55 +415,50 @@ class ChromaFilter(nn.Module):
 
         return chroma_img
     
-class OrientationFilter:
+class OrientationFilter(nn.Module):
+    @classmethod
+    def _wrap_cv_getter(cls, foo: Callable, **kwargs):
+        return foo(ksize=[kwargs.pop('kernel_size'),]*2, **kwargs)
 
-    def __init__(self, gabor_params: GaborParams, 
-                inner_gauss_params: GaussParams = GaussParams(ksize=5,sigma=1),
-                outer_gauss_params: GaussParams = GaussParams(ksize=25,sigma=5),
-                downsample_iter: int = 3, weight=1.0, border_type=cv.BORDER_REPLICATE,
-                device: str | torch.device = "cpu"):
+    def __init__(self, params: GaborParams,
+                weight=1.0,
+                device: str | torch.device = "cpu", dtype: torch.dtype = torch.float32,
+                **kwargs):
+    
+        super().__init__(**kwargs)
         
-        self.kernel_bank = _get_kernel_bank(gabor_params, cv.getGaborKernel) # [num_combinations, ksize, ksize]
-        self._dog_filter = DoGFilter_SingleOpponent_SingleChannel(positive_gauss=inner_gauss_params, negative_gauss=outer_gauss_params)
+        self.kernel_bank = _get_kernel_bank(
+            params, 
+            partial(self._wrap_cv_getter, foo=cv.getGaborKernel),
+            device=device, dtype=dtype
+         ) # [num_combinations, ksize, ksize]
+        
+        #self._dog_filter = DoGFilter_SingleOpponent_SingleChannel(positive_gauss=inner_gauss_params, negative_gauss=outer_gauss_params)
+        self.filter = nn.Conv2d(
+            1, self.kernel_bank.shape[0], params['kernel_size'],
+            padding=0, bias=False,
+            device=device, dtype=dtype)
+    
+        self.filter.weight.data = self.kernel_bank.unsqueeze(1) # [num_combinations, 1, ksize, ksize]
+        self.filter.weight.requires_grad = False
+
         self.weight = weight
-        self.downsample_iter = downsample_iter
         self.device = torch.device(device)
 
-        self.border_type = border_type
-    
-    
-    def _iso_orientation_suppression(self, img: NDArray) -> NDArray:
-        # 1. downsample image
-        img = cv.normalize(cv.pyrDown(img), None, 0, 1, cv.NORM_MINMAX, cv.CV_32F)
-
-        # 2. apply DoG to suppress activity of points close to each other
-        img = self._dog_filter(img)
-
-        return img
 
     
-    def __call__(self, img) -> Any:
-        # Q: should I pyrDown it here? Shoould I assume it was downsampled before?
-        img_bank = np.zeros((img.shape[0], img.shape[1], len(self.kernel_bank)), dtype=img.dtype)
+    def forward(self, img) -> Any:
+        """
+        img: [1, h, w,] greyscale
+        """
+        
+        # TODO: 
+        # a. convolve img with entire bank
+        # b. downsample img (still pyrDown?)
+        # 
 
-        img = cv.cvtColor(img, cv.COLOR_RGB2GRAY)
+        orientation_img = self.weight * 2 * self.filter(img) # [batch, num_combinations, h, w]
+        # print(f"Max: {torch.amax(orientation_img.view((orientation_img.shape[0], -1)), dim=1)}", 
+        #       f"Min: {torch.amin(orientation_img.view((orientation_img.shape[0], -1)), dim=1)}")
 
-        for i, kernel in enumerate(self.kernel_bank):
-            img_bank[:,:,i] = cv.filter2D(img, -1, kernel, self.border_type) # would be great to parallelize this
-
-            for _ in range(self.downsample_iter):
-                # NOTE: I could avoid resizing up to fit the downsampled image
-                # by designing a custom function to compute the mean of each pixel
-                # in the original image... but I don't know how to do that in a way
-                # that is faster than just resizing the image
-
-                img_bank[:,:,i] += cv.resize(
-                    self._iso_orientation_suppression(img_bank[:,:,i]),
-                    dsize=img.shape[:2], interpolation=cv.INTER_NEAREST
-                )
-                # NOTE: if you want to weight the sum based on the entropy of the image
-                # to it befoer resizing it
-
-        img_bank = self.weight * img_bank / self.downsample_iter
-
-        return img_bank
+        return orientation_img

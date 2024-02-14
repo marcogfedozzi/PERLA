@@ -12,15 +12,13 @@ from cv2 import (imshow, waitKey, warpPolar,
                  cvtColor, COLOR_RGB2BGR,
                  WARP_INVERSE_MAP, WARP_POLAR_LOG, WARP_FILL_OUTLIERS,
                  INTER_NEAREST)
-import cv2 as cv
-
-from time import sleep
 
 import babybotreprise as bbr
-from babybotreprise.vision.types import GaussParams, GaborParams
+from babybotreprise.vision.types import DoGParams, GaborParams
 from math import ceil
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
+# device = "cpu"
 
 SELFBODY_XML = os.path.join(SCENE_DIRECTORY, "selfbody_scene_mocapgaze.xml")
 
@@ -31,24 +29,22 @@ LOGPOLAR_VISION_PARAMS = {
 
 NUM_THETAS = 4
 CHROMA_PARAMS = dict(
-    weight=1.0, 
-    inner_sigma=1, # 1
-    outer_sigma=5, # 5
-    kernel_size=15 # 15
+    weight=1.0,
+    params=DoGParams(
+        kernel_size=15, # 15
+        inner_sigma=1, # 1
+        outer_sigma=5, # 5
+    )
 )
 ORIENTATION_PARAMS = dict(
     weight=1.0, 
-    gabor_params=GaborParams(
-        ksize=(21,21), 
+    params=GaborParams(
+        kernel_size=21, 
         #sigma=3,
         #theta=0.0,
-        sigma=[1,2], # NOTE: roughly 1/5 of the size of the gaussian blur applied pre-V1SH 
+        sigma=[1,3], # NOTE: roughly 1/5 of the size of the gaussian blur applied pre-V1SH 
         theta=[2*np.pi *i/NUM_THETAS for i in range(NUM_THETAS)],
-        lambd=21, gamma=0.5, psi=np.pi/2),
-    inner_sigma=0.3, 
-    outer_sigma=1,
-    kernel_size=7,
-    downsample_iter=5
+        lambd=15, gamma=0.5, psi=np.pi/2)
 )
 
 def show_eye(obs, left=True):
@@ -100,6 +96,8 @@ def _test_show_chroma(img):
 def show_orientation(img):
 
     h, w, c = img.shape
+    img = (img + 1) / 2  # normalize from [-1, 1] to [0, 1]
+
 
     if c == 1:
         imshow('orientation', (img[:, :, 0]*255).astype(np.uint8))
@@ -126,7 +124,7 @@ def main():
     The environment is rendered to an interactive window.
     """
 
-    v1hs = bbr.vision.V1HS(padding_mode="toroidal", device=device,
+    v1hs = bbr.vision.V1HS(padding_mode="replicate", device=device,
                         chroma_params=CHROMA_PARAMS,
                         orientation_params=ORIENTATION_PARAMS,
     )
@@ -152,14 +150,13 @@ def main():
 
         #lpcart = show_eye(obs, left=True)
 
-
         #show_chroma(v1hs(obs['eye_left']))
         imshow('eye_left', cvtColor(obs['eye_left'], COLOR_RGB2BGR))
         img_bank = v1hs(obs['eye_left'])
 
         show_chroma(img_bank[:,:,:4])
         #_test_show_chroma(img_bank)
-        #show_orientation(img_bank[:,:,4:])
+        show_orientation(img_bank[:,:,4:])
         waitKey(1)
 
         

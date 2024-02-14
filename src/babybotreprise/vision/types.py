@@ -1,11 +1,16 @@
 from typing import TypedDict, List, Tuple
 
 class GaussParams(TypedDict):
-    ksize: int
-    sigma: float
+    kernel_size:   int
+    sigma: float | List[float]
+
+class DoGParams(TypedDict): # Difference of Gaussians
+    kernel_size:   int
+    inner_sigma: float | List[float]
+    outer_sigma: float | List[float]
     
 class GaborParams(TypedDict):
-    ksize:  int     | List[ int ]
+    kernel_size:      int # all kernels need to have the same size to benefit from parallelism
     sigma:  float   | List[float]
     theta:  float   | List[float]
     lambd:  float   | List[float]
