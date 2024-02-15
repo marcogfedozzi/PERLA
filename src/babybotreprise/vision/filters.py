@@ -27,7 +27,8 @@ class V1HS():
                 orientation_params: Dict[str, float | GaborParams],
                 padding_mode=None, motion_weight=1,
                 chroma_orientation_weight=1, orientation_motion_weight=1,
-                device: str | torch.device ="cpu"
+                device: str | torch.device ="cpu",
+                dtype: torch.dtype = torch.float32
                 ) -> None:
         """
         
@@ -39,6 +40,7 @@ class V1HS():
         self.previous_image = None
 
         self.device = torch.device(device)
+        self.dtype = dtype
 
         self.border_len = max([c['params']['kernel_size'] for c in (chroma_params, orientation_params)])//2
 
@@ -60,17 +62,16 @@ class V1HS():
             )
         
         ## Chroma filter ##
-        self.chroma_filter = ChromaFilter(**chroma_params, device=self.device)
+        self.chroma_filter = ChromaFilter(**chroma_params, device=self.device, dtype=self.dtype)
         
         # Orientation filter
-        self.orientation_filter = OrientationFilter(**orientation_params, device=self.device)
+        self.orientation_filter = OrientationFilter(**orientation_params, device=self.device, dtype=self.dtype)
 
         self.motion_weight = motion_weight
         self.chroma_orientation_weight = chroma_orientation_weight
         self.orientation_motion_weight = orientation_motion_weight
 
         print(f"V1HS initialized on {self.device}")
-
 
     def _toroidal_pad(self, img: torch.Tensor) -> torch.Tensor:
         """Wrap image around y axis, fill with 0 on x axis."""
@@ -135,16 +136,22 @@ class V1HS():
         # or maybe just rescale the maximum by the entropy of the image?
 
 
-        img = torch.nn.functional.interpolate(
-            torch.permute(
-                torch.tensor(img/255.0, device=self.device, dtype=torch.float32, requires_grad=False),
-                (2, 0, 1)).unsqueeze(0),
-            scale_factor=0.5, mode='bilinear', align_corners=False).squeeze(0) # [c, h, w]
+        #img = torch.nn.functional.interpolate(
+        #    torch.permute(
+        #        torch.tensor(img/255.0, device=self.device, dtype=torch.float32, requires_grad=False),
+        #        (2, 0, 1)).unsqueeze(0),
+        #    scale_factor=0.5, mode='bilinear', align_corners=False).squeeze(0) # [c, h, w]
         
+        img = torch.permute(
+                torch.tensor(img/255.0, device=self.device, dtype=torch.float32, requires_grad=False),
+                (2, 0, 1)
+            )
+
         c, h, w = img.shape
         
         img = self._pad(img) # TODO: update make border to only use tensors
 
+        img = img.to(dtype=self.dtype)
         ## Color filtering ##
 
         chroma_img = self.chroma_filter(img) # [4, h, w]
@@ -244,8 +251,6 @@ class DoGFilter_SingleOpponent_SingleChannel(GaussianMeta, torch.nn.Conv2d):
                 kernel_size: int,
                 sigma_positive: float = 1.0,
                 sigma_negative: float = 5.0,
-                padding: str = 'same',
-                padding_mode: str = 'reflect',
                 device: str | torch.device = "cpu",
                 dtype: torch.dtype = torch.float32,
                 **kwargs
@@ -254,13 +259,12 @@ class DoGFilter_SingleOpponent_SingleChannel(GaussianMeta, torch.nn.Conv2d):
 
         super().__init__(
             in_channels, in_channels, kernel_size,
-            stride=1, padding=padding, padding_mode=padding_mode,
+            stride=1, padding=0, padding_mode='zeros',
             dilation=1, bias=False,
             device=device, dtype=dtype, **kwargs
         )
-        kernel = torch.zeros(self.kernel_size, requires_grad=False)
 
-        kernel += self._get_gaussian_kernel(self.kernel_size[0], sigma_positive)
+        kernel = self._get_gaussian_kernel(self.kernel_size[0], sigma_positive)
         kernel -= self._get_gaussian_kernel(self.kernel_size[0], sigma_negative)
 
         self.weight.data = kernel.unsqueeze(0).unsqueeze(0)
@@ -280,8 +284,6 @@ class DoGFilter_SingleOpponent_SplitChannels(GaussianMeta, torch.nn.Conv2d):
                 kernel_size: int,
                 sigma_positive: float = 1.0,
                 sigma_negative: float = 5.0,
-                padding: str = 'same',
-                padding_mode: str = 'reflect',
                 device: str | torch.device = "cpu",
                 dtype: torch.dtype = torch.float32,
                 **kwargs
@@ -295,7 +297,7 @@ class DoGFilter_SingleOpponent_SplitChannels(GaussianMeta, torch.nn.Conv2d):
 
         super().__init__(
             in_channels, in_channels, kernel_size,
-            stride=1, padding=padding, padding_mode=padding_mode,
+            stride=1, padding=0, padding_mode='zeros',
             dilation=1, groups=in_channels, bias=False,
             device=device, dtype=dtype, **kwargs
         )
@@ -393,7 +395,7 @@ class ChromaFilter(nn.Module):
         self._dog_filter = DoGFilter_SingleOpponent_SplitChannels(
             in_channels=4, kernel_size=params['kernel_size'],
             sigma_positive=params['inner_sigma'], sigma_negative=params['outer_sigma'],
-            padding=0, device=device, dtype=dtype
+            device=device, dtype=dtype
         )
         
         self.weight = weight
@@ -436,8 +438,12 @@ class OrientationFilter(nn.Module):
             params, 
             partial(self._wrap_cv_getter, foo=cv.getGaborKernel),
             device=device, dtype=dtype
-         ) # [num_combinations, ksize, ksize]
-        
+        ) # [num_combinations, ksize, ksize]
+        #self.kernel_bank = torch.tensor(
+        #    self._wrap_cv_getter(foo=cv.getGaborKernel, **params),
+        #    device=device, dtype=dtype, requires_grad=False
+        #).unsqueeze(0) # [1, ksize, ksize]
+
         #self._dog_filter = DoGFilter_SingleOpponent_SingleChannel(positive_gauss=inner_gauss_params, negative_gauss=outer_gauss_params)
         self.filter = nn.Conv2d(
             1, self.kernel_bank.shape[0], params['kernel_size'],

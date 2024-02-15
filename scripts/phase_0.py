@@ -17,8 +17,36 @@ import babybotreprise as bbr
 from babybotreprise.vision.types import DoGParams, GaborParams
 from math import ceil
 
+#### Profiling ####
+import socket
+from datetime import datetime, timedelta
+from torch.autograd.profiler import record_function
+import logging
+logging.basicConfig(
+   format="%(levelname)s:%(asctime)s %(message)s",
+   level=logging.INFO,
+   datefmt="%Y-%m-%d %H:%M:%S",
+)
+logger: logging.Logger = logging.getLogger(__name__)
+logger.setLevel(level=logging.INFO)
+
+TIME_FORMAT_STR: str = "%b_%d_%H_%M_%S"
+
+def trace_handler(prof: torch.profiler.profile):
+   # Prefix for file names.
+   host_name = socket.gethostname()
+   timestamp = datetime.now().strftime(TIME_FORMAT_STR)
+   file_prefix = f"{host_name}_{timestamp}"
+
+   # Construct the trace file.
+   prof.export_chrome_trace(f"{file_prefix}.json.gz")
+
+   # Construct the memory timeline file.
+   prof.export_memory_timeline(f"{file_prefix}.html", device="cuda:0")
+#### Profiling ####
+
 device = "cuda" if torch.cuda.is_available() else "cpu"
-# device = "cpu"
+#device = "cpu"
 
 SELFBODY_XML = os.path.join(SCENE_DIRECTORY, "selfbody_scene_mocapgaze.xml")
 
@@ -98,7 +126,6 @@ def show_orientation(img):
     h, w, c = img.shape
     img = (img + 1) / 2  # normalize from [-1, 1] to [0, 1]
 
-
     if c == 1:
         imshow('orientation', (img[:, :, 0]*255).astype(np.uint8))
         return
@@ -123,21 +150,26 @@ def main():
     """ Creates the environment and takes 200 time steps. MIMo takes no actions.
     The environment is rendered to an interactive window.
     """
+    torch.autograd.set_grad_enabled(False)
+    #torch.cuda.memory._record_memory_history(max_entries=10000)
+    
+    
 
-    v1hs = bbr.vision.V1HS(padding_mode="replicate", device=device,
+    #env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, vision_class=LogPolarVision, vision_params=LOGPOLAR_VISION_PARAMS)
+    env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, vision_params=DEFAULT_VISION_PARAMS, render_mode="rgb_array")
+
+    max_steps = 500 # 20000
+
+    _ = env.reset()
+
+    v1hs = bbr.vision.V1HS(padding_mode="replicate",
+                        device=device, dtype=torch.float16,
                         chroma_params=CHROMA_PARAMS,
                         orientation_params=ORIENTATION_PARAMS,
     )
 
-    #env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, vision_class=LogPolarVision, vision_params=LOGPOLAR_VISION_PARAMS)
-    env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, vision_params=DEFAULT_VISION_PARAMS)
-
-    max_steps = 20000
-
-    _ = env.reset()
-
-
     start = time.time()
+    
     for step in range(max_steps):
         action = np.zeros(env.action_space.shape)
         obs, reward, done, trunc, info = env.step(action)
@@ -151,19 +183,19 @@ def main():
         #lpcart = show_eye(obs, left=True)
 
         #show_chroma(v1hs(obs['eye_left']))
-        imshow('eye_left', cvtColor(obs['eye_left'], COLOR_RGB2BGR))
         img_bank = v1hs(obs['eye_left'])
 
-        show_chroma(img_bank[:,:,:4])
-        #_test_show_chroma(img_bank)
-        show_orientation(img_bank[:,:,4:])
-        waitKey(1)
+        if step%2 == 0:
+            imshow('eye_left', cvtColor(obs['eye_left'], COLOR_RGB2BGR))
 
-        
-        # if done or trunc:
-        #     env.reset()
+            show_chroma(img_bank[:,:,:4])
+            ## #_test_show_chroma(img_bank)
+            show_orientation(img_bank[:,:,4:])
+            waitKey(1)
 
-    print("Elapsed time: ", time.time() - start, "Simulation time:", max_steps*env.dt)
+    #torch.cuda.memory._record_memory_history(enabled=None)
+
+    print("Elapsed time: ", time.time() - start, "Simulation time:", max_steps*env.dt, "FPS:", max_steps*env.dt/(time.time() - start))
     env.close()
 
 
