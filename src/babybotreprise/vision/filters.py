@@ -71,7 +71,19 @@ class V1HS():
         self.chroma_orientation_weight = chroma_orientation_weight
         self.orientation_motion_weight = orientation_motion_weight
 
+        ### Out Tensor order ###
+        self._chroma_indexes = np.arange(0, 4)
+        self._orientation_indexes = np.arange(4, 4 + self.orientation_filter.kernel_bank.shape[0])
+        self._motion_indexes = np.arange(self._orientation_indexes[-1]+1, self._orientation_indexes[-1]+2)
+
         print(f"V1HS initialized on {self.device}")
+    
+    def get_chroma(self, img: NDArray) -> NDArray:
+        return img[..., self._chroma_indexes]
+    def get_orientation(self, img: NDArray) -> NDArray:
+        return img[..., self._orientation_indexes]
+    def get_motion(self, img: NDArray) -> NDArray:
+        return img[..., self._motion_indexes]
 
     def _toroidal_pad(self, img: torch.Tensor) -> torch.Tensor:
         """Wrap image around y axis, fill with 0 on x axis."""
@@ -110,8 +122,13 @@ class V1HS():
         orientation_img = self.orientation_filter(grayscale_img) # [h, w, n_theta*n_sigma] (e.g. 8: directions of angles, 3: sigmas = 24 maps)
 
         # Motion filtering
-        ...
-        motion_img = ... # [h, w, 1]
+
+        # print("Current img", torch.max(grayscale_img), torch.min(grayscale_img))
+        # print("Previous img", torch.max(rgb_to_grayscale(self.previous_image)), torch.min(rgb_to_grayscale(self.previous_image)))
+
+        motion_img = center_crop(grayscale_img, (h,w)) - torch.nn.functional.interpolate(
+            rgb_to_grayscale(self.previous_image), 
+            size=(h,w), mode='bilinear', align_corners=False) # [1, h, w]
 
         # Sum of color and orientation
         ...
@@ -132,7 +149,7 @@ class V1HS():
         # given moment?
 
         saliency_bank = torch.concat(
-                [center_crop(i.squeeze(0), (h,w)) for i in (chroma_img, orientation_img)],
+                [center_crop(_img.view((-1, *_img.shape[-2:])), (h,w)) for _img in (chroma_img, orientation_img, motion_img)],
                 dim=0) # [4+num_gabor, h, w]
     
         # Here add DoG fltering
@@ -186,21 +203,26 @@ class V1HS():
         # NOTE: compute entropy of each image to see whether it's a better metric than maxima
         # or maybe just rescale the maximum by the entropy of the image?
 
-
         img: torch.Tensor = torch.permute(
             torch.tensor(img/255.0, device=self.device, dtype=self.dtype, requires_grad=False),
             (2, 0, 1)).unsqueeze(0) # [1, c, h, w]
-
-        #img = torch.nn.functional.interpolate(img, scale_factor=0.5, mode='bilinear', align_corners=False)
+        
+        h, w = img.shape[-2:]
+        
+        if self.previous_image is None:
+            self.previous_image = img.clone()
 
         multiscale_img  = [self._to_np(img),]
         multiscale_bank = [self._to_np(self._filter_image(img)),]
 
-        for _ in range(self.downsample_iterations):
-            img = torch.nn.functional.interpolate(img, scale_factor=0.5, mode='bilinear', align_corners=False)
-            #img = img.clone()
-            multiscale_img.append(self._to_np(img))
-            multiscale_bank.append(self._to_np(self._filter_image(img)))
+
+        for i in range(1,self.downsample_iterations+1):
+            _img = torch.nn.functional.interpolate(img, size=(h//(2**i), w//(2**i)), mode='bilinear', align_corners=False)
+            multiscale_img.append(self._to_np(_img))
+            multiscale_bank.append(self._to_np(self._filter_image(_img)))
+        
+        self.previous_image = img.clone()
+        
         
         #### NOTE ####
         # remember to search for both the maxima and minima of the saliency map

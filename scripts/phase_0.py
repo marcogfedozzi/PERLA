@@ -53,8 +53,8 @@ ORIENTATION_PARAMS = dict(
         lambd=15, gamma=0.5, psi=np.pi/2)
 )
 
-def show_img(img, num=0):
-    imshow(f'img-{num}', cvtColor((img*255).astype(np.uint8), COLOR_RGB2BGR))
+def show_img(img, num=0, text="img"):
+    imshow(f'{text}-{num}', cvtColor((img*255).astype(np.uint8), COLOR_RGB2BGR))
 
 def show_eye(obs, left=True):
     eye = 'left' if left else 'right'
@@ -113,6 +113,10 @@ def show_orientation(img, num = 0):
     imshow(f'orientation-{num}', new_img)
 
 
+def show_motion(img, num=0):
+    img = (img + 1)/2
+    imshow(f'motion-{num}', cvtColor((img*255).astype(np.uint8), COLOR_RGB2BGR))
+
 def main():
     """ Creates the environment and takes 200 time steps. MIMo takes no actions.
     The environment is rendered to an interactive window.
@@ -148,14 +152,16 @@ def main():
 
         multiscale_bank, multiscale_img = v1hs(img)
 
-        show_eye(obs, left=True)
+        # show_eye(obs, left=True)
+        # show_img(v1hs._to_np(v1hs.previous_image), text="previous")
+
         for i, (out, img) in enumerate(zip(multiscale_bank, multiscale_img)):
             img = cv.resize(img, (128, 128), interpolation=cv.INTER_NEAREST)
             out = cv.resize(out, (128, 128), interpolation=cv.INTER_NEAREST)
             show_img(img, i)
-            show_chroma(out[:,:,:4], i)
-            #_test_show_chroma(img_bank)
-            show_orientation(out[:,:,4:], i)
+            show_chroma(v1hs.get_chroma(out), i)
+            show_orientation(v1hs.get_orientation(out), i)
+            show_motion(v1hs.get_motion(out), i)
         waitKey(1)
 
     print("Elapsed time: ", time.time() - start, "Simulation time:", max_steps*env.dt, "FPS:", max_steps*env.dt/(time.time() - start))
