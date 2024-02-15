@@ -25,6 +25,7 @@ class V1HS():
     def __init__(self,
                 chroma_params:      Dict[str, float | DoGParams],
                 orientation_params: Dict[str, float | GaborParams],
+                recurrent_suppression_params: Dict[str, float | DoGParams],
                 downsample_iterations: int = 0,
                 padding_mode=None, motion_weight=1,
                 chroma_orientation_weight=1, orientation_motion_weight=1,
@@ -56,7 +57,7 @@ class V1HS():
         else: 
             self._pad = partial(
                 torch.nn.functional.pad,
-                pad=[self.border_len,]*4,
+                #pad=[self.border_len,]*4,
                 mode=self.padding_mode,
                 value=0
             )
@@ -67,14 +68,26 @@ class V1HS():
         # Orientation filter
         self.orientation_filter = OrientationFilter(**orientation_params, device=self.device, dtype=self.dtype)
 
-        self.motion_weight = motion_weight
         self.chroma_orientation_weight = chroma_orientation_weight
         self.orientation_motion_weight = orientation_motion_weight
+        self.motion_weight = motion_weight
+
+        
 
         ### Out Tensor order ###
-        self._chroma_indexes = np.arange(0, 4)
-        self._orientation_indexes = np.arange(4, 4 + self.orientation_filter.kernel_bank.shape[0])
-        self._motion_indexes = np.arange(self._orientation_indexes[-1]+1, self._orientation_indexes[-1]+2)
+
+        self._chroma_len        = 4
+        self._orientation_len   = self.orientation_filter.kernel_bank.shape[0]
+        self._motion_len        = 1
+
+        self._chroma_indexes        = np.arange(0, self._chroma_len)
+        self._orientation_indexes   = np.arange(self._chroma_len, self._chroma_len + self._orientation_len)
+        self._motion_indexes        = np.arange(self._chroma_len + self._orientation_len, self._chroma_len + self._orientation_len+self._motion_len)
+
+        # Recurrent Suppression
+        self.recurrent_suppression_filter = RecurrentSuppressionFilter(
+            **recurrent_suppression_params, device=self.device, dtype=self.dtype
+        )
 
         print(f"V1HS initialized on {self.device}")
     
@@ -85,31 +98,31 @@ class V1HS():
     def get_motion(self, img: NDArray) -> NDArray:
         return img[..., self._motion_indexes]
 
-    def _toroidal_pad(self, img: torch.Tensor) -> torch.Tensor:
+    def _toroidal_pad(self, img: torch.Tensor, pad: Tuple[int]) -> torch.Tensor:
         """Wrap image around y axis, fill with 0 on x axis."""
 
-        top = bottom = left = right = self.border_len
+        top, bottom, left, right = pad
 
         c, h, w = img.shape
 
         new_img = torch.zeros((c, h+top+bottom, w+left+right), dtype=img.dtype, device=self.device, requires_grad=False)
 
-        new_img[:, bottom:-top, left:-right] = img # IMG center
+        new_img[..., bottom:-top, left:-right] = img # IMG center
 
         # wrap around y axis
-        new_img[:, :bottom, left:-right] = img[:, -top:, :]
-        new_img[:, -top:, left:-right] = img[:, :bottom, :]
+        new_img[..., :bottom, left:-right]  = img[..., -top:, :]
+        new_img[..., -top:, left:-right]    = img[..., :bottom, :]
 
         # const around x axis
-        new_img[:, :left, :] = new_img[:, :1, :]
-        new_img[:, -right:, :] = new_img[:, -1:, :]
+        new_img[..., :left, :]      = new_img[..., :1, :]
+        new_img[..., -right:, :]    = new_img[..., -1:, :]
 
         return new_img
 
     def _filter_image(self, img: torch.Tensor) -> torch.Tensor:
-        _, c, h, w = img.shape
+        c, h, w = img.shape
 
-        img = self._pad(img) # TODO: update make border to only use tensors
+        img = self._pad(img, [self.border_len,]*4)
 
         ## Color filtering ##
 
@@ -127,8 +140,8 @@ class V1HS():
         # print("Previous img", torch.max(rgb_to_grayscale(self.previous_image)), torch.min(rgb_to_grayscale(self.previous_image)))
 
         motion_img = center_crop(grayscale_img, (h,w)) - torch.nn.functional.interpolate(
-            rgb_to_grayscale(self.previous_image), 
-            size=(h,w), mode='bilinear', align_corners=False) # [1, h, w]
+            rgb_to_grayscale(self.previous_image).unsqueeze(0), 
+            size=(h,w), mode='bilinear', align_corners=False).squeeze(0) # [1, h, w]
 
         # Sum of color and orientation
         ...
@@ -149,11 +162,14 @@ class V1HS():
         # given moment?
 
         saliency_bank = torch.concat(
-                [center_crop(_img.view((-1, *_img.shape[-2:])), (h,w)) for _img in (chroma_img, orientation_img, motion_img)],
+                [center_crop(_img, (h,w)) for _img in (chroma_img, orientation_img, motion_img)],
                 dim=0) # [4+num_gabor, h, w]
     
         # Here add DoG fltering
 
+        # convolve all channels with the same filter by considering channels as batch
+        saliency_bank = self._pad(saliency_bank, [self.recurrent_suppression_filter.kernel_size//2,]*4)
+        saliency_bank = self.recurrent_suppression_filter(saliency_bank)
     
         return saliency_bank
     
@@ -170,7 +186,7 @@ class V1HS():
         
 
         Filtering includes:
-        - color filtering ( 2-channels-Difference of Gaussians, 5:1 ratio)
+        - color filtering (2-channels-Difference of Gaussians, 5:1 ratio)
         - orientation filtering (Gabor filters)
         - motion filtering (time difference)
 
@@ -205,7 +221,7 @@ class V1HS():
 
         img: torch.Tensor = torch.permute(
             torch.tensor(img/255.0, device=self.device, dtype=self.dtype, requires_grad=False),
-            (2, 0, 1)).unsqueeze(0) # [1, c, h, w]
+            (2, 0, 1)) # [c, h, w]
         
         h, w = img.shape[-2:]
         
@@ -215,14 +231,12 @@ class V1HS():
         multiscale_img  = [self._to_np(img),]
         multiscale_bank = [self._to_np(self._filter_image(img)),]
 
-
         for i in range(1,self.downsample_iterations+1):
-            _img = torch.nn.functional.interpolate(img, size=(h//(2**i), w//(2**i)), mode='bilinear', align_corners=False)
+            _img = torch.nn.functional.interpolate(img.unsqueeze(0), size=(h//(2**i), w//(2**i)), mode='bilinear', align_corners=False).squeeze(0)
             multiscale_img.append(self._to_np(_img))
             multiscale_bank.append(self._to_np(self._filter_image(_img)))
         
         self.previous_image = img.clone()
-        
         
         #### NOTE ####
         # remember to search for both the maxima and minima of the saliency map
@@ -433,13 +447,13 @@ class ChromaFilter(nn.Module):
         #_g = img[:,:,1]
         #_b = img[:,:,2]
         #_y = (_r + _g) / 2
-        img = torch.concatenate([img, (img[:,0]+img[:,1]).unsqueeze(0)/2], dim=1) # [1, 4, h, w]
+        img = torch.concatenate([img, (img[0]+img[1]).unsqueeze(0)/2], dim=0) # [1, 4, h, w]
         
         ## Single Opponent Cells
         # spatial tuning is a gaussian for every color channel
         # color channels interact with each other through a difference of gaussians 
         
-        chroma_img = self.weight * 2 * self._dog_filter(img).unsqueeze(0) # [1, 4, h, w]
+        chroma_img = self.weight * 2 * self._dog_filter(img) # [4, h, w]
         # NOTE: chroma image values are in the range [-1, 1]
 
         return chroma_img
@@ -477,8 +491,6 @@ class OrientationFilter(nn.Module):
 
         self.weight = weight
         self.device = torch.device(device)
-
-
     
     def forward(self, img) -> Any:
         """
@@ -495,3 +507,20 @@ class OrientationFilter(nn.Module):
         #       f"Min: {torch.amin(orientation_img.view((orientation_img.shape[0], -1)), dim=1)}")
 
         return orientation_img
+    
+class RecurrentSuppressionFilter(nn.Module):
+    def __init__(self, params: DoGParams, 
+                device: torch.device = 'cpu', dtype: torch.dtype = torch.float32,
+                **kwargs) -> None:
+        super().__init__(**kwargs)
+
+        self._dog_filter = DoGFilter_SingleOpponent_SingleChannel(
+            in_channels=1, kernel_size=params['kernel_size'],
+            sigma_positive=params['inner_sigma'], sigma_negative=params['outer_sigma'],
+            device=device, dtype=dtype
+        )
+
+        self.kernel_size = params['kernel_size']
+    
+    def forward(self, img: torch.Tensor) -> torch.Tensor:
+        return self._dog_filter(img.unsqueeze(1)).squeeze(1)

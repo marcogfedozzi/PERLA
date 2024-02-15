@@ -52,6 +52,13 @@ ORIENTATION_PARAMS = dict(
         theta=[np.pi *i/NUM_THETAS for i in range(NUM_THETAS)],
         lambd=15, gamma=0.5, psi=np.pi/2)
 )
+REC_SUPP_PARAMS = dict(
+    params=DoGParams(
+        kernel_size=7,
+        inner_sigma=0.3,
+        outer_sigma=1,
+    )
+)
 
 def show_img(img, num=0, text="img"):
     imshow(f'{text}-{num}', cvtColor((img*255).astype(np.uint8), COLOR_RGB2BGR))
@@ -117,6 +124,11 @@ def show_motion(img, num=0):
     img = (img + 1)/2
     imshow(f'motion-{num}', cvtColor((img*255).astype(np.uint8), COLOR_RGB2BGR))
 
+
+### TODO ###
+# Check wrapping as in logpolar the DoG does funny things at the edges
+### //// ###
+
 def main():
     """ Creates the environment and takes 200 time steps. MIMo takes no actions.
     The environment is rendered to an interactive window.
@@ -130,9 +142,10 @@ def main():
 
     _ = env.reset()
 
-    v1hs = bbr.vision.V1HS(padding_mode="replicate",
+    v1hs = bbr.vision.V1HS(padding_mode="toroidal", # replicate
                         chroma_params=CHROMA_PARAMS,
                         orientation_params=ORIENTATION_PARAMS,
+                        recurrent_suppression_params=REC_SUPP_PARAMS,
                         downsample_iterations=3,
                         device=device,
                         dtype=torch.half if device == "cuda" else torch.float32,
