@@ -4,6 +4,7 @@ import torch
 import gymnasium as gym
 import time
 import numpy as np
+from numpy.typing import NDArray
 import mimoEnv
 from mimoEnv.envs.mimo_env import SCENE_DIRECTORY, DEFAULT_VISION_PARAMS
 from mimoVision.vision import LogPolarVision
@@ -54,9 +55,9 @@ ORIENTATION_PARAMS = dict(
 )
 REC_SUPP_PARAMS = dict(
     params=DoGParams(
-        kernel_size=7,
-        inner_sigma=0.3,
-        outer_sigma=1,
+        kernel_size=7, # 75, #7,
+        inner_sigma= 0.3, #  5, #0.3,
+        outer_sigma= 1,#  25, #1,
     )
 )
 
@@ -76,7 +77,16 @@ def show_eye(obs, left=True):
 
     return lpcart
 
-def show_chroma(img, num = 0):
+def show_rectangles(img: NDArray, values: NDArray, indexes: NDArray, border_len=3):
+    img = img.copy()
+
+    for idx in indexes:
+        x, y = idx
+        cv.rectangle(img, (max(0, x-border_len), max(0, y-border_len)), (min(x+border_len, img.shape[0]), min(y+border_len, img.shape[1])), (255,255,255), 1)
+
+    imshow("rectangles", cv.cvtColor(img, cv.COLOR_RGB2BGR))
+
+def show_chroma(img, num = 0, text="chroma"):
     h, w, c = img.shape
 
     img = (img + 1) / 2  # normalize from [-1, 1] to [0, 1]
@@ -91,9 +101,9 @@ def show_chroma(img, num = 0):
             new_img[i*h:(i+1)*h, j*w:(j+1)*w, 0] = (img[..., j]*255).astype(np.uint8)
             new_img[(i+1)*h:(i+2)*h, j*w:(j+1)*w, 0] = ((1-img[..., j])*255).astype(np.uint8)
 
-    imshow(f'chroma-{num}', new_img)
+    imshow(f'{text}-{num}', new_img)
 
-def show_orientation(img, num = 0):
+def show_orientation(img, num = 0, text='orientation'):
 
     h, w, c = img.shape
     img = (img + 1) / 2  # normalize from [-1, 1] to [0, 1]
@@ -115,11 +125,11 @@ def show_orientation(img, num = 0):
             
             new_img[(i+1)*h:(i+2)*h, j*w:(j+1)*w, 0] = ((1-img[:, :, i//2*n_cols+j])*255).astype(np.uint8)
 
-    imshow(f'orientation-{num}', new_img)
+    imshow(f'{text}-{num}', new_img)
 
-def show_motion(img, num=0):
+def show_motion(img, num=0, text='motion'):
     img = (img + 1)/2
-    imshow(f'motion-{num}', cvtColor((img*255).astype(np.uint8), COLOR_RGB2BGR))
+    imshow(f'{text}-{num}', cvtColor((img*255).astype(np.uint8), COLOR_RGB2BGR))
 
 
 ### TODO ###
@@ -141,6 +151,8 @@ def main():
         VISION_PARAMS = DEFAULT_VISION_PARAMS
         padding_mode = "replicate"
 
+    output_images = False
+
     env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, vision_params=VISION_PARAMS, render_mode="rgb_array")
 
     max_steps = 5000 # 20000
@@ -154,6 +166,8 @@ def main():
                         downsample_iterations=4,
                         device=device,
                         dtype=torch.half if device == "cuda" else torch.float32,
+                        output_images=output_images,
+                        n_salient_points=5
     )
 
     start = time.time()
@@ -168,18 +182,30 @@ def main():
 
         img = obs['eye_left']
 
-        multiscale_bank, multiscale_img = v1hs(img)
+
+        if output_images:
+            multiscale_bank, multiscale_img, superimg = v1hs(img)
+        else:
+            values, indexes, superimg = v1hs(img)
+            print("Values:", values)
+            print("Indexes:", indexes)
+            show_rectangles(img, values, indexes)
 
         # show_eye(obs, left=True)
         # show_img(v1hs._to_np(v1hs.previous_image), text="previous")
 
-        for i, (out, img) in enumerate(zip(multiscale_bank, multiscale_img)):
-            img = cv.resize(img, (128, 128), interpolation=cv.INTER_NEAREST)
-            out = cv.resize(out, (128, 128), interpolation=cv.INTER_NEAREST)
-            show_img(img, i)
-            show_chroma(v1hs.get_chroma(out), i)
-            show_orientation(v1hs.get_orientation(out), i)
-            show_motion(v1hs.get_motion(out), i)
+        show_chroma(v1hs.get_chroma(superimg), num=-1, text="super-chroma")
+        show_orientation(v1hs.get_orientation(superimg), num=-1, text="super-orientation")
+        show_motion(v1hs.get_motion(superimg), num=-1, text="super-motion")
+
+        if output_images:
+            for i, (out, img) in enumerate(zip(multiscale_bank, multiscale_img)):
+                img = cv.resize(img, (128, 128), interpolation=cv.INTER_NEAREST)
+                out = cv.resize(out, (128, 128), interpolation=cv.INTER_NEAREST)
+                show_img(img, i)
+                show_chroma(v1hs.get_chroma(out), i)
+                show_orientation(v1hs.get_orientation(out), i)
+                show_motion(v1hs.get_motion(out), i)
         waitKey(1)
 
     print("Elapsed time: ", time.time() - start, "Simulation time:", max_steps*env.dt, "FPS:", max_steps*env.dt/(time.time() - start))

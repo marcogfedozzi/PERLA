@@ -17,7 +17,7 @@ from numpy.typing import NDArray
 
 from functools import partial
 from typing import Callable, TypedDict, Dict, Tuple
-from babybotreprise.vision.types import GaussParams, DoGParams, GaborParams
+from babybotreprise.vision.types import GaussParams, DoGParams, GaborParams, GaussParams
 
 from math import ceil
 
@@ -26,9 +26,12 @@ class V1HS():
                 chroma_params:      Dict[str, float | DoGParams],
                 orientation_params: Dict[str, float | GaborParams],
                 recurrent_suppression_params: Dict[str, float | DoGParams],
+                saliency_suppression_params: GaussParams = GaussParams(kernel_size=7, sigma=1.0),
                 downsample_iterations: int = 0,
                 padding_mode=None, motion_weight=1,
                 chroma_orientation_weight=1, orientation_motion_weight=1,
+                output_images: bool = False,
+                n_salient_points: int = 1,
                 device: str | torch.device ="cpu",
                 dtype: torch.dtype = torch.float32
                 ) -> None:
@@ -40,6 +43,8 @@ class V1HS():
         """
 
         self.previous_image = None
+        self.output_images = output_images
+        self.n_salient_points = n_salient_points
 
         self.device = torch.device(device)
         self.dtype = dtype
@@ -68,11 +73,9 @@ class V1HS():
         # Orientation filter
         self.orientation_filter = OrientationFilter(**orientation_params, device=self.device, dtype=self.dtype)
 
+        self.motion_weight = motion_weight
         self.chroma_orientation_weight = chroma_orientation_weight
         self.orientation_motion_weight = orientation_motion_weight
-        self.motion_weight = motion_weight
-
-        
 
         ### Out Tensor order ###
 
@@ -88,6 +91,15 @@ class V1HS():
         self.recurrent_suppression_filter = RecurrentSuppressionFilter(
             **recurrent_suppression_params, device=self.device, dtype=self.dtype
         )
+        ##
+
+        self._tot_channels = self._chroma_len + self._orientation_len + self._motion_len
+
+
+        self._saliency_filter = NegativeGaussianMask(**saliency_suppression_params,device=self.device, dtype=self.dtype)
+
+
+        self._sample_saliency = self._get_best_points_sequential
 
         print(f"V1HS initialized on {self.device}")
     
@@ -177,6 +189,117 @@ class V1HS():
     def _to_np(cls, img: torch.Tensor) -> NDArray:
         # consider batch dimension as channels
         return torch.permute(img.view((-1, *img.shape[-2:])), (1, 2, 0)).cpu().numpy()
+    
+    def _upsample_indexes(self, indexes: torch.Tensor) -> torch.Tensor:
+        """Given a pixel index in the downsampled image, return the corresponding index in the original image."""
+        return indexes * (2**self.downsample_iterations), (indexes+1) * (2**self.downsample_iterations) - 1
+    
+    # TODO: if self.n_salient_points == 1 skip this and only return the best values
+
+    def _get_best_points_sequential(self, superimg: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        # sample n points sequentially, by masking the area around each point with a gaussian
+        
+        # take the abs value of each image so as to consider both maxima and minima
+        superimg = torch.abs(superimg)
+
+        best_salient_values = torch.zeros((self.n_salient_points,), device=self.device, dtype=self.dtype)
+        best_salient_indexes = torch.zeros((self.n_salient_points, 2), device=self.device, dtype=torch.int64)
+
+        for i in range(self.n_salient_points):
+            max_salient_value, max_salient_index = torch.max(superimg.view((-1)), dim=0)
+            best_salient_values[i] = max_salient_value
+            c, h, w = torch.unravel_index(max_salient_index, superimg.shape)
+            best_salient_indexes[i,0] = h.item()
+            best_salient_indexes[i,1] = w.item()
+
+            # Filter the area with a 1-gaussian
+            superimg = self._saliency_filter(superimg, best_salient_indexes[i])
+        
+        return best_salient_values, best_salient_indexes
+
+    def _get_best_points_regions(self, superimg: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+
+        ## Donwsample ##
+        c = superimg.shape[0]
+        h, w = superimg.shape[-2]//(2**self.downsample_iterations), superimg.shape[-1]//(2**self.downsample_iterations)
+        
+        superimg = torch.nn.functional.interpolate(
+            superimg.unsqueeze(0), 
+            size=(h,w),
+            mode='bilinear', align_corners=False
+        ).squeeze(0)
+
+        superimg = torch.abs(superimg)
+        ## ////////// ##
+
+        # this is a brutal way to enforce a minimum distance between maxima points,
+        # but is effective
+        
+        superimg[self._chroma_indexes]      *= self.chroma_filter.weight
+        superimg[self._orientation_indexes] *= self.orientation_filter.weight
+        superimg[self._motion_indexes]      *= self.motion_weight
+
+        # Additive saliency: Itti&Koch-like model
+        # saliency = superimg.sum(0) # [h, w] # sum all saliency maps
+
+        # Maxima saliency: V1SH-like model
+        # maximum over all activations is considered
+        max_salient_values, max_salient_indexes = torch.topk(
+            superimg.view((-1)), self.n_salient_points, sorted=False
+        )
+
+        # This indexes refer to the donwsampled image, so they need to be upscaled
+        y0, y1 = self._upsample_indexes(max_salient_indexes[0])
+        x0, x1 = self._upsample_indexes(max_salient_indexes[1])
+
+        # Now I could either look again for the maxima in each of the n best regions
+        # or just return its center point
+
+        idx = torch.stack(((y0+y1)//2, (x0+x1)//2), dim=1)
+
+        return max_salient_values, idx
+    
+    def _get_best_points_unfiltered(self, superimg: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+
+        # this is a brutal way to enforce a minimum distance between maxima points,
+        # but is effective
+        
+        superimg[self._chroma_indexes]      *= self.chroma_filter.weight
+        superimg[self._orientation_indexes] *= self.orientation_filter.weight
+        superimg[self._motion_indexes]      *= self.motion_weight
+
+        # Additive saliency: Itti&Koch-like model
+        # saliency = superimg.sum(0) # [h, w] # sum all saliency maps
+
+        # Maxima saliency: V1SH-like model
+        # maximum over all activations is considered
+        max_salient_values, max_salient_indexes = torch.topk(
+            superimg.view((-1)), self.n_salient_points, sorted=False
+        )
+        min_salient_values, min_salient_indexes = torch.topk(
+            superimg.view((-1)), self.n_salient_points, sorted=False, largest=False
+        )
+
+        # by taking the min (negative) values, we can account for symmetric patterns in filtering
+        # e.g. negative-center+positive-surround in chroma, pi+theta in orientation, abs-value in motion,
+        # positive recurrence in 'recurrent suppression'
+        best_salient_values, best_index_indexes = torch.topk(
+            torch.cat((max_salient_values, -min_salient_values)), 
+            self.n_salient_points, sorted=False
+        )
+        
+        print(f"Max: {max_salient_indexes}", f"Min: {min_salient_indexes}", f"Best: {best_index_indexes}")
+        best_salient_indexes = torch.cat((max_salient_indexes, min_salient_indexes))[best_index_indexes]
+
+        best_salient_indexes = torch.unravel_index(best_salient_indexes, superimg.shape)[1:] # skip the channel (aka what filter)
+
+        # Now I could either look again for the maxima in each of the n best regions
+        # or just return its center point
+
+        idx = torch.stack((best_salient_indexes[1], best_salient_indexes[0]), dim=1)
+
+        return best_salient_values, idx
+
 
     def __call__(self, img: NDArray) -> Any:
         """Return saliency map of input image after performing filtering inspired by V1HS theory.
@@ -223,18 +346,49 @@ class V1HS():
             torch.tensor(img/255.0, device=self.device, dtype=self.dtype, requires_grad=False),
             (2, 0, 1)) # [c, h, w]
         
-        h, w = img.shape[-2:]
+        c, h, w = img.shape
         
         if self.previous_image is None:
             self.previous_image = img.clone()
 
-        multiscale_img  = [self._to_np(img),]
-        multiscale_bank = [self._to_np(self._filter_image(img)),]
+        # Create super image as large as the smallest downsampled image
+        # to this image will be added all the filtered images, reshaped appropriately
+        #superimg = torch.zeros((self._tot_channels, h, w), device=self.device, dtype=self.dtype)
+        superimg = self._filter_image(img) # [tot_channels, h, w]
+
+        if self.output_images:
+            multiscale_img  = [self._to_np(img),]
+            multiscale_bank = [self._to_np(superimg),]
+
 
         for i in range(1,self.downsample_iterations+1):
-            _img = torch.nn.functional.interpolate(img.unsqueeze(0), size=(h//(2**i), w//(2**i)), mode='bilinear', align_corners=False).squeeze(0)
-            multiscale_img.append(self._to_np(_img))
-            multiscale_bank.append(self._to_np(self._filter_image(_img)))
+            _hd, _wd = h//(2**i), w//(2**i)
+
+            _img = torch.nn.functional.interpolate(
+                img.unsqueeze(0), size=(h//(2**i), w//(2**i)), 
+                mode='bilinear', align_corners=False
+            ).squeeze(0) # [1, tot_channels, h//(2**i), w//(2**i)]
+
+            superimg = superimg.view(self._tot_channels, _hd, 2**i, _wd, 2**i).permute(2,4,0,1,3).reshape((2**(2*i), self._tot_channels, _hd, _wd))
+            # each superpixel of size 2**i  x 2**i is now is represented as the 0-th dimension of the thensor (as if considering the superimg
+            # as a batch of 2**(i+1) images with size [tot_channels, _hd, _wd], where every pixel in a superpixel is part of a different image in the batch)
+            # due to the leadig dimension of _img, broadcasting allows to add _img to each subimage (entry in the 'batch') in parallel,
+            # effectively adding each pixel of _img to all the pixels of the corresponding superpixel in superimg
+            superimg += self._filter_image(_img).unsqueeze(0)
+            
+            # reshape superimg to its original size
+            superimg = superimg.view((2**i, 2**i, self._tot_channels, _hd, _wd)).permute(2,3,0,4,1).reshape((self._tot_channels, h, w))
+
+            if self.output_images:
+                multiscale_img.append(self._to_np(_img.squeeze(0)))
+                multiscale_bank.append(self._to_np(self._filter_image(_img.squeeze(0))))
+            ## Reshape image to smallest size, with superpixels of size 2**i
+            #  and add it to the 
+
+        superimg = superimg / (1+self.downsample_iterations)
+
+        # superimg = self._pad(superimg, [self.recurrent_suppression_filter.kernel_size//2,]*4)
+        # superimg = self.recurrent_suppression_filter(superimg)
         
         self.previous_image = img.clone()
         
@@ -242,9 +396,12 @@ class V1HS():
         # remember to search for both the maxima and minima of the saliency map
         # in order to account for symmetric patterns (e.g. chromatic (r+ - g-) = -(g- - r+) )
         #### //// ####
-        saliency = ... # [h, w]
 
-        return multiscale_bank, multiscale_img # TMP
+        if self.output_images:
+            return multiscale_bank, multiscale_img, self._to_np(superimg)
+        else:
+            best_salient_values, best_salient_indexes = self._sample_saliency(superimg)
+            return  best_salient_values.cpu().numpy(), best_salient_indexes.cpu().numpy(), self._to_np(superimg)
         # return saliency
 
 class GaussianMeta(object):
@@ -257,7 +414,6 @@ class GaussianMeta(object):
         """
         https://stackoverflow.com/a/75029908
         https://discuss.pytorch.org/t/is-there-anyway-to-do-gaussian-filtering-for-an-image-2d-3d-in-pytorch/12351/10
-        
         """
 
         support = torch.arange(-ksize // 2 + 1, ksize // 2 + 1, device=self.device)
@@ -267,6 +423,32 @@ class GaussianMeta(object):
         kernel = torch.exp(-torch.sum(support ** 2, dim=-1) / (2 * sigma ** 2)).to(self.dtype)
 
         return kernel / torch.sum(kernel)
+    
+
+class GaussianMask(GaussianMeta):
+    def __init__(self, kernel_size: int, sigma: float, device: str = 'cpu', dtype: torch.dtype = torch.float32, **kwargs: Any) -> None:
+        super().__init__(device=device, dtype=dtype, **kwargs)
+        self.ksize = kernel_size
+        self.sigma = sigma
+
+        self.kernel = self._get_gaussian_kernel(self.ksize, self.sigma).unsqueeze(0)
+
+    def __call__(self, x: torch.Tensor, point: torch.Tensor) -> torch.Tensor:
+        """multiply the input tensor by the gaussian around the center pixel (no convolution)"""
+        
+        # TODO: clip points to shape
+        
+        x[..., point[0]-self.ksize//2:point[0]+self.ksize//2+1, point[1]-self.ksize//2:point[1]+self.ksize//2+1] *= self.kernel
+        return x
+    
+class NegativeGaussianMask(GaussianMask):
+    def __init__(self, kernel_size: int, sigma: float, device: str = 'cpu', dtype: torch.dtype = torch.float32, **kwargs: Any) -> None:
+        # NOTE: we filter the activation on all channels in parallel, effectively
+        # silencing nearby neurons that relate to different features
+        # it's a purely spatial-baed activation/inhibition
+        super().__init__(kernel_size, sigma, device=device, dtype=dtype, **kwargs)
+
+        self.kernel = 1-self.kernel
 
 class GaussianFilter(GaussianMeta, torch.nn.Conv2d):
     def __init__(self,
