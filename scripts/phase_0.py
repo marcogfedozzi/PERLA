@@ -101,24 +101,21 @@ def show_orientation(img, num = 0):
     if c == 1:
         imshow(f'orientation-{num}', (img[:, :, 0]*255).astype(np.uint8))
         return
-    
-    h_2, w_2 = h//2, w//2
 
     n_cols = 4
     n_rows = 2*ceil(c/n_cols)
 
-    new_img = np.zeros((n_rows*h//2, n_cols*w//2, 1), dtype=np.uint8)
+    new_img = np.zeros((n_rows*h, n_cols*w, 1), dtype=np.uint8)
 
     for i in range(0,n_rows,2):
         for j in range(n_cols):
             if i*n_rows//2+j >= c:
                 break
-            new_img[i*h_2:(i+1)*h_2, j*w_2:(j+1)*w_2, 0] = (img[::2, ::2, i//2*n_cols+j]*255).astype(np.uint8)
+            new_img[i*h:(i+1)*h, j*w:(j+1)*w, 0] = (img[:, :, i//2*n_cols+j]*255).astype(np.uint8)
             
-            new_img[(i+1)*h_2:(i+2)*h_2, j*w_2:(j+1)*w_2, 0] = ((1-img[::2, ::2, i//2*n_cols+j])*255).astype(np.uint8)
+            new_img[(i+1)*h:(i+2)*h, j*w:(j+1)*w, 0] = ((1-img[:, :, i//2*n_cols+j])*255).astype(np.uint8)
 
     imshow(f'orientation-{num}', new_img)
-
 
 def show_motion(img, num=0):
     img = (img + 1)/2

@@ -110,12 +110,12 @@ class V1HS():
         new_img[..., bottom:-top, left:-right] = img # IMG center
 
         # wrap around y axis
-        new_img[..., :bottom, left:-right]  = img[..., -top:, :]
+        new_img[..., :bottom, left:-right]  = img[...,   -top:, :]
         new_img[..., -top:, left:-right]    = img[..., :bottom, :]
 
         # const around x axis
-        new_img[..., :left, :]      = new_img[..., :1, :]
-        new_img[..., -right:, :]    = new_img[..., -1:, :]
+        new_img[..., :,  :left]     = new_img[..., :,   left+1].unsqueeze(-1)
+        new_img[..., :, -right:]    = new_img[..., :, -right-1].unsqueeze(-1)
 
         return new_img
 
