@@ -125,6 +125,8 @@ def show_motion(img, num=0):
 ### TODO ###
 # Check wrapping as in logpolar the DoG does funny things at the edges
 ### //// ###
+    
+IS_LOGPOLAR = False 
 
 def main():
     """ Creates the environment and takes 200 time steps. MIMo takes no actions.
@@ -132,18 +134,24 @@ def main():
     """
     torch.autograd.set_grad_enabled(False)
 
-    env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, vision_class=LogPolarVision, vision_params=LOGPOLAR_VISION_PARAMS, render_mode="rgb_array")
-    #env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, vision_params=DEFAULT_VISION_PARAMS, render_mode="rgb_array")
+    if IS_LOGPOLAR:
+        VISION_PARAMS = LOGPOLAR_VISION_PARAMS
+        padding_mode = "toroidal"
+    else:
+        VISION_PARAMS = DEFAULT_VISION_PARAMS
+        padding_mode = "replicate"
+
+    env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, vision_params=VISION_PARAMS, render_mode="rgb_array")
 
     max_steps = 5000 # 20000
 
     _ = env.reset()
 
-    v1hs = bbr.vision.V1HS(padding_mode="toroidal", # replicate
+    v1hs = bbr.vision.V1HS(padding_mode=padding_mode,
                         chroma_params=CHROMA_PARAMS,
                         orientation_params=ORIENTATION_PARAMS,
                         recurrent_suppression_params=REC_SUPP_PARAMS,
-                        downsample_iterations=3,
+                        downsample_iterations=4,
                         device=device,
                         dtype=torch.half if device == "cuda" else torch.float32,
     )
