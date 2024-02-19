@@ -70,6 +70,7 @@ SALIENCY_SUPPRESSION_PARAMS = dict(
     donwsample_iterations=4,
     threshold=0.05,
     n_salient_points=5,
+    temperature=1e-3,
     params = GaussParams(
         kernel_size=45, # 15
         sigma=9, # 5
@@ -205,7 +206,7 @@ def main():
             multiscale_bank, multiscale_img, superimg = v1hs(img)
         else:
             values, indexes, superimg = v1hs(img)
-            # print(values)
+            # print(values, indexes)
             show_rectangles(img, values, indexes, border_len=SALIENCY_SUPPRESSION_PARAMS['params']['kernel_size']//2)
 
         # show_eye(obs, left=True)

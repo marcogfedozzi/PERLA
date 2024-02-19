@@ -94,7 +94,7 @@ class V1HS():
         self._tot_channels = self._chroma_len + self._orientation_len + self._motion_len
 
 
-        self.saliency_filter = SaliencyFilter(**saliency_suppression_params,device=self.device, dtype=self.dtype)
+        self.saliency_filter = SoftmaxSaliencyFilter(**saliency_suppression_params,device=self.device, dtype=self.dtype)
         self.downsample_iterations = self.saliency_filter.downsample_iterations
         self.n_salient_points = self.saliency_filter.n_salient_points
 
@@ -645,7 +645,6 @@ class SaliencyFilter(nn.Module):
         """Given a pixel index in the downsampled image, return the corresponding index in the original image."""
         return indexes * (2**self.downsample_iterations), (indexes+1) * (2**self.downsample_iterations) - 1
 
-
     def _get_single_best_point(self, superimg: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
 
         superimg = torch.abs(superimg)
@@ -755,3 +754,26 @@ class SaliencyFilter(nn.Module):
         best_salient_values, best_salient_indexes = self._sample_saliency(img)
 
         return best_salient_values, best_salient_indexes
+
+class SoftmaxSaliencyFilter(SaliencyFilter):
+    def __init__(self, params: GaussParams, threshold: float,
+                donwsample_iterations: int,
+                n_salient_points: int,
+                sample_type: str = 'sequential',
+                temperature: float = 1.0,
+                device: str | torch.device = "cpu", dtype: torch.dtype = torch.float32,
+                **kwargs):
+        
+        super().__init__(params, threshold, donwsample_iterations, n_salient_points, sample_type, device, dtype, **kwargs)
+        self.temperature = temperature
+    
+    def forward(self, img: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        best_salient_values, best_salient_indexes = super().forward(img)
+        if len(best_salient_indexes) <= 1:
+            return best_salient_values, best_salient_indexes
+
+        # Generate a probability distribution over the salient points
+        sample_probs = torch.softmax(best_salient_values/self.temperature, dim=0)
+        sample_idx = torch.multinomial(sample_probs, 1)
+
+        return best_salient_values[sample_idx], best_salient_indexes[sample_idx]
