@@ -7,7 +7,7 @@ import numpy as np
 from numpy.typing import NDArray
 import mimoEnv
 from mimoEnv.envs.mimo_env import SCENE_DIRECTORY, DEFAULT_VISION_PARAMS
-from mimoVision.vision import LogPolarVision
+from mimoVision.vision import LogPolarVision, SimpleVision
 import os
 from cv2 import (imshow, waitKey, warpPolar,
                  cvtColor, COLOR_RGB2BGR,
@@ -16,7 +16,7 @@ from cv2 import (imshow, waitKey, warpPolar,
 import cv2 as cv
 
 import babybotreprise as bbr
-from babybotreprise.vision.types import DoGParams, GaborParams
+from babybotreprise.vision.types import DoGParams, GaborParams, GaussParams
 from math import ceil
 
 #torch.backends.cudnn.benchmark = True # see [1]
@@ -45,6 +45,7 @@ CHROMA_PARAMS = dict(
         outer_sigma=5, # 5
     )
 )
+
 ORIENTATION_PARAMS = dict(
     weight=1.0, 
     params=GaborParams(
@@ -53,11 +54,25 @@ ORIENTATION_PARAMS = dict(
         theta=[np.pi *i/NUM_THETAS for i in range(NUM_THETAS)],
         lambd=15, gamma=0.5, psi=np.pi/2)
 )
+
+MOTION_PARAMS = dict(
+    weight=1.0
+)
+
 REC_SUPP_PARAMS = dict(
     params=DoGParams(
         kernel_size=7, # 75, #7,
         inner_sigma= 0.3, #  5, #0.3,
         outer_sigma= 1,#  25, #1,
+    )
+)
+SALIENCY_SUPPRESSION_PARAMS = dict(
+    donwsample_iterations=4,
+    threshold=0.05,
+    n_salient_points=5,
+    params = GaussParams(
+        kernel_size=45, # 15
+        sigma=9, # 5
     )
 )
 
@@ -83,6 +98,10 @@ def show_rectangles(img: NDArray, values: NDArray, indexes: NDArray, border_len=
     for idx in indexes:
         x, y = idx
         cv.rectangle(img, (max(0, x-border_len), max(0, y-border_len)), (min(x+border_len, img.shape[0]), min(y+border_len, img.shape[1])), (255,255,255), 1)
+        
+        img[max(y-2, 0):min(y+2, img.shape[0]), max(x-1, 0):min(x+1, img.shape[1])] = [200,200,200]
+        img[max(y-1, 0):min(y+1, img.shape[0]), max(x-2, 0):min(x+2, img.shape[1])] = [200,200,200]
+        cv.rectangle(img, (max(0, x-1), max(0, y-1)), (min(x+1, img.shape[1]), min(y+1, img.shape[0])), (255,255,255), 2)
 
     imshow("rectangles", cv.cvtColor(img, cv.COLOR_RGB2BGR))
 
@@ -132,11 +151,7 @@ def show_motion(img, num=0, text='motion'):
     imshow(f'{text}-{num}', cvtColor((img*255).astype(np.uint8), COLOR_RGB2BGR))
 
 
-### TODO ###
-# Check wrapping as in logpolar the DoG does funny things at the edges
-### //// ###
-    
-IS_LOGPOLAR = False 
+IS_LOGPOLAR = True 
 
 def main():
     """ Creates the environment and takes 200 time steps. MIMo takes no actions.
@@ -147,13 +162,16 @@ def main():
     if IS_LOGPOLAR:
         VISION_PARAMS = LOGPOLAR_VISION_PARAMS
         padding_mode = "toroidal"
+        vision_class = LogPolarVision
+        print("Using logpolar vision")
     else:
         VISION_PARAMS = DEFAULT_VISION_PARAMS
         padding_mode = "replicate"
+        vision_class = SimpleVision
 
     output_images = False
 
-    env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, vision_params=VISION_PARAMS, render_mode="rgb_array")
+    env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, vision_params=VISION_PARAMS, vision_class=vision_class, render_mode="rgb_array")
 
     max_steps = 5000 # 20000
 
@@ -162,12 +180,12 @@ def main():
     v1hs = bbr.vision.V1HS(padding_mode=padding_mode,
                         chroma_params=CHROMA_PARAMS,
                         orientation_params=ORIENTATION_PARAMS,
+                        motion_params=MOTION_PARAMS,
                         recurrent_suppression_params=REC_SUPP_PARAMS,
-                        downsample_iterations=4,
+                        saliency_suppression_params=SALIENCY_SUPPRESSION_PARAMS,
                         device=device,
                         dtype=torch.half if device == "cuda" else torch.float32,
-                        output_images=output_images,
-                        n_salient_points=5
+                        output_images=output_images
     )
 
     start = time.time()
@@ -187,16 +205,15 @@ def main():
             multiscale_bank, multiscale_img, superimg = v1hs(img)
         else:
             values, indexes, superimg = v1hs(img)
-            print("Values:", values)
-            print("Indexes:", indexes)
-            show_rectangles(img, values, indexes)
+            # print(values)
+            show_rectangles(img, values, indexes, border_len=SALIENCY_SUPPRESSION_PARAMS['params']['kernel_size']//2)
 
         # show_eye(obs, left=True)
         # show_img(v1hs._to_np(v1hs.previous_image), text="previous")
 
-        show_chroma(v1hs.get_chroma(superimg), num=-1, text="super-chroma")
-        show_orientation(v1hs.get_orientation(superimg), num=-1, text="super-orientation")
-        show_motion(v1hs.get_motion(superimg), num=-1, text="super-motion")
+        # show_chroma(v1hs.get_chroma(superimg), num=-1, text="super-chroma")
+        # show_orientation(v1hs.get_orientation(superimg), num=-1, text="super-orientation")
+        # show_motion(v1hs.get_motion(superimg), num=-1, text="super-motion")
 
         if output_images:
             for i, (out, img) in enumerate(zip(multiscale_bank, multiscale_img)):

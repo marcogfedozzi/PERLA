@@ -25,13 +25,12 @@ class V1HS():
     def __init__(self,
                 chroma_params:      Dict[str, float | DoGParams],
                 orientation_params: Dict[str, float | GaborParams],
+                motion_params:      Dict[str, float],
                 recurrent_suppression_params: Dict[str, float | DoGParams],
-                saliency_suppression_params: GaussParams = GaussParams(kernel_size=7, sigma=1.0),
-                downsample_iterations: int = 0,
-                padding_mode=None, motion_weight=1,
+                saliency_suppression_params: Dict[str, float | GaussParams],
+                padding_mode=None,
                 chroma_orientation_weight=1, orientation_motion_weight=1,
                 output_images: bool = False,
-                n_salient_points: int = 1,
                 device: str | torch.device ="cpu",
                 dtype: torch.dtype = torch.float32
                 ) -> None:
@@ -44,11 +43,9 @@ class V1HS():
 
         self.previous_image = None
         self.output_images = output_images
-        self.n_salient_points = n_salient_points
 
         self.device = torch.device(device)
         self.dtype = dtype
-        self.downsample_iterations = downsample_iterations
 
         self.border_len = max([c['params']['kernel_size'] for c in (chroma_params, orientation_params)])//2
 
@@ -73,7 +70,8 @@ class V1HS():
         # Orientation filter
         self.orientation_filter = OrientationFilter(**orientation_params, device=self.device, dtype=self.dtype)
 
-        self.motion_weight = motion_weight
+        self.motion_filter = MotionFilter(**motion_params, device=self.device, dtype=self.dtype)
+
         self.chroma_orientation_weight = chroma_orientation_weight
         self.orientation_motion_weight = orientation_motion_weight
 
@@ -96,10 +94,11 @@ class V1HS():
         self._tot_channels = self._chroma_len + self._orientation_len + self._motion_len
 
 
-        self._saliency_filter = NegativeGaussianMask(**saliency_suppression_params,device=self.device, dtype=self.dtype)
+        self.saliency_filter = SaliencyFilter(**saliency_suppression_params,device=self.device, dtype=self.dtype)
+        self.downsample_iterations = self.saliency_filter.downsample_iterations
+        self.n_salient_points = self.saliency_filter.n_salient_points
 
 
-        self._sample_saliency = self._get_best_points_sequential
 
         print(f"V1HS initialized on {self.device}")
     
@@ -151,9 +150,7 @@ class V1HS():
         # print("Current img", torch.max(grayscale_img), torch.min(grayscale_img))
         # print("Previous img", torch.max(rgb_to_grayscale(self.previous_image)), torch.min(rgb_to_grayscale(self.previous_image)))
 
-        motion_img = center_crop(grayscale_img, (h,w)) - torch.nn.functional.interpolate(
-            rgb_to_grayscale(self.previous_image).unsqueeze(0), 
-            size=(h,w), mode='bilinear', align_corners=False).squeeze(0) # [1, h, w]
+        motion_img = self.motion_filter(grayscale_img, rgb_to_grayscale(self.previous_image), h, w) # [1, h, w]
 
         # Sum of color and orientation
         ...
@@ -190,116 +187,6 @@ class V1HS():
         # consider batch dimension as channels
         return torch.permute(img.view((-1, *img.shape[-2:])), (1, 2, 0)).cpu().numpy()
     
-    def _upsample_indexes(self, indexes: torch.Tensor) -> torch.Tensor:
-        """Given a pixel index in the downsampled image, return the corresponding index in the original image."""
-        return indexes * (2**self.downsample_iterations), (indexes+1) * (2**self.downsample_iterations) - 1
-    
-    # TODO: if self.n_salient_points == 1 skip this and only return the best values
-
-    def _get_best_points_sequential(self, superimg: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
-        # sample n points sequentially, by masking the area around each point with a gaussian
-        
-        # take the abs value of each image so as to consider both maxima and minima
-        superimg = torch.abs(superimg)
-
-        best_salient_values = torch.zeros((self.n_salient_points,), device=self.device, dtype=self.dtype)
-        best_salient_indexes = torch.zeros((self.n_salient_points, 2), device=self.device, dtype=torch.int64)
-
-        for i in range(self.n_salient_points):
-            max_salient_value, max_salient_index = torch.max(superimg.view((-1)), dim=0)
-            best_salient_values[i] = max_salient_value
-            c, h, w = torch.unravel_index(max_salient_index, superimg.shape)
-            best_salient_indexes[i,0] = h.item()
-            best_salient_indexes[i,1] = w.item()
-
-            # Filter the area with a 1-gaussian
-            superimg = self._saliency_filter(superimg, best_salient_indexes[i])
-        
-        return best_salient_values, best_salient_indexes
-
-    def _get_best_points_regions(self, superimg: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
-
-        ## Donwsample ##
-        c = superimg.shape[0]
-        h, w = superimg.shape[-2]//(2**self.downsample_iterations), superimg.shape[-1]//(2**self.downsample_iterations)
-        
-        superimg = torch.nn.functional.interpolate(
-            superimg.unsqueeze(0), 
-            size=(h,w),
-            mode='bilinear', align_corners=False
-        ).squeeze(0)
-
-        superimg = torch.abs(superimg)
-        ## ////////// ##
-
-        # this is a brutal way to enforce a minimum distance between maxima points,
-        # but is effective
-        
-        superimg[self._chroma_indexes]      *= self.chroma_filter.weight
-        superimg[self._orientation_indexes] *= self.orientation_filter.weight
-        superimg[self._motion_indexes]      *= self.motion_weight
-
-        # Additive saliency: Itti&Koch-like model
-        # saliency = superimg.sum(0) # [h, w] # sum all saliency maps
-
-        # Maxima saliency: V1SH-like model
-        # maximum over all activations is considered
-        max_salient_values, max_salient_indexes = torch.topk(
-            superimg.view((-1)), self.n_salient_points, sorted=False
-        )
-
-        # This indexes refer to the donwsampled image, so they need to be upscaled
-        y0, y1 = self._upsample_indexes(max_salient_indexes[0])
-        x0, x1 = self._upsample_indexes(max_salient_indexes[1])
-
-        # Now I could either look again for the maxima in each of the n best regions
-        # or just return its center point
-
-        idx = torch.stack(((y0+y1)//2, (x0+x1)//2), dim=1)
-
-        return max_salient_values, idx
-    
-    def _get_best_points_unfiltered(self, superimg: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
-
-        # this is a brutal way to enforce a minimum distance between maxima points,
-        # but is effective
-        
-        superimg[self._chroma_indexes]      *= self.chroma_filter.weight
-        superimg[self._orientation_indexes] *= self.orientation_filter.weight
-        superimg[self._motion_indexes]      *= self.motion_weight
-
-        # Additive saliency: Itti&Koch-like model
-        # saliency = superimg.sum(0) # [h, w] # sum all saliency maps
-
-        # Maxima saliency: V1SH-like model
-        # maximum over all activations is considered
-        max_salient_values, max_salient_indexes = torch.topk(
-            superimg.view((-1)), self.n_salient_points, sorted=False
-        )
-        min_salient_values, min_salient_indexes = torch.topk(
-            superimg.view((-1)), self.n_salient_points, sorted=False, largest=False
-        )
-
-        # by taking the min (negative) values, we can account for symmetric patterns in filtering
-        # e.g. negative-center+positive-surround in chroma, pi+theta in orientation, abs-value in motion,
-        # positive recurrence in 'recurrent suppression'
-        best_salient_values, best_index_indexes = torch.topk(
-            torch.cat((max_salient_values, -min_salient_values)), 
-            self.n_salient_points, sorted=False
-        )
-        
-        print(f"Max: {max_salient_indexes}", f"Min: {min_salient_indexes}", f"Best: {best_index_indexes}")
-        best_salient_indexes = torch.cat((max_salient_indexes, min_salient_indexes))[best_index_indexes]
-
-        best_salient_indexes = torch.unravel_index(best_salient_indexes, superimg.shape)[1:] # skip the channel (aka what filter)
-
-        # Now I could either look again for the maxima in each of the n best regions
-        # or just return its center point
-
-        idx = torch.stack((best_salient_indexes[1], best_salient_indexes[0]), dim=1)
-
-        return best_salient_values, idx
-
 
     def __call__(self, img: NDArray) -> Any:
         """Return saliency map of input image after performing filtering inspired by V1HS theory.
@@ -353,13 +240,11 @@ class V1HS():
 
         # Create super image as large as the smallest downsampled image
         # to this image will be added all the filtered images, reshaped appropriately
-        #superimg = torch.zeros((self._tot_channels, h, w), device=self.device, dtype=self.dtype)
         superimg = self._filter_image(img) # [tot_channels, h, w]
 
         if self.output_images:
             multiscale_img  = [self._to_np(img),]
             multiscale_bank = [self._to_np(superimg),]
-
 
         for i in range(1,self.downsample_iterations+1):
             _hd, _wd = h//(2**i), w//(2**i)
@@ -387,28 +272,20 @@ class V1HS():
 
         superimg = superimg / (1+self.downsample_iterations)
 
-        # superimg = self._pad(superimg, [self.recurrent_suppression_filter.kernel_size//2,]*4)
-        # superimg = self.recurrent_suppression_filter(superimg)
-        
         self.previous_image = img.clone()
-        
-        #### NOTE ####
-        # remember to search for both the maxima and minima of the saliency map
-        # in order to account for symmetric patterns (e.g. chromatic (r+ - g-) = -(g- - r+) )
-        #### //// ####
 
         if self.output_images:
             return multiscale_bank, multiscale_img, self._to_np(superimg)
         else:
-            best_salient_values, best_salient_indexes = self._sample_saliency(superimg)
+            best_salient_values, best_salient_indexes = self.saliency_filter(superimg)
             return  best_salient_values.cpu().numpy(), best_salient_indexes.cpu().numpy(), self._to_np(superimg)
-        # return saliency
 
 class GaussianMeta(object):
-    def __init__(self, *args: Any, device: str = 'cpu', dtype: torch.dtype = torch.float32, **kwargs: Any) -> Any:
+    def __init__(self, *args: Any, device: str = 'cpu', dtype: torch.dtype = torch.float32, normalized: bool = True, **kwargs: Any) -> Any:
         super().__init__(*args, **kwargs)
         self.device = torch.device(device)
         self.dtype = dtype
+        self._normalized = normalized
 
     def _get_gaussian_kernel(self, ksize, sigma):
         """
@@ -419,34 +296,39 @@ class GaussianMeta(object):
         support = torch.arange(-ksize // 2 + 1, ksize // 2 + 1, device=self.device)
         support = torch.dstack(torch.meshgrid(support, support, indexing='ij'))
 
-
         kernel = torch.exp(-torch.sum(support ** 2, dim=-1) / (2 * sigma ** 2)).to(self.dtype)
 
-        return kernel / torch.sum(kernel)
-    
+        if self._normalized:
+            kernel /= torch.sum(kernel)
+
+        return kernel
 
 class GaussianMask(GaussianMeta):
-    def __init__(self, kernel_size: int, sigma: float, device: str = 'cpu', dtype: torch.dtype = torch.float32, **kwargs: Any) -> None:
-        super().__init__(device=device, dtype=dtype, **kwargs)
+    def __init__(self, kernel_size: int, sigma: float, device: str = 'cpu', dtype: torch.dtype = torch.float32, normalized: bool = True, **kwargs: Any) -> None:
+        super().__init__(device=device, dtype=dtype, normalized=normalized, **kwargs)
         self.ksize = kernel_size
         self.sigma = sigma
 
         self.kernel = self._get_gaussian_kernel(self.ksize, self.sigma).unsqueeze(0)
 
-    def __call__(self, x: torch.Tensor, point: torch.Tensor) -> torch.Tensor:
+    def __call__(self, v: torch.Tensor, point: torch.Tensor | Tuple[int]) -> torch.Tensor:
         """multiply the input tensor by the gaussian around the center pixel (no convolution)"""
+        x, y = point
+        _t, _b, _l, _r = y-self.ksize//2, y+self.ksize//2+1, x-self.ksize//2, x+self.ksize//2+1
+        _t, _l = max(_t, 0), max(_l, 0)
+        _b, _r = min(_b, v.shape[-2]), min(_r, v.shape[-1])
         
-        # TODO: clip points to shape
-        
-        x[..., point[0]-self.ksize//2:point[0]+self.ksize//2+1, point[1]-self.ksize//2:point[1]+self.ksize//2+1] *= self.kernel
-        return x
+        v[..., _t:_b, _l:_r] *= self.kernel[...,_t-y+self.ksize//2:_b-y+self.ksize//2, _l-x+self.ksize//2:_r-x+self.ksize//2]
+
+        return v
     
 class NegativeGaussianMask(GaussianMask):
-    def __init__(self, kernel_size: int, sigma: float, device: str = 'cpu', dtype: torch.dtype = torch.float32, **kwargs: Any) -> None:
+    def __init__(self, kernel_size: int, sigma: float, device: str = 'cpu', dtype: torch.dtype = torch.float32, normalized: bool = False, **kwargs: Any) -> None:
         # NOTE: we filter the activation on all channels in parallel, effectively
         # silencing nearby neurons that relate to different features
-        # it's a purely spatial-baed activation/inhibition
-        super().__init__(kernel_size, sigma, device=device, dtype=dtype, **kwargs)
+        # it's a purely spatial-baed activation/inhibitions
+
+        super().__init__(kernel_size, sigma, device=device, dtype=dtype, normalized=normalized, **kwargs)
 
         self.kernel = 1-self.kernel
 
@@ -706,3 +588,170 @@ class RecurrentSuppressionFilter(nn.Module):
     
     def forward(self, img: torch.Tensor) -> torch.Tensor:
         return self._dog_filter(img.unsqueeze(1)).squeeze(1)
+
+class MotionFilter(nn.Module):
+    def __init__(self, weight: float,
+                device: str | torch.device = "cpu",
+                dtype: torch.dtype = torch.float32,
+                **kwargs):
+        
+        super().__init__(**kwargs)
+
+        self.weight = weight
+
+    def forward(self, img: torch.Tensor, prev_img: torch.Tensor, h: int, w: int) -> torch.Tensor:
+        """
+        img and prev_img are grayscale
+        """
+        motion_img = center_crop(img, (h,w)) - torch.nn.functional.interpolate(
+            rgb_to_grayscale(prev_img).unsqueeze(0), 
+            size=(h,w), mode='bilinear', align_corners=False).squeeze(0) # [1, h, w]
+        
+        return self.weight * motion_img
+    
+
+class SaliencyFilter(nn.Module):
+    def __init__(self, params: GaussParams, threshold: float,
+                donwsample_iterations: int,
+                n_salient_points: int,
+                sample_type: str = 'sequential',
+                device: str | torch.device = "cpu", dtype: torch.dtype = torch.float32,
+                **kwargs):
+        
+        super().__init__(**kwargs)
+
+        self.device = torch.device(device)
+        self.dtype = dtype
+        self.downsample_iterations = donwsample_iterations
+        self.threshold = threshold
+        self.n_salient_points = n_salient_points
+        self.mask = NegativeGaussianMask(**params, device=self.device, dtype=self.dtype, normalized=False)
+
+        self._sample_saliency = self._get_single_best_point if self.n_salient_points == 1 else self._get_best_points_sequential
+
+        if self.n_salient_points == 1:
+            self._saliency_filter = self._get_single_best_point
+        else:
+            if sample_type == 'sequential':
+                self._saliency_filter = self._get_best_points_sequential
+            elif sample_type == 'regions':
+                self._saliency_filter = self._get_best_points_regions
+            elif sample_type == 'unfiltered':
+                self._saliency_filter = self._get_best_points_unfiltered
+            else:
+                raise ValueError(f"Invalid sample_type: {sample_type}")
+    
+    def _upsample_indexes(self, indexes: torch.Tensor) -> torch.Tensor:
+        """Given a pixel index in the downsampled image, return the corresponding index in the original image."""
+        return indexes * (2**self.downsample_iterations), (indexes+1) * (2**self.downsample_iterations) - 1
+
+
+    def _get_single_best_point(self, superimg: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+
+        superimg = torch.abs(superimg)
+        best_salient_value, best_salient_index = torch.max(superimg.view((-1)), dim=0)
+        best_salient_index = torch.unravel_index(best_salient_index, superimg.shape)[1::-1].unsqueeze(0) # skip the channel
+
+        return best_salient_value, best_salient_index
+
+    def _get_best_points_sequential(self, superimg: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        # sample n points sequentially, by masking the area around each point with a gaussian
+        
+        # take the abs value of each image so as to consider both maxima and minima
+        superimg = torch.abs(superimg)
+
+        best_salient_values = torch.zeros((self.n_salient_points,), device=self.device, dtype=self.dtype)
+        best_salient_indexes = torch.zeros((self.n_salient_points, 2), device=self.device, dtype=torch.int64)
+
+        i = 0
+        for _ in range(self.n_salient_points):
+            max_salient_value, max_salient_index = torch.max(superimg.view((-1)), dim=0)
+            if max_salient_value < self.threshold:
+                break
+            best_salient_values[i] = max_salient_value
+            c, y, x = torch.unravel_index(max_salient_index, superimg.shape)
+            best_salient_indexes[i,1] = y.item()
+            best_salient_indexes[i,0] = x.item()
+            i += 1
+
+            # Filter the area with a 1-gaussian
+            superimg = self.mask(superimg, [x,y])
+        
+        return best_salient_values[:i], best_salient_indexes[:i]
+
+    def _get_best_points_regions(self, superimg: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+
+        ## Donwsample ##
+        c = superimg.shape[0]
+        h, w = superimg.shape[-2]//(2**self.downsample_iterations), superimg.shape[-1]//(2**self.downsample_iterations)
+        
+        superimg = torch.nn.functional.interpolate(
+            superimg.unsqueeze(0), 
+            size=(h,w),
+            mode='bilinear', align_corners=False
+        ).squeeze(0)
+
+        superimg = torch.abs(superimg)
+        ## ////////// ##
+
+        # this is a brutal way to enforce a minimum distance between maxima points,
+        # but is effective
+        
+
+        # Additive saliency: Itti&Koch-like model
+        # saliency = superimg.sum(0) # [h, w] # sum all saliency maps
+
+        # Maxima saliency: V1SH-like model
+        # maximum over all activations is considered
+        max_salient_values, max_salient_indexes = torch.topk(
+            superimg.view((-1)), self.n_salient_points, sorted=False
+        )
+
+        # Ignore values below threshold
+        max_salient_indexes = max_salient_indexes[max_salient_values > self.threshold]
+        max_salient_values  = max_salient_values[max_salient_values > self.threshold]
+
+        # This indexes refer to the donwsampled image, so they need to be upscaled
+        y0, y1 = self._upsample_indexes(max_salient_indexes[0])
+        x0, x1 = self._upsample_indexes(max_salient_indexes[1])
+
+        # Now I could either look again for the maxima in each of the n best regions
+        # or just return its center point
+
+        idx = torch.stack(((y0+y1)//2, (x0+x1)//2), dim=1)
+
+        return max_salient_values, idx
+    
+    def _get_best_points_unfiltered(self, superimg: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+
+        # Additive saliency: Itti&Koch-like model
+        # saliency = superimg.sum(0) # [h, w] # sum all saliency maps
+
+        # Maxima saliency: V1SH-like model
+        # maximum over all activations is considered
+        max_salient_values, max_salient_indexes = torch.topk(
+            torch.abs(superimg).view((-1)), self.n_salient_points, sorted=False
+        )
+
+        # by taking the min (negative) values, we can account for symmetric patterns in filtering
+        # e.g. negative-center+positive-surround in chroma, pi+theta in orientation, abs-value in motion,
+        # positive recurrence in 'recurrent suppression'
+        
+
+        # Ignore values below threshold
+        max_salient_indexes = max_salient_indexes[max_salient_values > self.threshold]
+        max_salient_values  = max_salient_values[max_salient_values > self.threshold]
+
+        max_salient_indexes = torch.unravel_index(max_salient_indexes, superimg.shape)[1:] # skip the channel (aka what filter)
+
+        # Now I could either look again for the maxima in each of the n best regions
+        # or just return its center point
+
+        idx = torch.stack((max_salient_indexes[1], max_salient_indexes[0]), dim=1)
+
+        return max_salient_values, idx
+
+    def forward(self, img: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        best_salient_values, best_salient_indexes = self._sample_saliency(img)
+
+        return best_salient_values, best_salient_indexes
