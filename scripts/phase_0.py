@@ -25,7 +25,7 @@ from math import ceil
 device = "cuda" if torch.cuda.is_available() else "cpu"
 #device = "cpu"
 
-SELFBODY_XML = os.path.join(SCENE_DIRECTORY, "selfbody_scene_mocapgaze.xml")
+SELFBODY_XML = os.path.join(SCENE_DIRECTORY, "explore_scene.xml")
 
 # NOTE: it makes more sense to downsample by treating the logpolar image as cartesian instead og
 # modifying the logFraction, as this more closely reflects the different receptive field of
