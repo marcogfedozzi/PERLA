@@ -59,7 +59,11 @@ gravity_compensation: bool = True
 dt: float = 0.002
 
 def main():
-	env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, vision_params=DEFAULT_VISION_PARAMS, vision_class=SimpleVision, render_mode="human")
+	env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, 
+				vision_params=DEFAULT_VISION_PARAMS, vision_class=SimpleVision, 
+				proprio_params={'components': ['torque',]}, 
+				render_mode="human")
+	
 	max_steps  = 5000 #5000
 
 	_ = env.reset()
@@ -101,7 +105,9 @@ def main():
 			actuator_names.append(actuator_name)
 			actuator_ids.append(actuator_id)
 	
+	actuator_ids = sorted(actuator_ids, key=lambda i: env.model.actuator(i).trnid[0]) # sort to guarantee joint-actuator correspondence
 	actuator_ids = np.array(actuator_ids)
+	print(actuator_ids)
 
 	assert len(joint_ids) == len(actuator_ids), "Not all the desired joints have actuators"
 
@@ -129,6 +135,7 @@ def main():
 	M_inv = np.zeros((env.model.nv, env.model.nv)) # isn't this matrix huge?
 	Mx = np.zeros((6,6))
 	ddq = np.zeros(env.model.nv)
+	ctrl = np.zeros_like(env.mimo_actuators) # control signal
 	###
 
 	mujoco.mju_mat2Quat(goal_quat, env.data.body(goal_body_name).xmat)
@@ -155,9 +162,7 @@ def main():
 
 		# Compute the task-space inertia matrix
 		mujoco.mj_solveM(env.model, env.data, M_inv, np.eye(env.model.nv)) # inverted inertia in joint space
-		jac_joints = jac[:, joint_ids]
-		M_inv_joints = M_inv[np.ix_(joint_ids, joint_ids)]
-		Mx_inv = jac_joints @ M_inv_joints @ jac_joints.T 
+		Mx_inv = jac @ M_inv @ jac.T 
 
 		# (pseudo) Invert the inverse-task-space inertia matrix
 		# NOTE: since we only considered the joint_ids, the matrix _should_ correspond
@@ -180,29 +185,36 @@ def main():
 
 		# tau: variation in joint space (for the selected joints only)
 		# jac.T @ inertia in in task space @ PD control
-		tau = jac_joints.T @ Mx @ (Kp * twist - Kd * (jac_joints @ env.data.qvel[joint_ids]))
+		tau = jac.T @ Mx @ (Kp * twist - Kd * (jac[:, joint_ids] @ env.data.qvel[joint_ids]))
 
 		# Posture task in the null space
 		# NOTE: by setting only the joint_ids in ddq we effectively ignore the other joints
 		# for the posture control.
 		# We could therefore have multiple controller doing this in parallel, each controlling
 		# a separate portion of the robot.
-		Jbar = M_inv_joints @ jac_joints.T
+		Jbar = M_inv @ jac.T
 		ddq[joint_ids] = Kp_null * (q0 - env.data.qpos[joint_ids]) - Kd_null * env.data.qvel[joint_ids]
-		tau += (np.eye(len(joint_ids)) - jac_joints.T @ Jbar.T) @ ddq[joint_ids]
+		tau += (np.eye(env.model.nv) - jac.T @ Jbar.T) @ ddq
 
 		# Gravity compensation
 		if gravity_compensation:
-			tau += env.data.qfrc_bias[joint_ids]
+			tau[joint_ids] += env.data.qfrc_bias[joint_ids]
 
 		# Set control signal
-		np.clip(tau, *env.model.actuator_ctrlrange[joint_ids].T, out=tau)
-		env.data.ctrl[actuator_ids] = tau
-		mujoco.mj_step(env.model, env.data)
+		# print("#############")
+		# print(f"tau preclip: {tau}")
+		# print(f"actuator control range: {env.model.actuator_ctrlrange[actuator_ids].T}")
+		
+		#env.data.ctrl[actuator_ids] = np.clip(tau[joint_ids], *env.model.actuator_ctrlrange[actuator_ids].T)
+		#mujoco.mj_step(env.model, env.data)
+		ctrl[actuator_ids] = tau[joint_ids]
+		obs, reward, done, trunc, info = env.step(ctrl)
+		print(obs['observation'])
 
-		print(f"tau: {tau}")
-
-		time_until_next_step = step_start + dt - time.time()
+		# print(f"tau postclip: {tau}")
+		# print("#############")
+		
+		#time_until_next_step = step_start + dt - time.time()
 		#if time_until_next_step > 0:
 		#	sleep(time_until_next_step)
 
