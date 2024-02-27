@@ -1,5 +1,3 @@
-""" Simple script to view the showroom. We perform no training and MIMo takes no actions.
-"""
 import torch
 import gymnasium as gym
 import time

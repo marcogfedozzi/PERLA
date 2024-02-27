@@ -30,9 +30,8 @@ DURATION = 5
 
 
 # Cartesian impedance control gains.
-impedance_pos = np.asarray([100.0, 100.0, 100.0])  # [N/m]
-impedance_ori = np.asarray([50.0, 50.0, 50.0])  # [Nm/rad]
-
+impedance_pos = np.ones(3) * 70.0  # [N/m]
+impedance_ori = np.zeros(3) #np.asarray([50.0, 50.0, 50.0])  # [Nm/rad]
 
 # Joint impedance control gains.
 # Kp_null = np.asarray([75.0, 75.0, 50.0, 50.0, 40.0, 25.0, 25.0])
@@ -58,6 +57,31 @@ gravity_compensation: bool = True
 # Simulation timestep in seconds.
 dt: float = 0.002
 
+def _joint_is_arm(joint_name: str, side: str = '') -> bool:
+	return (joint_name.startswith("robot:") and ( \
+			('shoulder' in joint_name) or \
+			('elbow' in joint_name) or \
+			('hand' in joint_name))) and (side in joint_name)
+
+def _joint_is_anything(joint_name: str) -> bool:
+	return joint_name.startswith("robot:")
+
+def _joint_is_eye(joint_name: str, side: str = '') -> bool:
+	return joint_name.startswith("robot:") and \
+		('eye' in joint_name) and \
+		(side in joint_name)
+
+def _joint_is_head(joint_name: str, eyes: bool = True) -> bool:
+	return joint_name.startswith("robot:head") and \
+		'head' in joint_name and \
+		((not eyes) or _joint_is_eye(joint_name))  # material implication, F iff eyes and not joint_is_eye
+
+# NOTE: see babybot-reprise/MIMo/mimoEnv/envs/reach.py#L168
+#		(MIMoReachEnv->_step_callback) for an example of eye *position control*, to use as reference
+# 		for a simple PD controller for the eyes to fixate on a target.
+
+ENABLE_POSTURE_CONTROL = False
+
 def main():
 	env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, 
 				vision_params=DEFAULT_VISION_PARAMS, vision_class=SimpleVision, 
@@ -78,38 +102,29 @@ def main():
 	Kd = np.concatenate([damping_pos, damping_ori], axis=0)
 
 
-
 	joint_names = []
 	joint_ids = []
-	for i in range(env.model.njnt):
-		joint_name = env.model.joint(i).name
-		joint_id = env.model.joint(i).id
-		if joint_name.startswith("robot:") and ( \
-			('shoulder' in joint_name) or \
-			('elbow' in joint_name) or \
-			('hand' in joint_name)):
-
-			joint_names.append(joint_name)
-			joint_ids.append(joint_id)
-	
-	joint_ids = np.array(joint_ids)
-	
-
 	actuator_names = []
 	actuator_ids = []
+
+	# get actuated joints only
 	for i in range(env.model.nu):
 		actuator_name = env.model.actuator(i).name
 		actuator_id = env.model.actuator(i).id
 		actuator_name = actuator_name.split('act:')[1]
-		if env.model.actuator(i).trnid[0] in joint_ids:
+		joint_id = env.model.actuator(i).trnid[0]
+		joint_name = env.model.joint(joint_id).name
+
+		if _joint_is_arm(joint_name, 'right'):
+			joint_names.append(joint_name)
+			joint_ids.append(joint_id)
+
 			actuator_names.append(actuator_name)
 			actuator_ids.append(actuator_id)
-	
-	actuator_ids = sorted(actuator_ids, key=lambda i: env.model.actuator(i).trnid[0]) # sort to guarantee joint-actuator correspondence
-	actuator_ids = np.array(actuator_ids)
-	print(actuator_ids)
 
-	assert len(joint_ids) == len(actuator_ids), "Not all the desired joints have actuators"
+	joint_ids = np.array(joint_ids)
+	actuator_ids = np.array(actuator_ids)
+
 
 	# PD gains
 
@@ -124,6 +139,9 @@ def main():
 	goal_body_name = "red_cube"
 
 	goal_position = env.data.body(goal_body_name).xpos
+
+
+	#goal_position = env.data.site(site_name).xpos + np.array([0.1, 0.1, 0.1])
 
 	###
 	jac = np.zeros((6, env.model.nv)) 
@@ -142,36 +160,42 @@ def main():
 
 	q0 = env.data.qpos[joint_ids]
 
-	while True:
+	n_steps = 5000
+
+	for _ in range(n_steps):
+		print('##################')
 		step_start = time.time()
 
 		# position
 		current_position = env.data.site(site_name).xpos
 		dx = goal_position - current_position
+		print(f"Distance error: {dx}")
+
 		twist[:3] = Kpos * dx / integration_dt
 		# orientation
-		mujoco.mju_mat2Quat(site_quat, env.data.site(site_id).xmat)
-		mujoco.mju_negQuat(site_quat_conj, site_quat)
-		mujoco.mju_mulQuat(error_quat, goal_quat, site_quat_conj)
-		mujoco.mju_quat2Vel(twist[3:], error_quat, 1.0) # transform the error quaternion into a rotation velocity
+		#mujoco.mju_mat2Quat(site_quat, env.data.site(site_id).xmat)
+		#mujoco.mju_negQuat(site_quat_conj, site_quat)
+		#mujoco.mju_mulQuat(error_quat, goal_quat, site_quat_conj)
+		#mujoco.mju_quat2Vel(twist[3:], error_quat, 1.0) # transform the error quaternion into a rotation velocity
 
-		twist[3:] *= Kori / integration_dt
+		#twist[3:] *= Kori / integration_dt
 
 		# Jacobian of the EEF
-		mujoco.mj_jacSite(env.model, env.data, jac[:3], jac[3:], site_id)
+		#mujoco.mj_jacSite(env.model, env.data, jac[:3], jac[3:], site_id)
+		mujoco.mj_jacSite(env.model, env.data, jac[:3], None, site_id)
 
 		# Compute the task-space inertia matrix
 		mujoco.mj_solveM(env.model, env.data, M_inv, np.eye(env.model.nv)) # inverted inertia in joint space
 		Mx_inv = jac @ M_inv @ jac.T 
 
 		# (pseudo) Invert the inverse-task-space inertia matrix
-		# NOTE: since we only considered the joint_ids, the matrix _should_ correspond
-		# to the inertia caused by those joints alone.
-		# Q: Is it correct? I don't know yet, let's test it.
 		if abs(np.linalg.det(Mx_inv)) >= 1e-2:
 			Mx = np.linalg.inv(Mx_inv)
 		else:
 			Mx = np.linalg.pinv(Mx_inv, rcond=1e-2)
+
+		# print(f"Task-space inertia matrix: {Mx}")
+		# print(f"jac: {jac}")
 
 		# Generalized forces
 			
@@ -185,16 +209,19 @@ def main():
 
 		# tau: variation in joint space (for the selected joints only)
 		# jac.T @ inertia in in task space @ PD control
-		tau = jac.T @ Mx @ (Kp * twist - Kd * (jac[:, joint_ids] @ env.data.qvel[joint_ids]))
+		
+		#tau = jac.T @ Mx @ (Kp * twist - Kd * (jac[:, joint_ids] @ env.data.qvel[joint_ids]))
+		tau = jac.T @ Mx @ (Kp * twist - Kd * (jac @ env.data.qvel))
 
 		# Posture task in the null space
 		# NOTE: by setting only the joint_ids in ddq we effectively ignore the other joints
 		# for the posture control.
 		# We could therefore have multiple controller doing this in parallel, each controlling
 		# a separate portion of the robot.
-		Jbar = M_inv @ jac.T
-		ddq[joint_ids] = Kp_null * (q0 - env.data.qpos[joint_ids]) - Kd_null * env.data.qvel[joint_ids]
-		tau += (np.eye(env.model.nv) - jac.T @ Jbar.T) @ ddq
+		if ENABLE_POSTURE_CONTROL:
+			Jbar = M_inv @ jac.T
+			ddq[joint_ids] = Kp_null * (q0 - env.data.qpos[joint_ids]) - Kd_null * env.data.qvel[joint_ids]
+			tau += (np.eye(env.model.nv) - jac.T @ Jbar.T) @ ddq
 
 		# Gravity compensation
 		if gravity_compensation:
@@ -209,14 +236,24 @@ def main():
 		#mujoco.mj_step(env.model, env.data)
 		ctrl[actuator_ids] = tau[joint_ids]
 		obs, reward, done, trunc, info = env.step(ctrl)
-		print(obs['observation'])
+		env.render()
+		print("### Tau ###")
+		for i in range(env.model.njnt):
+			print(f"[{i}]{env.model.joint(i).name}:{tau[i]:.2f}")
 
+		print("### Actuator control ###")
+		for i in actuator_ids:
+			print(f"[{i}]{env.model.actuator(i).name}:{env.data.ctrl[i]:.2f}")
+		print('##################')
 		# print(f"tau postclip: {tau}")
 		# print("#############")
 		
-		#time_until_next_step = step_start + dt - time.time()
-		#if time_until_next_step > 0:
-		#	sleep(time_until_next_step)
+		time_until_next_step = step_start + dt - time.time()
+		if time_until_next_step > 0:
+			sleep(time_until_next_step)
 
 if __name__ == "__main__":
 	main()
+
+# TODO: why is it not moving? Try moving only one joint at a time, by hand,
+# by reading the values of ctrl and setting them manually in a simple action loop
