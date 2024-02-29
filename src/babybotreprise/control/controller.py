@@ -1,0 +1,216 @@
+"""Controller for a sub-tree of the robot's joints"""
+
+__all__ = ['PoseController']
+
+import numpy as np
+import mujoco
+
+from typing import List, Tuple, Dict
+from numpy.typing import NDArray
+
+import mimoEnv.envs.mimo_env as me
+from babybotreprise.control.tasks import Task
+
+from functools import partial
+
+class PoseController:
+	SUBTREE_TYPES = ["arm", "arm_left", "arm_right", "eye", "anything"] # TODO: add others
+
+	def __init__(self, 
+				env: me.MIMoEnv, subtree_type: str, 
+				task: Task,
+				gravity_compensation: bool = True, 
+				**kwargs):
+		
+		self.model = env.model
+		self.data = env.data
+
+		assert subtree_type in self.SUBTREE_TYPES, f"Invalid subtree type: {subtree_type}, expected one of {self.SUBTREE_TYPES}"
+
+		self.subtree_type = subtree_type
+		self._indexes = self._get_indexes(self.subtree_type)
+
+		self.goal_xpos = None
+		self.goal_quat = None
+
+		self.eef_xpos = None
+		self.eef_quat = None
+	
+		#self.dt = self.model.opt.timestep # time scheduling to be done outside of the controller
+		
+		self.compensate_gravity = lambda tau: tau+self.data.qfrc_bias[self._indexes['joint_ids']] if gravity_compensation else lambda tau: tau
+
+		self._getters = {
+			'site': lambda k: self.data.site(k),
+			'body': lambda k: self.data.body(k),
+			'geom': lambda k: self.data.geom(k),
+		}
+
+		self._update_eef: lambda: None # initialized after set_eef is called
+		self._update_goal: lambda: None # initialized after set_eef is called
+
+		## Declare variables here in order to avoid re-allocating memory at each step
+		self.jac = np.zeros((6, self.model.nv))
+		self.eef_quat = np.zeros(4)
+		self.goal_quat = np.zeros(4)
+		
+		self.M_full = np.zeros((self.model.nv, self.model.nv)) # isn't this matrix huge?
+		self.M_inv_tmp = np.zeros((self.model.nv, self.model.nv)) # isn't this matrix huge?
+		##
+
+		self.task = task
+		
+
+	def set_goal(self, goal_name: str, goal_type: str, static: bool = False):
+		"""Initialize the eef getter and updater or - if static == True - directly set
+		the goal position and orientation given its name and type (updated becomes noop)
+		"""
+
+		assert goal_type in self._getters, f"Invalid goal type: {goal_type}, expected one of {self._getters.keys()}"
+
+		if static:
+			self.goal_xpos = self._getters[goal_type](goal_name).xpos
+			mujoco.mju_mat2Quat(self.goal_quat, self._getters[goal_type](goal_name).xmat)
+			self._update_goal = lambda: None
+
+		else:
+			def _ue():
+				self.goal_xpos = self._getters[goal_type](goal_name).xpos
+				mujoco.mju_mat2Quat(self.goal_quat, self._getters[goal_type](goal_name).xmat)
+
+			self._update_goal = _ue
+	
+	def set_eef(self, eef_name, eef_type):
+		"""Initialize the eef getter and updater
+		
+		Position, Orienation, and Jacobian of the eef are updated by calling the _update_eef method.
+		"""
+
+		assert eef_type in self._getters, f"Invalid eef type: {eef_type}, expected one of {self._getters.keys()}"
+
+		if eef_type == 'site':
+			get_jac = partial(mujoco.mj_jacSite,
+					 m=self.model, d=self.data, site=self.model.site(eef_name).id)
+		elif eef_type == 'body':
+			get_jac = partial(mujoco.mj_jacBody,
+					 m=self.model, d=self.data, body=self.model.body(eef_name).id)
+		elif eef_type == 'geom':
+			get_jac = partial(mujoco.mj_jacGeom,
+					 m=self.model, d=self.data, body=self.model.geom(eef_name).id)
+
+		def _ue():
+			self.eef_xpos = self._getters[eef_type](eef_name).xpos
+			mujoco.mju_mat2Quat(self.eef_quat, self._getters[eef_type](eef_name).xmat)
+			get_jac(jacp=self.jac[:3], jacr=self.jac[3:]) # Q: does this actually work? Things are not going out of scope?
+
+		self._update_eef = _ue
+
+	def step(self):
+		self._update_eef() 	# update the eef position, orientation, and Jacobian
+		self._update_goal() # update the goal position and orientation
+
+		ctrl = np.zeros((self.model.nu), dtype=np.float64) # control signal
+
+		jac_redux = self.jac[:, self._indexes['dof_ids']] # [6, nDOF]
+		mujoco.mj_fullM(self.model, self.M_full, self.data.qM)
+
+		M = self.M_full[np.ix_(self._indexes['dof_ids'], self._indexes['dof_ids'])]
+
+		if abs(np.linalg.det(M)) >= 1e-2:
+			M_inv = np.linalg.inv(M)
+		else:
+			M_inv = np.linalg.pinv(M, rcond=1e-2)
+
+		Mx_inv = jac_redux @ M_inv @ jac_redux.T 
+		
+		if abs(np.linalg.det(Mx_inv)) >= 1e-2:
+			Mx = np.linalg.inv(Mx_inv)
+		else:
+			Mx = np.linalg.pinv(Mx_inv, rcond=1e-2)
+
+		tau = jac_redux.T @ Mx @ self.task.x_dot_dot(
+											self.eef_xpos, self.eef_quat,
+											self.goal_xpos, self.goal_quat,
+											jac_redux, 
+											self.data.qvel[self._indexes['dof_ids']], 
+											self.data.qacc[self._indexes['dof_ids']]
+										) # control signal
+		
+		ctrl[self._indexes["actuator_ids"]] = self.compensate_gravity(tau)
+
+		return ctrl
+		
+	def _get_indexes(self, subtree_type) -> Dict[str, NDArray]:
+		_filter = self._get_joint_filter(subtree_type)
+
+		joint_names = []
+		joint_ids = []
+		actuator_names = []
+		actuator_ids = []
+		dof_ids = []
+		q_ids = []
+
+		for i in range(self.model.nu):
+			actuator_name = self.model.actuator(i).name
+			actuator_id = self.model.actuator(i).id
+			actuator_name = actuator_name.split('act:')[1]
+			joint_id = self.model.actuator(i).trnid[0]
+			joint_name = self.model.joint(joint_id).name
+
+			if _filter(joint_name):
+				joint_names.append(joint_name)
+				joint_ids.append(joint_id)
+
+				actuator_names.append(actuator_name)
+				actuator_ids.append(actuator_id)
+
+				dof_ids.append(self.model.joint(joint_id).dofadr[0])
+				q_ids.append(self.model.joint(joint_id).qposadr[0]) # use .qposadr to get the respective qpos address
+		
+		return {
+			'joints_names': np.array(joint_names),
+			'joint_ids': np.array(joint_ids),
+			'actuator_names': np.array(actuator_names),
+			'actuator_ids': np.array(actuator_ids),
+			'dof_ids': np.array(dof_ids),
+			'q_ids': np.array(q_ids),
+		}
+	
+	def _get_joint_filter(self, subtree_type: str) -> callable:
+		if subtree_type == "arm":
+			return self._joint_is_arm
+		elif subtree_type == "arm_left":
+			return lambda j: self._joint_is_arm(j, "left")
+		elif subtree_type == "arm_right":
+			return lambda j: self._joint_is_arm(j, "right")
+		elif subtree_type == "eye":
+			return self._joint_is_eye
+		elif subtree_type == "anything":
+			return self._joint_is_anything
+		else:
+			raise ValueError(f"Invalid subtree type: {subtree_type}, expected one of {self.SUBTREE_TYPES}")
+	
+	@classmethod
+	def _joint_is_arm(cls, joint_name: str, side: str = '') -> bool:
+		return (joint_name.startswith("robot:") and ( \
+				('shoulder' in joint_name) or \
+				('elbow' in joint_name) or \
+				('hand' in joint_name))) and (side in joint_name)
+	
+	@classmethod
+	def _joint_is_anything(cls, joint_name: str) -> bool:
+		return joint_name.startswith("robot:")
+	
+	@classmethod
+	def _joint_is_eye(cls, joint_name: str, side: str = '') -> bool:
+		return joint_name.startswith("robot:") and \
+			('eye' in joint_name) and \
+			(side in joint_name)
+	
+	@classmethod
+	def _joint_is_head(cls, joint_name: str, eyes: bool = True) -> bool:
+		return joint_name.startswith("robot:head") and \
+			'head' in joint_name and \
+			((not eyes) or cls._joint_is_eye(joint_name))  # material implication, F iff eyes and not joint_is_eye
+
+
