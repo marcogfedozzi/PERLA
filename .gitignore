@@ -9,6 +9,7 @@ MUJOCO_LOG.TXT
 
 ## Conda Environment
 .env
+tmp-mujoco3
 
 ## Python Package
 
