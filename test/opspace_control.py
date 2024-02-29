@@ -20,24 +20,16 @@ from time import sleep
 
 SELFBODY_XML = os.path.join(SCENE_DIRECTORY, "explore_scene.xml")
 
-LEFT_EYE_CAMERA     = 0
-RIGHT_EYE_CAMERA    = 1
-BIRDVIEW_CAMERA     = -1
-
-camera_id = BIRDVIEW_CAMERA
-FPS = 30
-DURATION = 5
-
 
 # Cartesian impedance control gains.
 impedance_pos = np.ones(3) * 70.0  # [N/m]
-impedance_ori = np.zeros(3) #np.asarray([50.0, 50.0, 50.0])  # [Nm/rad]
+impedance_ori = np.ones(3) * 70.0 #np.asarray([50.0, 50.0, 50.0])  # [Nm/rad]
 
 # Joint impedance control gains.
 # Kp_null = np.asarray([75.0, 75.0, 50.0, 50.0, 40.0, 25.0, 25.0])
 
 # Damping ratio for both Cartesian and joint impedance control.
-damping_ratio = 1.0
+damping_ratio = 0.8
 
 # Gains for the twist computation. These should be between 0 and 1. 0 means no
 # movement, 1 means move the end-effector to the target in one integration step.
@@ -82,16 +74,16 @@ def _joint_is_head(joint_name: str, eyes: bool = True) -> bool:
 
 ENABLE_POSTURE_CONTROL = False
 
+SIDE = 'left'
+#SIDE = 'right'
+
 def main():
 	env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, 
 				vision_params=DEFAULT_VISION_PARAMS, vision_class=SimpleVision, 
 				proprio_params={'components': ['torque',]}, 
 				render_mode="human")
-	
-	max_steps  = 5000 #5000
 
 	_ = env.reset()
-	
 
 	env.model.opt.timestep = dt
 
@@ -106,6 +98,8 @@ def main():
 	joint_ids = []
 	actuator_names = []
 	actuator_ids = []
+	dof_ids = []
+	q_ids = []
 
 	# get actuated joints only
 	for i in range(env.model.nu):
@@ -115,33 +109,40 @@ def main():
 		joint_id = env.model.actuator(i).trnid[0]
 		joint_name = env.model.joint(joint_id).name
 
-		if _joint_is_arm(joint_name, 'right'):
+		if _joint_is_arm(joint_name, SIDE):
 			joint_names.append(joint_name)
 			joint_ids.append(joint_id)
 
 			actuator_names.append(actuator_name)
 			actuator_ids.append(actuator_id)
 
-	joint_ids = np.array(joint_ids)
-	actuator_ids = np.array(actuator_ids)
+			dof_ids.append(env.model.joint(joint_id).dofadr[0])
+			q_ids.append(env.model.joint(joint_id).qposadr[0]) # use .qposadr to get the respective qpos address
 
+	joint_ids 		= np.array(joint_ids)
+	actuator_ids 	= np.array(actuator_ids)
+	dof_ids 		= np.array(dof_ids)
+	q_ids 			= np.array(q_ids)
 
 	# PD gains
 
-	Kp_null = np.ones_like(joint_ids) * 30.0 # tentative!
+	Kp_null = np.ones_like(joint_ids) * 1.0 # tentative!
 
 	Kd_null = damping_ratio * 2 * np.sqrt(Kp_null)
 
 
-	site_name = "eef:right_hand"
+	site_name = f"eef:{SIDE}_hand"
 	site_id = env.model.site(site_name).id
+	
+	#body_name = f"{SIDE}_fingers"
+	#body_id = env.model.body(body_name).id
 
 	goal_body_name = "red_cube"
 
 	goal_position = env.data.body(goal_body_name).xpos
 
 
-	#goal_position = env.data.site(site_name).xpos + np.array([0.1, 0.1, 0.1])
+	#goal_position = env.data.site(site_name).xpos.copy() + np.array([0.0, 0.2, 0.6])
 
 	###
 	jac = np.zeros((6, env.model.nv)) 
@@ -150,43 +151,71 @@ def main():
 	goal_quat = np.zeros(4)
 	site_quat_conj = np.zeros(4)
 	error_quat = np.zeros(4)
-	M_inv = np.zeros((env.model.nv, env.model.nv)) # isn't this matrix huge?
-	Mx = np.zeros((6,6))
-	ddq = np.zeros(env.model.nv)
-	ctrl = np.zeros_like(env.mimo_actuators) # control signal
+	M_full = np.zeros((env.model.nv, env.model.nv)) # isn't this matrix huge?
+	M_inv_tmp = np.zeros((env.model.nv, env.model.nv)) # isn't this matrix huge?
+	#Mx = np.zeros((6,6))
+	#ddq = np.zeros(len(joint_ids))
+	ctrl = np.zeros_like(env.mimo_actuators, dtype=np.float64) # control signal
 	###
 
 	mujoco.mju_mat2Quat(goal_quat, env.data.body(goal_body_name).xmat)
 
-	q0 = env.data.qpos[joint_ids]
+	q0 = env.data.qpos[q_ids].copy()
 
+	print(joint_ids)
+	print(actuator_ids)
+	print(dof_ids)
+	print(q_ids)
+
+	#print(env.data.qpos)
 	n_steps = 5000
 
 	for _ in range(n_steps):
-		print('##################')
 		step_start = time.time()
 
 		# position
 		current_position = env.data.site(site_name).xpos
+		#current_position = env.data.body(body_name).xpos
+
 		dx = goal_position - current_position
-		print(f"Distance error: {dx}")
+		print(f"Distance error: {np.linalg.norm(dx)}")
 
 		twist[:3] = Kpos * dx / integration_dt
-		# orientation
-		#mujoco.mju_mat2Quat(site_quat, env.data.site(site_id).xmat)
-		#mujoco.mju_negQuat(site_quat_conj, site_quat)
-		#mujoco.mju_mulQuat(error_quat, goal_quat, site_quat_conj)
-		#mujoco.mju_quat2Vel(twist[3:], error_quat, 1.0) # transform the error quaternion into a rotation velocity
 
-		#twist[3:] *= Kori / integration_dt
+		# orientation
+		mujoco.mju_mat2Quat(site_quat, env.data.site(site_id).xmat)
+		#mujoco.mju_mat2Quat(site_quat, env.data.body(body_id).xmat)
+		mujoco.mju_negQuat(site_quat_conj, site_quat)
+		mujoco.mju_mulQuat(error_quat, goal_quat, site_quat_conj)
+		mujoco.mju_quat2Vel(twist[3:], error_quat, 1.0) # transform the error quaternion into a rotation velocity
+		twist[3:] *= Kori / integration_dt
 
 		# Jacobian of the EEF
-		#mujoco.mj_jacSite(env.model, env.data, jac[:3], jac[3:], site_id)
-		mujoco.mj_jacSite(env.model, env.data, jac[:3], None, site_id)
+		#mujoco.mj_jacBodyCom(env.model, env.data, jac[:3], jac[:3], body_id)
+		#mujoco.mj_jacSite(env.model, env.data, jac[:3], None, site_id)
+		mujoco.mj_jacSite(env.model, env.data, jac[:3], jac[:3], site_id)
+
+		jac_joints = jac[:, dof_ids]
 
 		# Compute the task-space inertia matrix
-		mujoco.mj_solveM(env.model, env.data, M_inv, np.eye(env.model.nv)) # inverted inertia in joint space
-		Mx_inv = jac @ M_inv @ jac.T 
+		#mujoco.mj_solveM(env.model, env.data, M_inv, np.eye(env.model.nv)) # inverted inertia in joint space
+		
+		mujoco.mj_fullM(env.model, M_full, env.data.qM)
+
+		M = M_full[np.ix_(dof_ids, dof_ids)]
+
+		if abs(np.linalg.det(M)) >= 1e-2:
+			M_inv = np.linalg.inv(M)
+		else:
+			M_inv = np.linalg.pinv(M, rcond=1e-2)
+
+		#mujoco.mj_solveM(env.model, env.data, M_inv_tmp, np.eye(env.model.nv)) # inverted inertia in joint space
+
+
+		Mx_inv = jac_joints @ M_inv @ jac_joints.T 
+		#Mx_inv_tmp = jac @ M_inv_tmp @ jac.T
+
+		#assert np.allclose(Mx_inv, Mx_inv_tmp), f"fullM: \n{Mx_inv} \n########\nsolveM: \n{Mx_inv_tmp}\n\n"
 
 		# (pseudo) Invert the inverse-task-space inertia matrix
 		if abs(np.linalg.det(Mx_inv)) >= 1e-2:
@@ -195,7 +224,7 @@ def main():
 			Mx = np.linalg.pinv(Mx_inv, rcond=1e-2)
 
 		# print(f"Task-space inertia matrix: {Mx}")
-		# print(f"jac: {jac}")
+		#print(f"jac: {jac_joints}")
 
 		# Generalized forces
 			
@@ -211,7 +240,7 @@ def main():
 		# jac.T @ inertia in in task space @ PD control
 		
 		#tau = jac.T @ Mx @ (Kp * twist - Kd * (jac[:, joint_ids] @ env.data.qvel[joint_ids]))
-		tau = jac.T @ Mx @ (Kp * twist - Kd * (jac @ env.data.qvel))
+		tau = jac_joints.T @ Mx @ (Kp * twist - Kd * (jac_joints @ env.data.qvel[dof_ids]))
 
 		# Posture task in the null space
 		# NOTE: by setting only the joint_ids in ddq we effectively ignore the other joints
@@ -219,13 +248,14 @@ def main():
 		# We could therefore have multiple controller doing this in parallel, each controlling
 		# a separate portion of the robot.
 		if ENABLE_POSTURE_CONTROL:
-			Jbar = M_inv @ jac.T
-			ddq[joint_ids] = Kp_null * (q0 - env.data.qpos[joint_ids]) - Kd_null * env.data.qvel[joint_ids]
-			tau += (np.eye(env.model.nv) - jac.T @ Jbar.T) @ ddq
+			Jbar = M_inv @ jac_joints.T @ Mx
+			ddq = Kp_null * (q0 - env.data.qpos[q_ids]) - Kd_null * env.data.qvel[dof_ids]
+			tau += (np.eye(len(joint_ids)) - jac_joints.T @ Jbar.T) @ ddq
+
 
 		# Gravity compensation
 		if gravity_compensation:
-			tau[joint_ids] += env.data.qfrc_bias[joint_ids]
+			tau += env.data.qfrc_bias[joint_ids]
 
 		# Set control signal
 		# print("#############")
@@ -234,17 +264,19 @@ def main():
 		
 		#env.data.ctrl[actuator_ids] = np.clip(tau[joint_ids], *env.model.actuator_ctrlrange[actuator_ids].T)
 		#mujoco.mj_step(env.model, env.data)
-		ctrl[actuator_ids] = tau[joint_ids]
+		ctrl[actuator_ids] = tau
+		
 		obs, reward, done, trunc, info = env.step(ctrl)
+		
 		env.render()
-		print("### Tau ###")
-		for i in range(env.model.njnt):
-			print(f"[{i}]{env.model.joint(i).name}:{tau[i]:.2f}")
 
-		print("### Actuator control ###")
-		for i in actuator_ids:
-			print(f"[{i}]{env.model.actuator(i).name}:{env.data.ctrl[i]:.2f}")
-		print('##################')
+		#print("### Tau ###")
+		#for i, jid in enumerate(joint_ids):
+		#	print(f"[{jid}]{env.model.joint(jid).name}:{tau[i]:.2f}")
+		#print("### Actuator control ###")
+		#for i, aid in enumerate(actuator_ids):
+		#	print(f"[{aid}]{env.model.actuator(aid).name}:{env.data.ctrl[aid]:.4f} [{ctrl[aid]}]")
+		#print('##################')
 		# print(f"tau postclip: {tau}")
 		# print("#############")
 		
@@ -252,8 +284,9 @@ def main():
 		if time_until_next_step > 0:
 			sleep(time_until_next_step)
 
+
 if __name__ == "__main__":
 	main()
 
-# TODO: why is it not moving? Try moving only one joint at a time, by hand,
-# by reading the values of ctrl and setting them manually in a simple action loop
+# TODO: align the site with the distance vector site-goal  
+# TODO: check nullspace control https://studywolf.wordpress.com/2013/09/17/robot-control-5-controlling-in-the-null-space/
