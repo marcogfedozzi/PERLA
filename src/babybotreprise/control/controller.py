@@ -31,14 +31,14 @@ class PoseController:
 		self._indexes = self._get_indexes(self.subtree_type)
 
 		self.goal_xpos = None
-		self.goal_quat = None
+		self.goal_xmat = None
 
 		self.eef_xpos = None
-		self.eef_quat = None
+		self.eef_xmat = None
 	
 		#self.dt = self.model.opt.timestep # time scheduling to be done outside of the controller
 		
-		self.compensate_gravity = lambda tau: tau+self.data.qfrc_bias[self._indexes['joint_ids']] if gravity_compensation else lambda tau: tau
+		self.compensate_gravity = (lambda tau: tau+self.data.qfrc_bias[self._indexes['joint_ids']]) if gravity_compensation else (lambda tau: tau)
 
 		self._getters = {
 			'site': lambda k: self.data.site(k),
@@ -70,13 +70,13 @@ class PoseController:
 
 		if static:
 			self.goal_xpos = self._getters[goal_type](goal_name).xpos
-			mujoco.mju_mat2Quat(self.goal_quat, self._getters[goal_type](goal_name).xmat)
+			self.goal_xmat = self._getters[goal_type](goal_name).xmat
 			self._update_goal = lambda: None
 
 		else:
 			def _ue():
 				self.goal_xpos = self._getters[goal_type](goal_name).xpos
-				mujoco.mju_mat2Quat(self.goal_quat, self._getters[goal_type](goal_name).xmat)
+				self.goal_xmat = self._getters[goal_type](goal_name).xmat
 
 			self._update_goal = _ue
 	
@@ -100,7 +100,7 @@ class PoseController:
 
 		def _ue():
 			self.eef_xpos = self._getters[eef_type](eef_name).xpos
-			mujoco.mju_mat2Quat(self.eef_quat, self._getters[eef_type](eef_name).xmat)
+			self.eef_xmat = self._getters[eef_type](eef_name).xmat
 			get_jac(jacp=self.jac[:3], jacr=self.jac[3:]) # Q: does this actually work? Things are not going out of scope?
 
 		self._update_eef = _ue
@@ -129,8 +129,8 @@ class PoseController:
 			Mx = np.linalg.pinv(Mx_inv, rcond=1e-2)
 
 		tau = jac_redux.T @ Mx @ self.task.x_dot_dot(
-											self.eef_xpos, self.eef_quat,
-											self.goal_xpos, self.goal_quat,
+											self.eef_xpos, self.eef_xmat,
+											self.goal_xpos, self.goal_xmat,
 											jac_redux, 
 											self.data.qvel[self._indexes['dof_ids']], 
 											self.data.qacc[self._indexes['dof_ids']]

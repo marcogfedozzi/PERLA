@@ -16,7 +16,7 @@ import cv2 as cv
 
 import babybotreprise as bbr
 from babybotreprise.control.controller import PoseController
-from babybotreprise.control.tasks import PDDistanceTask
+from babybotreprise.control.tasks import PDReachTask, PDDistanceAlignmentTask, PDReachAlignedTask
 
 
 from time import sleep
@@ -37,12 +37,30 @@ def main():
 
 	env.model.opt.timestep = dt
 
-	task = PDDistanceTask(
+	#task = PDDistanceTask(
+	# 	integration_dt=1.0,
+	# 	Kpos=0.95, Kori=0.95,
+	# 	damping_ratio=0.8,
+	# 	impedance_pos_coef=70.0,
+	# 	impedance_ori_coef=70.0,
+	# )
+	# task = PDDistanceAlignmentTask(
+	# 	integration_dt=1.0,
+	# 	Kpos=0, Kori=0.9,
+	# 	damping_ratio=1.0,
+	# 	impedance_pos_coef=0.0,
+	# 	impedance_ori_coef=300.0,
+	# 	k_eef=np.array([0.0, 1.0 , 0.0])
+	# )
+
+
+	task = PDReachAlignedTask(
 		integration_dt=1.0,
 		Kpos=0.95, Kori=0.95,
 		damping_ratio=0.8,
 		impedance_pos_coef=70.0,
-		impedance_ori_coef=70.0
+		impedance_ori_coef=300.0,
+		k_eef=np.array([0.0, 1.0 , 0.0])
 	)
 
 	controller = PoseController(env=env, subtree_type='arm_left', task=task, gravity_compensation=True)
