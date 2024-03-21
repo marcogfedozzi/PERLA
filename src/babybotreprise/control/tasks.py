@@ -27,8 +27,8 @@ class PDTask(Task):
 				**kwargs):
 		
 		self.integration_dt = integration_dt
-		self.Kpos = Kpos
-		self.Kori = Kori
+		self.Kpos = Kpos/integration_dt
+		self.Kori = Kori/integration_dt
 		self.damping_ratio = damping_ratio
 		impedance_pos = np.ones((3)) * impedance_pos_coef
 		self.twist = np.zeros(6)
@@ -60,6 +60,11 @@ class PDTask(Task):
 		""" """
 
 		self.twist[:3], self.twist[3:] = self._get_error(eef_xpos, eef_xmat, goal_xpos, goal_xmat, jac, qvel, qacc)
+
+		self.twist[:3] = self.twist[:3] * self.Kpos
+		self.twist[3:] = self.twist[3:] * self.Kori
+
+		print(f"{self.twist=}")
 
 		return self.Kp * self.twist - self.Kd * (jac @ qvel)
 
@@ -106,7 +111,7 @@ class PDReachTask(PDTask):
 
 		dx = goal_xpos - eef_xpos
 
-		return self.Kpos * dx / self.integration_dt, self._goe(eef_xmat, goal_xmat) * self.Kori / self.integration_dt
+		return dx, self._goe(eef_xmat, goal_xmat)
 
 
 class PDDistanceAlignmentTask(PDTask):
@@ -147,9 +152,12 @@ class PDDistanceAlignmentTask(PDTask):
 		goal_xmat = goal_xmat.reshape((3,3))
 
 		w_k_eef = eef_xmat @ self.k_eef # world coordinates of the versor
+
+
 		d = goal_xpos - eef_xpos
 		d_norm = np.linalg.norm(d)
 		d_versor = d / d_norm
+
 
 		cross_product = np.cross(w_k_eef, d_versor)
 		cp_norm = np.linalg.norm(cross_product)
@@ -157,6 +165,17 @@ class PDDistanceAlignmentTask(PDTask):
 		theta = np.arcsin(cp_norm)
 		n = cross_product / cp_norm
 		rho = theta * n
+
+
+		print("#########")
+		print(f"{w_k_eef=}")
+		#print(eef_xpos)
+		#print(goal_xpos)
+		print(f"{d_versor=}")
+		print(f"{rho=}")
+		#print(theta)
+		#print(n)
+		print("#########")
 
 		# 0th order signal (rho): vector misalignment
 		

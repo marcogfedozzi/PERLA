@@ -44,33 +44,42 @@ def main():
 	# 	impedance_pos_coef=70.0,
 	# 	impedance_ori_coef=70.0,
 	# )
-	# task = PDDistanceAlignmentTask(
-	# 	integration_dt=1.0,
-	# 	Kpos=0, Kori=0.9,
-	# 	damping_ratio=1.0,
-	# 	impedance_pos_coef=0.0,
-	# 	impedance_ori_coef=300.0,
-	# 	k_eef=np.array([0.0, 1.0 , 0.0])
-	# )
 
 
-	task = PDReachAlignedTask(
+	#task = PDReachAlignedTask(
+	task = PDDistanceAlignmentTask(
 		integration_dt=1.0,
 		Kpos=0.95, Kori=0.95,
-		damping_ratio=0.8,
-		impedance_pos_coef=70.0,
-		impedance_ori_coef=300.0,
-		k_eef=np.array([0.0, 1.0 , 0.0])
+		damping_ratio=5,
+		impedance_pos_coef=100.0,
+		impedance_ori_coef=3000.0, # NOTE: need HIGH impedance for orientation control (5k); Why?
+		k_eef=np.array([0.0, 1.0, .0])
 	)
 
-	controller = PoseController(env=env, subtree_type='arm_left', task=task, gravity_compensation=True)
+	# Alignment vectors:
+	# [1,0,0] head
+	# [1, 0, 0] left hand
+
+	# task = PDDistanceAlignmentTask(
+	# 	integration_dt=1.0,
+	# 	Kpos=0, Kori=0.95,
+	# 	damping_ratio=1.5,
+	# 	impedance_pos_coef=0.0,
+	# 	impedance_ori_coef=300.0,
+	# 	k_eef=np.array([0.0, 1.0, 0.0])
+	# )
+
+	controller = PoseController(env=env, subtree_type='arm_left', task=task, gravity_compensation=False)
+	#controller = PoseController(env=env, subtree_type='head', task=task, gravity_compensation=True)
 	# PD gains
 
+	#controller.set_eef("eef:head", "site")
+	#controller.set_goal("yellow_sphere_move", "body", static=False)
 	controller.set_goal("red_cube", "body", static=True)
-	controller.set_eef("eef:left_hand", "site")
+	controller.set_eef("eef:left_hand", "body")
 
 	#print(env.data.qpos)
-	n_steps = 5000
+	n_steps = 500000
 
 	for _ in range(n_steps):
 		step_start = time.time()
@@ -89,5 +98,6 @@ def main():
 if __name__ == "__main__":
 	main()
 
-# TODO: align the site with the distance vector site-goal  
+# TODO: fixate 3D point (distance alignment of head and each eye individiually)
+
 # TODO: check nullspace control https://studywolf.wordpress.com/2013/09/17/robot-control-5-controlling-in-the-null-space/
