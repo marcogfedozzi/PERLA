@@ -15,8 +15,10 @@ import os
 import cv2 as cv
 
 import babybotreprise as bbr
-from babybotreprise.control.controller import PoseController
+from babybotreprise.control.controller import PoseController, PostureController
 from babybotreprise.control.tasks import PDReachTask, PDDistanceAlignmentTask, PDReachAlignedTask
+
+from babybotreprise.control.hierarchical_controller import HierarchicalController
 
 
 from time import sleep
@@ -36,6 +38,11 @@ def main():
 	_ = env.reset()
 
 	env.model.opt.timestep = dt
+
+
+	for _ in range(100):
+		env.step(np.zeros(env.action_space.shape))
+	print("Initialized environment with empty loops")
 
 	#task = PDDistanceTask(
 	# 	integration_dt=1.0,
@@ -69,17 +76,23 @@ def main():
 	# 	k_eef=np.array([0.0, 1.0, 0.0])
 	# )
 
-	controller = PoseController(env=env, subtree_type='arm_left', task=task, gravity_compensation=False)
+	pose_controller = PoseController(env=env, subtree_type='arm_left', task=task, gravity_compensation=False)
+	posture_controller = PostureController(env=env, subtree_type='arm_left')
 	#controller = PoseController(env=env, subtree_type='head', task=task, gravity_compensation=True)
 	# PD gains
 
 	#controller.set_eef("eef:head", "site")
 	#controller.set_goal("yellow_sphere_move", "body", static=False)
-	controller.set_goal("red_cube", "body", static=True)
-	controller.set_eef("eef:left_hand", "body")
+	pose_controller.set_goal("red_cube", "body", static=True)
+	pose_controller.set_eef("eef:left_hand", "body")
+
+	posture_controller.set_goal()
+
+	controller = HierarchicalController(env=env, controllers=[pose_controller, posture_controller], weights=[1.0, 1.0])
 
 	#print(env.data.qpos)
 	n_steps = 500000
+
 
 	for _ in range(n_steps):
 		step_start = time.time()

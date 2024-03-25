@@ -28,7 +28,6 @@ class Controller:
 		self.subtree_type = subtree_type
 		self._indexes = self._get_indexes(self.subtree_type)
 	
-
 	def _get_indexes(self, subtree_type) -> Dict[str, NDArray]:
 		_filter = self._get_joint_filter(subtree_type)
 
@@ -64,6 +63,13 @@ class Controller:
 			'dof_ids': np.array(dof_ids),
 			'q_ids': np.array(q_ids),
 		}
+
+	def update(self): pass
+	def step(self, external_call = False): pass
+
+	def get_task_jacobian(self): pass
+	def set_mass_matrix(self, M): pass
+	def get_task_mass_matrix(self): pass
 	
 	def _get_joint_filter(self, subtree_type: str) -> callable:
 		if subtree_type == "arm":
@@ -139,6 +145,7 @@ class PoseController(Controller):
 		self.eef_quat = np.zeros(4)
 		self.goal_quat = np.zeros(4)
 		
+		self.M_inv = np.zeros((self._indexes['dof_ids'].shape[0], self._indexes['dof_ids'].shape[0]))
 		self.M_full = np.zeros((self.model.nv, self.model.nv)) # isn't this matrix huge?
 		self.M_inv_tmp = np.zeros((self.model.nv, self.model.nv)) # isn't this matrix huge?
 		##
@@ -190,44 +197,65 @@ class PoseController(Controller):
 
 		self._update_eef = _ue
 
-	def step(self):
+	def update(self):
 		self._update_eef() 	# update the eef position, orientation, and Jacobian
 		self._update_goal() # update the goal position and orientation
 
+	def step(self, external_call = False):
+
 		ctrl = np.zeros((self.model.nu), dtype=np.float64) # control signal
 
-		jac_redux = self.jac[:, self._indexes['dof_ids']] # [6, nDOF]
-		mujoco.mj_fullM(self.model, self.M_full, self.data.qM)
+		if not external_call:
+			self.update()
+			mujoco.mj_fullM(self.model, self.M_full, self.data.qM)
+			self.set_mass_matrix(self.M_full)
+			self.get_task_mass_matrix()
 
-		M = self.M_full[np.ix_(self._indexes['dof_ids'], self._indexes['dof_ids'])]
-
-		if abs(np.linalg.det(M)) >= 1e-2:
-			M_inv = np.linalg.inv(M)
-		else:
-			M_inv = np.linalg.pinv(M, rcond=1e-2)
-
-		Mx_inv = jac_redux @ M_inv @ jac_redux.T 
-		
-		if abs(np.linalg.det(Mx_inv)) >= 1e-2:
-			Mx = np.linalg.inv(Mx_inv)
-		else:
-			Mx = np.linalg.pinv(Mx_inv, rcond=1e-2)
 
 		err = self.task.x_dot_dot(
 								self.eef_xpos, self.eef_xmat,
 								self.goal_xpos, self.goal_xmat,
-								jac_redux, 
+								self.jac_redux, 
 								self.data.qvel[self._indexes['dof_ids']], 
 								self.data.qacc[self._indexes['dof_ids']]
 							)
 		
 		# print(f"Error signal: {err}")
 
-		ctrl[self._indexes["actuator_ids"]] = jac_redux.T @ Mx @ err # control signal
+		ctrl[self._indexes["actuator_ids"]] = self.jac_redux.T @ self.Mx @ err # control signal
 		
 		ctrl = self.compensate_gravity(ctrl)
 
 		return ctrl
+
+	@property
+	def jac_redux(self):
+		return self.jac[:, self._indexes['dof_ids']] # [6, nDOF]
+
+	def get_task_jacobian(self):
+		return self.jac
+
+	def set_mass_matrix(self, M):
+		M = M[np.ix_(self._indexes['dof_ids'], self._indexes['dof_ids'])]
+
+		if abs(np.linalg.det(M)) >= 1e-6:
+			self.M_inv = np.linalg.inv(M)
+		else:
+			self.M_inv = np.linalg.pinv(M, rcond=1e-6)
+
+	def get_task_mass_matrix(self):
+
+		Mx_inv = self.jac_redux @ self.M_inv @ self.jac_redux.T 
+		
+		if abs(np.linalg.det(Mx_inv)) >= 1e-2:
+			self.Mx = np.linalg.inv(Mx_inv)
+		else:
+			self.Mx = np.linalg.pinv(Mx_inv, rcond=1e-2)
+
+		return self.Mx
+
+	def get_config_mass_matrix_inv(self):
+		return self.M_inv
 		
 
 class PostureController(Controller):
@@ -242,7 +270,7 @@ class PostureController(Controller):
 		self.goal_posture = None
 		self.eta = eta
 
-	def set_goal(self, goal_posture: NDArray | None):
+	def set_goal(self, goal_posture: NDArray | None = None):
 		"""
 		Set the goal posture.
 		
@@ -251,7 +279,7 @@ class PostureController(Controller):
 
 		self.goal_posture = goal_posture if goal_posture is not None else self.data.qpos[self._indexes['q_ids']] # partial, only the joints that are controlled by this controller as specified by the subtree_type
 
-	def step(self):
+	def step(self, external_call = False):
 		ctrl = np.zeros((self.model.nu), dtype=np.float64) # control signal
 
 		current_pos = self.data.qpos[self._indexes['q_ids']]
@@ -262,3 +290,13 @@ class PostureController(Controller):
 		# with the modulo of the rotation (direction of rotation)
 		
 		ctrl[self._indexes["actuator_ids"]] = self.eta * err # control signal
+
+
+	def get_task_jacobian(self):
+		return np.eye(self.model.nu)
+
+	def set_mass_matrix(self, M):
+		return
+
+	def get_task_mass_matrix(self):
+		return np.zeros((6, self._indexes['dof_ids'].shape[0]))
