@@ -28,7 +28,6 @@ SELFBODY_XML = os.path.join(SCENE_DIRECTORY, "explore_scene.xml")
 # Simulation timestep in seconds.
 dt: float = 0.002
 
-
 def main():
 	env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, 
 				vision_params=DEFAULT_VISION_PARAMS, vision_class=SimpleVision, 
@@ -53,44 +52,54 @@ def main():
 	# )
 
 
-	#task = PDReachAlignedTask(
-	task = PDDistanceAlignmentTask(
+	task_head = PDDistanceAlignmentTask(
 		integration_dt=1.0,
-		Kpos=0.95, Kori=0.95,
-		damping_ratio=5,
-		impedance_pos_coef=100.0,
-		impedance_ori_coef=3000.0, # NOTE: need HIGH impedance for orientation control (5k); Why?
+		Kpos=0.9, Kori=0.95,
+		damping_ratio=1.5,
+		impedance_pos_coef=50.0,
+		impedance_ori_coef=300, #300.0,
+		k_eef=np.array([1.0, 0.0, .0])
+	)
+	task_hand = PDReachAlignedTask(
+		integration_dt=1.0,
+		Kpos=0.9, Kori=0.95,
+		damping_ratio=1.5,
+		impedance_pos_coef=50.0,
+		impedance_ori_coef=300, #300.0,
+		k_eef=np.array([0.0, 1.0, .0])
+	)
+	task_hand_2 = PDReachAlignedTask(
+		integration_dt=1.0,
+		Kpos=0.9, Kori=0.95,
+		damping_ratio=1.5,
+		impedance_pos_coef=50.0,
+		impedance_ori_coef=300, #300.0,
 		k_eef=np.array([0.0, 1.0, .0])
 	)
 
 	# Alignment vectors:
 	# [1,0,0] head
-	# [1, 0, 0] left hand
+	# [0,1,0] left hand
 
-	# task = PDDistanceAlignmentTask(
-	# 	integration_dt=1.0,
-	# 	Kpos=0, Kori=0.95,
-	# 	damping_ratio=1.5,
-	# 	impedance_pos_coef=0.0,
-	# 	impedance_ori_coef=300.0,
-	# 	k_eef=np.array([0.0, 1.0, 0.0])
-	# )
-
-	pose_controller = PoseController(env=env, subtree_type='arm_left', task=task, gravity_compensation=False)
-	posture_controller = PostureController(env=env, subtree_type='arm_left')
-	#controller = PoseController(env=env, subtree_type='head', task=task, gravity_compensation=True)
+	pose_controller_hand   = PoseController(env=env, subtree_type='arm_left', task=task_hand, gravity_compensation=False)
+	pose_controller_hand_2 = PoseController(env=env, subtree_type='arm_right', task=task_hand, gravity_compensation=False)
+	posture_controller 	   = PostureController(env=env, subtree_type='anything', gravity_compensation=False)
+	pose_controller_head   = PoseController(env=env, subtree_type='head', task=task_head, gravity_compensation=False)
 	# PD gains
 
-	#controller.set_eef("eef:head", "site")
-	#controller.set_goal("yellow_sphere_move", "body", static=False)
-	pose_controller.set_goal("red_cube", "body", static=True)
-	pose_controller.set_eef("eef:left_hand", "body")
+	pose_controller_head.set_eef("eef:head", "body")
+	pose_controller_head.set_goal("red_cube", "body", static=True)
+	#pose_controller_head.set_goal("yellow_sphere_move", "body", static=False)
+	pose_controller_hand.set_goal("red_cube", "body", static=True)
+	pose_controller_hand.set_eef("eef:left_hand", "body")
+	pose_controller_hand_2.set_goal("red_cube", "body", static=True)
+	pose_controller_hand_2.set_eef("eef:right_hand", "body")
 
 	posture_controller.set_goal()
 
-	controller = HierarchicalController(env=env, controllers=[pose_controller, posture_controller], weights=[1.0, 1.0])
+	#controller = HierarchicalController(env=env, controllers=[pose_controller_hand,pose_controller_head], weights=[1.0,1.0], gravity_compensation=False)
+	controller = HierarchicalController(env=env, controllers=[pose_controller_hand,pose_controller_head], gravity_compensation=False)
 
-	#print(env.data.qpos)
 	n_steps = 500000
 
 

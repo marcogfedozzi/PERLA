@@ -64,7 +64,7 @@ class PDTask(Task):
 		self.twist[:3] = self.twist[:3] * self.Kpos
 		self.twist[3:] = self.twist[3:] * self.Kori
 
-		print(f"{self.twist=}")
+		# print(f"{self.twist=}")
 
 		return self.Kp * self.twist - self.Kd * (jac @ qvel)
 
@@ -167,15 +167,11 @@ class PDDistanceAlignmentTask(PDTask):
 		rho = theta * n
 
 
-		print("#########")
-		print(f"{w_k_eef=}")
-		#print(eef_xpos)
-		#print(goal_xpos)
-		print(f"{d_versor=}")
-		print(f"{rho=}")
-		#print(theta)
-		#print(n)
-		print("#########")
+		# print("#########")
+		# print(f"{w_k_eef=}")
+		# print(f"{d_versor=}")
+		# print(f"{rho=}")
+		# print("#########")
 
 		# 0th order signal (rho): vector misalignment
 		
@@ -234,7 +230,16 @@ class PDReachAlignedTask(PDTask):
 		return 	self._reach_task._get_error(eef_xpos, eef_xmat, goal_xpos, goal_xmat, jac, qvel, qacc)[0], \
 				self._align_task._get_error(eef_xpos, eef_xmat, goal_xpos, goal_xmat, jac, qvel, qacc)[1]
 
-
+# class PostureTask(Task):
+# 	"""Control the robot directly in joint space."""
+# 
+# 	def __init__(self, 
+# 				env: me.MIMoEnv, subtree_type: str, eta: float = 0.4,
+# 				**kwargs):
+# 		pass
+# 
+# 	def x_dot
+# 
 # NOTE: the eyes only need the vector alignment error, while the hand needs both the distance error
 # AS WELL as the vector alignment error.
 	

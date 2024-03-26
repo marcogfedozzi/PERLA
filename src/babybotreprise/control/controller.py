@@ -13,21 +13,51 @@ from babybotreprise.control.tasks import Task
 
 from functools import partial
 
-
-class Controller:
-	SUBTREE_TYPES = ["arm", "arm_left", "arm_right", "eye", "head", "anything"] # TODO: add others
-
+class MetaController:
 	def __init__(self,
-				env: me.MIMoEnv, subtree_type: str):
+				env: me.MIMoEnv, gravity_compensation: bool = True, **kwargs):
 
 		self.model = env.model
 		self.data = env.data
+
+		self.actuators = env.mimo_actuators
+		self._gravity_compensation = gravity_compensation
+		self._compensate_gravity = self._get_gravity_compensator(gravity_compensation)
+
+	@property
+	def gravity_compensation(self) -> bool:
+		return self._gravity_compensation
+	
+	@gravity_compensation.setter
+	def gravity_compensation(self, gravity_compensation: bool):
+		self._gravity_compensation = gravity_compensation
+		self._compensate_gravity = self._get_gravity_compensator(gravity_compensation)
+
+	def _get_gravity_compensator(self, gravity_compensation):
+		"""Return the function that compensates for gravity if gravity_compensation is True, otherwise noop."""
+		
+		def _compensate_gravity(ctrl):
+			return ctrl + self.data.qfrc_bias[self.actuators]
+		
+		def _no_compensate_gravity(ctrl):
+			return ctrl
+		
+		return _compensate_gravity if gravity_compensation else _no_compensate_gravity
+
+
+class Controller(MetaController):
+	SUBTREE_TYPES = ["arm", "arm_left", "arm_right", "eye", "head", "anything"] # TODO: add others
+
+	def __init__(self,
+				env: me.MIMoEnv, subtree_type: str, gravity_compensation: bool = True, **kwargs):
+
+		super().__init__(env, gravity_compensation)
 
 		assert subtree_type in self.SUBTREE_TYPES, f"Invalid subtree type: {subtree_type}, expected one of {self.SUBTREE_TYPES}"
 
 		self.subtree_type = subtree_type
 		self._indexes = self._get_indexes(self.subtree_type)
-	
+
 	def _get_indexes(self, subtree_type) -> Dict[str, NDArray]:
 		_filter = self._get_joint_filter(subtree_type)
 
@@ -66,6 +96,7 @@ class Controller:
 
 	def update(self): pass
 	def step(self, external_call = False): pass
+	def get_error(self): pass
 
 	def get_task_jacobian(self): pass
 	def set_mass_matrix(self, M): pass
@@ -128,9 +159,6 @@ class PoseController(Controller):
 		self.eef_xmat = None
 	
 		#self.dt = self.model.opt.timestep # time scheduling to be done outside of the controller
-		
-		self.compensate_gravity = (lambda tau: tau+self.data.qfrc_bias[env.mimo_actuators]) if gravity_compensation else (lambda tau: tau)
-
 		self._getters = {
 			'site': lambda k: self.data.site(k),
 			'body': lambda k: self.data.body(k),
@@ -201,6 +229,15 @@ class PoseController(Controller):
 		self._update_eef() 	# update the eef position, orientation, and Jacobian
 		self._update_goal() # update the goal position and orientation
 
+	def get_error(self):
+		return self.task.x_dot_dot(
+								self.eef_xpos, self.eef_xmat,
+								self.goal_xpos, self.goal_xmat,
+								self.jac, 
+								self.data.qvel, 
+								self.data.qacc
+							)
+
 	def step(self, external_call = False):
 
 		ctrl = np.zeros((self.model.nu), dtype=np.float64) # control signal
@@ -212,31 +249,20 @@ class PoseController(Controller):
 			self.get_task_mass_matrix()
 
 
-		err = self.task.x_dot_dot(
-								self.eef_xpos, self.eef_xmat,
-								self.goal_xpos, self.goal_xmat,
-								self.jac_redux, 
-								self.data.qvel[self._indexes['dof_ids']], 
-								self.data.qacc[self._indexes['dof_ids']]
-							)
+		err = self.get_error()
+		
 		
 		# print(f"Error signal: {err}")
-
-		ctrl[self._indexes["actuator_ids"]] = self.jac_redux.T @ self.Mx @ err # control signal
-		
-		ctrl = self.compensate_gravity(ctrl)
+		ctrl[self._indexes["actuator_ids"]] = (self.jac.T @ self.Mx @ err)[self._indexes["dof_ids"]] # control signal
+		ctrl = self._compensate_gravity(ctrl)
 
 		return ctrl
-
-	@property
-	def jac_redux(self):
-		return self.jac[:, self._indexes['dof_ids']] # [6, nDOF]
 
 	def get_task_jacobian(self):
 		return self.jac
 
 	def set_mass_matrix(self, M):
-		M = M[np.ix_(self._indexes['dof_ids'], self._indexes['dof_ids'])]
+		#M = M[np.ix_(self._indexes['dof_ids'], self._indexes['dof_ids'])]
 
 		if abs(np.linalg.det(M)) >= 1e-6:
 			self.M_inv = np.linalg.inv(M)
@@ -244,13 +270,12 @@ class PoseController(Controller):
 			self.M_inv = np.linalg.pinv(M, rcond=1e-6)
 
 	def get_task_mass_matrix(self):
-
-		Mx_inv = self.jac_redux @ self.M_inv @ self.jac_redux.T 
+		Mx_inv = self.jac @ self.M_inv @ self.jac.T 
 		
-		if abs(np.linalg.det(Mx_inv)) >= 1e-2:
+		if abs(np.linalg.det(Mx_inv)) >= 1e-6:
 			self.Mx = np.linalg.inv(Mx_inv)
 		else:
-			self.Mx = np.linalg.pinv(Mx_inv, rcond=1e-2)
+			self.Mx = np.linalg.pinv(Mx_inv, rcond=1e-6)
 
 		return self.Mx
 
@@ -263,12 +288,14 @@ class PostureController(Controller):
 
 	def __init__(self, 
 				env: me.MIMoEnv, subtree_type: str, eta: float = 0.4,
+				gravity_compensation: bool = True,
 				**kwargs):
 		
-		super().__init__(env, subtree_type)
+		super().__init__(env, subtree_type, gravity_compensation)
 
 		self.goal_posture = None
 		self.eta = eta
+		self.M = np.zeros((self.model.nv, self.model.nv))
 
 	def set_goal(self, goal_posture: NDArray | None = None):
 		"""
@@ -277,26 +304,40 @@ class PostureController(Controller):
 		If not provided, the goal posture is the current posture of the group specified by the subtree_type.
 		"""
 
-		self.goal_posture = goal_posture if goal_posture is not None else self.data.qpos[self._indexes['q_ids']] # partial, only the joints that are controlled by this controller as specified by the subtree_type
+		self.goal_posture = goal_posture.copy() if goal_posture is not None else self.data.qpos[self._indexes['q_ids']].copy() # partial, only the joints that are controlled by this controller as specified by the subtree_type
+
+	def update(self):
+		pass
+
+	def get_error(self):
+		err = np.zeros((self.model.nv), dtype=np.float64) # error signal
+		err[self._indexes['q_ids']] = self.goal_posture - self.data.qpos[self._indexes['q_ids']]
+
+		return err
 
 	def step(self, external_call = False):
 		ctrl = np.zeros((self.model.nu), dtype=np.float64) # control signal
 
-		current_pos = self.data.qpos[self._indexes['q_ids']]
-
-		err = self.goal_posture - current_pos
+		err = self.get_error()
 
 		# NOTE: if we assume no joint is free to rotate by 2PI we can avoid dealing
 		# with the modulo of the rotation (direction of rotation)
 		
 		ctrl[self._indexes["actuator_ids"]] = self.eta * err # control signal
 
+		ctrl = self._compensate_gravity(ctrl)
+
 
 	def get_task_jacobian(self):
-		return np.eye(self.model.nu)
+		return np.eye(self.model.nv)
 
 	def set_mass_matrix(self, M):
-		return
+		mujoco.mj_fullM(self.model, self.M, self.data.qM)
 
 	def get_task_mass_matrix(self):
-		return np.zeros((6, self._indexes['dof_ids'].shape[0]))
+		"""
+		Since the task space IS the configuration space, the mass matrix is the same.
+		"""
+		# NOTE: _I think_
+
+		return self.M
