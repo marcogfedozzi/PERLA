@@ -25,6 +25,8 @@ from time import sleep
 
 SELFBODY_XML = os.path.join(SCENE_DIRECTORY, "explore_scene.xml")
 
+np.set_printoptions(precision=3, threshold=10000, linewidth=1000, suppress=True)
+
 # Simulation timestep in seconds.
 dt: float = 0.002
 
@@ -68,12 +70,20 @@ def main():
 		impedance_ori_coef=300, #300.0,
 		k_eef=np.array([0.0, 1.0, .0])
 	)
-	task_hand_2 = PDReachAlignedTask(
+
+	task_hand_reach = PDReachTask(
 		integration_dt=1.0,
 		Kpos=0.9, Kori=0.95,
 		damping_ratio=1.5,
 		impedance_pos_coef=50.0,
-		impedance_ori_coef=300, #300.0,
+		impedance_ori_coef=0)
+	
+	task_hand_align = PDDistanceAlignmentTask(
+		integration_dt=1.0,
+		Kpos=0.9, Kori=0.95,
+		damping_ratio=1.5,
+		impedance_pos_coef=0.0,
+		impedance_ori_coef=300,
 		k_eef=np.array([0.0, 1.0, .0])
 	)
 
@@ -82,9 +92,11 @@ def main():
 	# [0,1,0] left hand
 
 	pose_controller_hand   = PoseController(env=env, subtree_type='arm_left', task=task_hand, gravity_compensation=False)
-	pose_controller_hand_2 = PoseController(env=env, subtree_type='arm_right', task=task_hand, gravity_compensation=False)
 	posture_controller 	   = PostureController(env=env, subtree_type='anything', gravity_compensation=False)
 	pose_controller_head   = PoseController(env=env, subtree_type='head', task=task_head, gravity_compensation=False)
+	
+	pose_controller_hand_reach = PoseController(env=env, subtree_type='arm_left', task=task_hand_reach, gravity_compensation=False)
+	pose_controller_hand_align = PoseController(env=env, subtree_type='arm_left', task=task_hand_align, gravity_compensation=False)
 	# PD gains
 
 	pose_controller_head.set_eef("eef:head", "body")
@@ -92,13 +104,16 @@ def main():
 	#pose_controller_head.set_goal("yellow_sphere_move", "body", static=False)
 	pose_controller_hand.set_goal("red_cube", "body", static=True)
 	pose_controller_hand.set_eef("eef:left_hand", "body")
-	pose_controller_hand_2.set_goal("red_cube", "body", static=True)
-	pose_controller_hand_2.set_eef("eef:right_hand", "body")
+
+	pose_controller_hand_reach.set_goal("red_cube", "body", static=True)
+	pose_controller_hand_reach.set_eef("eef:left_hand", "body")
+	pose_controller_hand_align.set_goal("red_cube", "body", static=True)
+	pose_controller_hand_align.set_eef("eef:left_hand", "body")
 
 	posture_controller.set_goal()
 
 	#controller = HierarchicalController(env=env, controllers=[pose_controller_hand,pose_controller_head], weights=[1.0,1.0], gravity_compensation=False)
-	controller = HierarchicalController(env=env, controllers=[pose_controller_hand,pose_controller_head], gravity_compensation=False)
+	controller = HierarchicalController(env=env, controllers=[pose_controller_hand,pose_controller_head,posture_controller], gravity_compensation=False)
 
 	n_steps = 500000
 

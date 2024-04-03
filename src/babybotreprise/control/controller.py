@@ -179,6 +179,8 @@ class PoseController(Controller):
 		##
 
 		self.task = task
+
+		self.eef_name = None
 		
 
 	def set_goal(self, goal_name: str, goal_type: str, static: bool = False):
@@ -207,6 +209,8 @@ class PoseController(Controller):
 		"""
 
 		assert eef_type in self._getters, f"Invalid eef type: {eef_type}, expected one of {self._getters.keys()}"
+
+		self.eef_name = eef_type+':'+eef_name
 
 		if eef_type == 'site':
 			get_jac = partial(mujoco.mj_jacSite,
@@ -296,6 +300,7 @@ class PostureController(Controller):
 		self.goal_posture = None
 		self.eta = eta
 		self.M = np.zeros((self.model.nv, self.model.nv))
+		self.eef_name = 'joints'
 
 	def set_goal(self, goal_posture: NDArray | None = None):
 		"""

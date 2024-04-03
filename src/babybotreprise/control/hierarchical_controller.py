@@ -137,9 +137,8 @@ class HierarchicalController(MetaController):
 		else:
 			M_inv = np.linalg.pinv(self.M, rcond=1e-6)
 
+
 		for i, controller in enumerate(self.controllers):
-			#print(f"--- Controller ---")
-			#print(controller)
 
 			controller.update()
 
@@ -148,42 +147,19 @@ class HierarchicalController(MetaController):
 			controller.set_mass_matrix(self.M)
 			M_x = controller.get_task_mass_matrix()
 
-			J_space = (J @ Q_prev)
+			J_space = J @ Q_prev.T
 
 			Q_curr = Q_prev @ (np.eye(self.model.nv) - J_space.T @ self._crux(J_space, M_x, M_inv))
 
 			xdd = controller.get_error()
-			#print(f"{full_ctrl.shape=}")
-			#print(f"{J_space.shape=}")
-			#print(f"{M_x.shape=}")
-			#print(f"{xdd.shape=}")
-			#print(f"{J.shape=}")
-			#print(f"{Q_prev.shape=}")
 
-			# full_ctrl = full_ctrl + Q_prev @ J_space.T @ M_x @ (xdd - J @ full_ctrl) @ self.ctrl_gates[i] * self.weights[i] # this contains uncontrolled joints too
 			
-			print(f"{controller}: {J @ full_ctrl}")
-			full_ctrl = full_ctrl + Q_prev @ J_space.T @ M_x @ (xdd - J @ full_ctrl) * self.weights[i] # this contains uncontrolled joints too
+			full_ctrl = full_ctrl + Q_prev @ J_space.T @ M_x @ (xdd -  J @ M_inv @ full_ctrl) * self.weights[i] # this contains uncontrolled joints too
 
-			# ERROR: have to conder independently each DOFs, being them the end effector ones or the joints
-			# HOWTO: [matrix version] -> xdd has dimension equal to total number of DOFs to be controlled by each controller
-			# 		 aka, n_actuated_joints + n_end_effector_dofs if Hand + Postur controllers
-			# 		 J now has the same dimension, stacking everything together
-			# 		 this is for sure elegant, but probably will get very heavy very soon, as we are dealing with large matrices
-			# 		 the good news is that we are NOT inverting J, so we are avoiding the heaviest computation of them all!
-			# 		 [vector verion] -> we keep track of the DOFs that are controlled by each controller, and only compute
-			# 		 Q_prev for the controllers that share the DOFs (note that they might not be contiguous
-			# 		 in the controllers list)
-
-
-			#print(f"######+######")
-			#for j in range(self.model.nu):
-			#	jnt_id = self.model.actuator(j).trnid[0]
-			#	dof = self.model.joint(jnt_id).dofadr
-			#	print(f"{self.model.joint(jnt_id).name}: {xdd[dof]} | {full_ctrl[dof]}")
-			#print(f"######-######")
-			
 			Q_prev = Q_curr
+		
+
+
 		# NOTE: to properly deal with underactuation I should create a higher priority task that forces those joints'
 		# values to their feedback value, so that it's kept into account by lower priority tasks
 			
