@@ -166,7 +166,6 @@ class PDDistanceAlignmentTask(PDTask):
 		n = cross_product / cp_norm
 		rho = theta * n
 
-
 		# print("#########")
 		# print(f"{w_k_eef=}")
 		# print(f"{d_versor=}")
@@ -242,5 +241,3 @@ class PDReachAlignedTask(PDTask):
 # 
 # NOTE: the eyes only need the vector alignment error, while the hand needs both the distance error
 # AS WELL as the vector alignment error.
-	
-# TODO: read here https://studywolf.wordpress.com/2018/12/03/force-control-of-task-space-orientation/ for orientation controlalignment

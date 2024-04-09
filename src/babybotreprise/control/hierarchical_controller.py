@@ -10,7 +10,7 @@ import mujoco
 
 import mimoEnv.envs.mimo_env as me
 
-from babybotreprise.control.controller import PoseController, PostureController, MetaController
+from babybotreprise.control.controller import Controller, PoseController, PostureController, MetaController
 
 class HierarchicalController(MetaController):
 	"""Hierarchical controller for the babybot.
@@ -38,11 +38,13 @@ class HierarchicalController(MetaController):
 		self._indexes = None
 		self.ctrl_gates = []
 
+		self.Q_init = np.eye(self.model.nv)
+
 		for c, w in zip(controllers, weights):
 			self.add_controller(c, w)
 
-		self._update_indexes()
-		self._update_gates()
+		# self._update_indexes()
+		# self._update_gates()
 	
 	def _update_indexes(self):
 		self._indexes = {
@@ -58,6 +60,15 @@ class HierarchicalController(MetaController):
 			indexes = c._indexes
 			for key in indexes:
 				self._indexes[key] = np.concatenate((self._indexes[key], indexes[key]))
+		
+		for key in self._indexes:
+			# NOTE: workaround to remove duplicates and keep the order
+			idx, idxidx = np.unique(self._indexes[key], return_index=True)
+			self._indexes[key] = idx[np.argsort(idxidx)]
+		
+		# Reset Q_init so that only the controlled joints are considered in the initial space
+		self.Q_init = np.zeros((self.model.nv, self.model.nv))
+		self.Q_init[self._indexes['dof_ids'], self._indexes['dof_ids']] = 1
 
 	def _update_gates(self):
 		"""Update the control gates.
@@ -74,9 +85,9 @@ class HierarchicalController(MetaController):
 			G[indexes['dof_ids'], indexes['dof_ids']] = np.ones(len(indexes['dof_ids']))
 			self.ctrl_gates.append(G)
 
-	def add_controller(self, controller: PoseController | PostureController, weight=1.0):
+	def add_controller(self, controller: Controller, weight=1.0):
 		"""Add a controller to the hierarchy."""
-		assert isinstance(controller, PoseController) or isinstance(controller, PostureController), f"Invalid controller type: {type(controller)}"
+		assert isinstance(controller, Controller), f"Invalid controller type: {type(controller)}"
 
 		controller.gravity_compensation = False # disable gravity compensation for all controllers to avoid multiple compensations
 		self.controllers.append(controller)
@@ -128,6 +139,7 @@ class HierarchicalController(MetaController):
 		full_ctrl = np.zeros((self.model.nv), dtype=np.float64) # control signal
 
 		Q_prev = np.eye(self.model.nv)
+		#Q_prev = self.Q_init.copy()
 		Q_curr = None
 
 		mujoco.mj_fullM(self.model, self.M, self.data.qM)
@@ -137,6 +149,7 @@ class HierarchicalController(MetaController):
 		else:
 			M_inv = np.linalg.pinv(self.M, rcond=1e-6)
 
+		#print("===============")
 
 		for i, controller in enumerate(self.controllers):
 
@@ -156,8 +169,13 @@ class HierarchicalController(MetaController):
 			
 			full_ctrl = full_ctrl + Q_prev @ J_space.T @ M_x @ (xdd -  J @ M_inv @ full_ctrl) * self.weights[i] # this contains uncontrolled joints too
 
+			#print(f"Controller {i}")
+			#print(f'{Q_prev=}')
+			#print(f'{xdd=}')
+			#print(f'{full_ctrl=}')
+
 			Q_prev = Q_curr
-		
+		#print("===============")
 
 
 		# NOTE: to properly deal with underactuation I should create a higher priority task that forces those joints'

@@ -46,7 +46,7 @@ class MetaController:
 
 
 class Controller(MetaController):
-	SUBTREE_TYPES = ["arm", "arm_left", "arm_right", "eye", "head", "anything"] # TODO: add others
+	SUBTREE_TYPES = ["arm", "arm_left", "arm_right", "eye", "eye_left", "eye_right", "head", "anything"] # TODO: add others
 
 	def __init__(self,
 				env: me.MIMoEnv, subtree_type: str, gravity_compensation: bool = True, **kwargs):
@@ -75,6 +75,7 @@ class Controller(MetaController):
 			joint_id = self.model.actuator(i).trnid[0]
 			joint_name = self.model.joint(joint_id).name
 
+
 			if _filter(joint_name):
 				joint_names.append(joint_name)
 				joint_ids.append(joint_id)
@@ -83,7 +84,7 @@ class Controller(MetaController):
 				actuator_ids.append(actuator_id)
 
 				dof_ids.append(self.model.joint(joint_id).dofadr[0])
-				q_ids.append(self.model.joint(joint_id).qposadr[0]) # use .qposadr to get the respective qpos address
+				q_ids.append(self.model.joint(joint_id).qposadr[0])
 		
 		return {
 			'joints_names': np.array(joint_names),
@@ -111,6 +112,10 @@ class Controller(MetaController):
 			return lambda j: self._joint_is_arm(j, "right")
 		elif subtree_type == "eye":
 			return self._joint_is_eye
+		elif subtree_type == "eye_left":
+			return partial(self._joint_is_eye, side='left')
+		elif subtree_type == "eye_right":
+			return partial(self._joint_is_eye, side='right')
 		elif subtree_type == "head":
 			return partial(self._joint_is_head, eyes=False)
 		elif subtree_type == "anything":
@@ -234,6 +239,7 @@ class PoseController(Controller):
 		self._update_goal() # update the goal position and orientation
 
 	def get_error(self):
+
 		return self.task.x_dot_dot(
 								self.eef_xpos, self.eef_xmat,
 								self.goal_xpos, self.goal_xmat,
@@ -291,16 +297,18 @@ class PostureController(Controller):
 	"""Control the robot directly in joint space."""
 
 	def __init__(self, 
-				env: me.MIMoEnv, subtree_type: str, eta: float = 0.4,
-				gravity_compensation: bool = True,
+				env: me.MIMoEnv, eta: float = 0.4,
 				**kwargs):
 		
-		super().__init__(env, subtree_type, gravity_compensation)
+		super().__init__(env, 'anything', False)
 
 		self.goal_posture = None
 		self.eta = eta
 		self.M = np.zeros((self.model.nv, self.model.nv))
 		self.eef_name = 'joints'
+
+		self.A = np.zeros((self.model.nv, self.model.nv))
+		self.A[self._indexes['dof_ids'],self._indexes['dof_ids']] = 1
 
 	def set_goal(self, goal_posture: NDArray | None = None):
 		"""
@@ -318,7 +326,7 @@ class PostureController(Controller):
 		err = np.zeros((self.model.nv), dtype=np.float64) # error signal
 		err[self._indexes['q_ids']] = self.goal_posture - self.data.qpos[self._indexes['q_ids']]
 
-		return err
+		return self.A @ err
 
 	def step(self, external_call = False):
 		ctrl = np.zeros((self.model.nu), dtype=np.float64) # control signal
@@ -332,12 +340,14 @@ class PostureController(Controller):
 
 		ctrl = self._compensate_gravity(ctrl)
 
+		return ctrl
+
 
 	def get_task_jacobian(self):
 		return np.eye(self.model.nv)
 
 	def set_mass_matrix(self, M):
-		mujoco.mj_fullM(self.model, self.M, self.data.qM)
+		self.M = M
 
 	def get_task_mass_matrix(self):
 		"""
@@ -346,3 +356,48 @@ class PostureController(Controller):
 		# NOTE: _I think_
 
 		return self.M
+
+class UnderractuatedController(Controller):
+	def __init__(self, 
+				env: me.MIMoEnv,
+				**kwargs):
+		
+		super().__init__(env, 'anything', False)
+
+		#self.underact_jnts = [i for i in range(self.model.nv) if i not in self._indexes['dof_ids']] # slow but effective
+		# dof_ids contains all the DOF indexes that have an actuator associated
+
+
+		self.M = np.eye(self.model.nv)
+
+		# sets to 1 only the elements that do not have an actuator associated
+		self.J = np.eye(self.model.nv)
+		self.J[self._indexes['dof_ids'],self._indexes['dof_ids']] = 0
+
+		self.J_inv = np.linalg.pinv(self.J, rcond=1e-10)
+
+  
+	def update(self):
+		pass
+
+	def get_error(self):
+		return self.data.qfrc_actuator
+		#return np.zeros((self.model.nv), dtype=np.float64) # error signal
+
+	def step(self, external_call=False):
+		return self.get_error()
+
+	def get_task_jacobian(self):
+		return self.J
+
+	def set_mass_matrix(self, M):
+		self.M = M
+
+	def get_task_mass_matrix(self):
+		"""
+		Since the task space IS the configuration space, the mass matrix is the same.
+		"""
+		# NOTE: _I think_
+
+		return self.J  @ self.M @ self.J_inv
+
