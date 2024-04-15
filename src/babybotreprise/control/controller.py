@@ -324,6 +324,8 @@ class PostureController(Controller):
 
 	def get_error(self):
 		err = np.zeros((self.model.nv), dtype=np.float64) # error signal
+		return err
+	
 		err[self._indexes['q_ids']] = self.goal_posture - self.data.qpos[self._indexes['q_ids']]
 
 		return self.A @ err
@@ -401,3 +403,70 @@ class UnderractuatedController(Controller):
 
 		return self.J  @ self.M @ self.J_inv
 
+class GravityCompensationController():
+	def __init__(self, 
+				env: me.MIMoEnv,
+				**kwargs):
+		
+		self.model = env.model
+		self.data = env.data
+
+		self.actuators = env.mimo_actuators
+		self.controlled_joints = []
+		self.controlled_dofs = []
+
+		for i in self.actuators:
+			joint_id = self.model.actuator(i).trnid[0]
+			self.controlled_joints.append(joint_id)
+			self.controlled_dofs.append(self.model.joint(joint_id).dofadr[0])
+		
+	
+
+	def step(self):
+		return self.data.qfrc_bias[self.controlled_dofs]
+	
+
+class NUllController(Controller):
+	def __init__(self, 
+				env: me.MIMoEnv,
+				**kwargs):
+		
+		super().__init__(env, 'anything', False)
+
+		#self.underact_jnts = [i for i in range(self.model.nv) if i not in self._indexes['dof_ids']] # slow but effective
+		# dof_ids contains all the DOF indexes that have an actuator associated
+
+
+		self.M_inv = np.eye(self.model.nv)
+
+		# sets to 1 only the elements that do not have an actuator associated
+		self.J = np.eye(self.model.nv)
+
+  
+	def update(self):
+		pass
+
+	def get_error(self):
+		return np.zeros((self.model.nv), dtype=np.float64) # error signal
+
+	def step(self, external_call=False):
+		return self.get_error()
+
+	def get_task_jacobian(self):
+		return self.J
+
+	def set_mass_matrix(self, M):
+		if abs(np.linalg.det(M)) >= 1e-6:
+			self.M_inv = np.linalg.inv(M)
+		else:
+			self.M_inv = np.linalg.pinv(M, rcond=1e-6)
+
+	def get_task_mass_matrix(self):
+		Mx_inv = self.J @ self.M_inv @ self.J.T 
+		
+		if abs(np.linalg.det(Mx_inv)) >= 1e-6:
+			self.Mx = np.linalg.inv(Mx_inv)
+		else:
+			self.Mx = np.linalg.pinv(Mx_inv, rcond=1e-6)
+
+		return self.Mx

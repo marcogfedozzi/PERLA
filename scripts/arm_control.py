@@ -15,7 +15,7 @@ import os
 import cv2 as cv
 
 import babybotreprise as bbr
-from babybotreprise.control.controller import PoseController, PostureController, UnderractuatedController
+from babybotreprise.control.controller import PoseController, PostureController, UnderractuatedController, GravityCompensationController, NUllController
 from babybotreprise.control.tasks import PDReachTask, PDDistanceAlignmentTask, PDReachAlignedTask
 
 from babybotreprise.control.hierarchical_controller import HierarchicalController
@@ -41,9 +41,6 @@ def main():
 	env.model.opt.timestep = dt
 
 
-	for _ in range(100):
-		env.step(np.zeros(env.action_space.shape))
-	print("Initialized environment with empty loops")
 
 	#task = PDDistanceTask(
 	# 	integration_dt=1.0,
@@ -62,6 +59,16 @@ def main():
 		impedance_ori_coef=500, #300.0,
 		k_eef=np.array([1.0, 0.0, .0])
 	)
+
+	"""Task to keep the head aligned with the torso"""
+	task_head_vertical = PDDistanceAlignmentTask(
+		integration_dt=1.0,
+		Kpos=0.9, Kori=0.95,
+		damping_ratio=1.5,
+		impedance_pos_coef=0.0,
+		impedance_ori_coef=100, #300.0,
+		k_eef=np.array([0.0, 0.0, -1.0])
+	)
 	task_eye = PDDistanceAlignmentTask(
 		integration_dt=1.0,
 		Kpos=0.9, Kori=0.95,
@@ -70,12 +77,13 @@ def main():
 		impedance_ori_coef=500, #300.0,
 		k_eef=np.array([1.0, 0.0, .0])
 	)
+
 	task_hand = PDReachAlignedTask(
 		integration_dt=1.0,
 		Kpos=0.9, Kori=0.95,
 		damping_ratio=1.5,
 		impedance_pos_coef=50.0,
-		impedance_ori_coef=300, #300.0,
+		impedance_ori_coef=500, #300.0,
 		k_eef=np.array([0.0, 1.0, .0])
 	)
 
@@ -100,69 +108,83 @@ def main():
 	# [0,1,0] left hand
  
 	# posture_controller_underract = UnderractuatedController(env=env)
+ 
+	#target = dict(goal_name="green_cube", goal_type="body", static=True)
+	#target = dict(goal_name="blue_cube_move", goal_type="body", static=False)
 
 	pose_controller_eye_left   	= PoseController(env=env, subtree_type='eye_left', task=task_eye, gravity_compensation=False)
 	pose_controller_eye_right  	= PoseController(env=env, subtree_type='eye_right', task=task_eye, gravity_compensation=False)
 	pose_controller_head		= PoseController(env=env, subtree_type='head', task=task_head, gravity_compensation=False)
+	pose_controller_head_vertical = PoseController(env=env, subtree_type='head', task=task_head_vertical, gravity_compensation=False)
 
-	pose_controller_hand   		= PoseController(env=env, subtree_type='arm_left', task=task_hand, gravity_compensation=False)
+	#pose_controller_hand   		= PoseController(env=env, subtree_type='arm_left', task=task_hand, gravity_compensation=False)
+	pose_controller_hand   		= PoseController(env=env, subtree_type='anything', task=task_hand, gravity_compensation=False)
 	pose_controller_hand_right  = PoseController(env=env, subtree_type='arm_right', task=task_hand, gravity_compensation=False)
 	posture_controller 	   		= PostureController(env=env, subtree_type='anything', gravity_compensation=False)
-	pose_controller_hand_reach 	= PoseController(env=env, subtree_type='arm_left', task=task_hand_reach, gravity_compensation=False)
-	pose_controller_hand_align 	= PoseController(env=env, subtree_type='arm_left', task=task_hand_align, gravity_compensation=False)
+	#pose_controller_hand_reach 	= PoseController(env=env, subtree_type='arm_left', task=task_hand_reach, gravity_compensation=False)
+	#pose_controller_hand_align 	= PoseController(env=env, subtree_type='arm_left', task=task_hand_align, gravity_compensation=False)
+	null_controller = NUllController(env=env)
+	
 	# PD gains
+	target = dict(goal_name="red_cube", goal_type="body", static=True)
  
-	pose_controller_eye_left.set_goal("red_cube", "body", static=True)
+	pose_controller_eye_left.set_goal(**target)
 	pose_controller_eye_left.set_eef("left_eye", "body")
-	pose_controller_eye_right.set_goal("red_cube", "body", static=True)
+	pose_controller_eye_right.set_goal(**target)
 	pose_controller_eye_right.set_eef("right_eye", "body")
 
 	pose_controller_head.set_eef("eef:head", "body")
-	pose_controller_head.set_goal("blue_cube", "body", static=True)
+	pose_controller_head.set_goal(**target)
+	pose_controller_head_vertical.set_eef("eef:head", "body")
+	pose_controller_head_vertical.set_goal("upper_body", "body", static=False)
 	#pose_controller_head.set_goal("yellow_sphere_move", "body", static=False)
-	pose_controller_hand.set_goal("red_cube", "body", static=True)
+	pose_controller_hand.set_goal(**target)
 	pose_controller_hand.set_eef("eef:left_hand", "body")
-	pose_controller_hand_right.set_goal("red_cube", "body", static=True)
+	pose_controller_hand_right.set_goal(**target)
 	pose_controller_hand_right.set_eef("eef:right_hand", "body")
 
-	pose_controller_hand_reach.set_goal("red_cube", "body", static=True)
-	pose_controller_hand_reach.set_eef("eef:left_hand", "body")
-	pose_controller_hand_align.set_goal("red_cube", "body", static=True)
-	pose_controller_hand_align.set_eef("eef:left_hand", "body")
+	# pose_controller_hand_reach.set_goal(**target)
+	# pose_controller_hand_reach.set_eef("eef:left_hand", "body")
+	# pose_controller_hand_align.set_goal(**target)
+	# pose_controller_hand_align.set_eef("eef:left_hand", "body")
 
 	posture_controller.set_goal()
-
 
 	controller = HierarchicalController(
 		env=env, 
 		controllers=[
 			#posture_controller_underract,
+			pose_controller_head_vertical,
 			pose_controller_head,
 			pose_controller_eye_left,
-			pose_controller_eye_right,
-			pose_controller_hand,
+			#pose_controller_eye_right,
+			#pose_controller_hand,
 			#pose_controller_hand_right,
-			posture_controller
+			#posture_controller
    		], 
 		gravity_compensation=False
 	)
 
+	"""
+	controller = GravityCompensationController(env)
+	"""
+
+
 	n_steps = 500000
 
 
+	for _ in range(100):
+		env.step(np.zeros(env.action_space.shape))
+	print("Initialized environment with empty loops")
+
 	for _ in range(n_steps):
-		step_start = time.time()
 
 		ctrl = controller.step()
-		print(env.data.qfrc_actuator)
 
 		obs, reward, done, trunc, info = env.step(ctrl)
 		
 		env.render()
 
-		time_until_next_step = step_start + dt - time.time()
-		if time_until_next_step > 0:
-			sleep(time_until_next_step)
 
 
 if __name__ == "__main__":
