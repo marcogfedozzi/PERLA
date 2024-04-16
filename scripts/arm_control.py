@@ -154,11 +154,11 @@ def main():
 		env=env, 
 		controllers=[
 			#posture_controller_underract,
-			pose_controller_head_vertical,
-			pose_controller_head,
-			pose_controller_eye_left,
+			#pose_controller_head_vertical,
+			#pose_controller_head,
+			#pose_controller_eye_left,
 			#pose_controller_eye_right,
-			#pose_controller_hand,
+			pose_controller_hand,
 			#pose_controller_hand_right,
 			#posture_controller
    		], 
@@ -176,6 +176,11 @@ def main():
 	for _ in range(100):
 		env.step(np.zeros(env.action_space.shape))
 	print("Initialized environment with empty loops")
+
+	actuated_dofs = []
+	for i in env.mimo_actuators:
+		joint_id = env.model.actuator(i).trnid[0]
+		actuated_dofs.append(env.model.joint(joint_id).dofadr[0])
 
 	for _ in range(n_steps):
 

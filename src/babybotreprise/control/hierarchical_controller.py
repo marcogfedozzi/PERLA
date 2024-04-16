@@ -185,7 +185,7 @@ class HierarchicalController(MetaController):
 			mu = (Js_cruxT @ b - Ms_x @ Js_dot @ self.data.qvel).squeeze()
 			p = Js_cruxT @ g
 
-			return ctrl + mu + p
+			return ctrl + (mu + p)/ self.model.actuator_gear[self._indexes['dof_ids'], 0] 
 		
 		def _no_compensate_gravity(ctrl, *args, **kwargs):
 			return ctrl
@@ -295,10 +295,6 @@ class HierarchicalController(MetaController):
 
 		#F = mu + p
 
-
-		print(f"{F.shape=}")
-		print(f"{Us.shape=}")
-
 		F_space = Us.T @ F
 		
 		"""
@@ -329,17 +325,17 @@ class HierarchicalController(MetaController):
 		print(f"{g=} ")
 		print(f"{mu=} ")
 		print(f"{p=} ")
+		print("#################")
 		"""
 		
-		print("#################")
 
-		Tau = Js_space.T @ F_space
+		Tau = Js_space.T @ F_space 
 
 
 
 		#print("===============")
 
-
+		# print(f"GEARS: ", self.model.actuator_gear[self._indexes['actuator_ids'], 0])
 		# NOTE: to properly deal with underactuation I should create a higher priority task that forces those joints'
 		# values to their feedback value, so that it's kept into account by lower priority tasks
 			
@@ -355,10 +351,12 @@ class HierarchicalController(MetaController):
 
 		#ctrl[self._indexes['actuator_ids']] = (b+g)[self._indexes['dof_ids']]
 		
+		"""
 		print("###############")
 		for idx, name in zip(self._indexes['actuator_ids'],self._indexes['actuator_names']):
 			print(f"[{idx}]({name}): {ctrl[idx]}")
 		print("###############")
+		"""
 
 		#ctrl[13] = 0.0
 		#ctrl[21] = 0.0
