@@ -9,11 +9,13 @@ import numpy as np
 import scipy as sp
 import mujoco
 
+from numpy.typing import NDArray
+
 import mimoEnv.envs.mimo_env as me
 
 from babybotreprise.control.controller import Controller, PoseController, PostureController, MetaController
 
-class HierarchicalController(MetaController):
+class TaskPriorityController(MetaController):
 	"""Hierarchical controller for the babybot.
 
 	Controls multiple operational-space goals using nullspace control.
@@ -155,3 +157,65 @@ class HierarchicalController(MetaController):
 
 		
 		return ctrl
+	
+class ActivationTaskPriorityController(TaskPriorityController):
+
+	@classmethod
+	def _decreasing_bellshaped_func(cls, a, threshold, b, lamb, s):
+
+		"""
+		From Simetti notes:
+		https://unigeit-my.sharepoint.com/:u:/r/personal/s5083365_studenti_unige_it/Documents/CooperativeRobotics/Assignment/cooperative_robotics/simulation_scripts/DecreasingBellShapedFunction.m?csf=1&web=1&e=HBweKl
+		
+		% A sigmoid function with decreasing behavior
+		%
+		% This function is defined as follows
+		% ymax, if x < xmin
+		% ymin, if x > xmax
+		% a smooth behavior inbetween
+		function y = DecreasingBellShapedFunction(xmin, xmax, ymin, ymax, x)
+			if (x <= xmin)
+				y = ymax;
+			elseif (x >= xmax)
+				y = ymin;
+			else
+				cosarg = (x - xmin) * pi / (xmax - xmin);
+				y = (ymax - ymin) * (0.5 * cos(cosarg) + 0.5) + ymin;
+			end
+		end
+				"""
+
+		return ...
+
+	@classmethod
+	def _VPV(cls, A: NDArray, lamb: float, threshold: float):
+		"""See
+		Nakamura, Yoshihiko, and Hideo Hanafusa. "Inverse kinematic solutions with singularity robustness 
+		for robot manipulator control." (1986): 163-171.
+		"""
+
+		U, S, V = np.linalg.svd(A, full_matrices=True)
+		#S_shape = [U.shape[0], V.shape[0]]
+
+		S_inv = np.zeros_like(V)
+
+		# TODO: improve efficiency of this loop
+		for i, s in enumerate(S):
+			p = cls._decreasing_bellshaped_func(0, threshold, 0, lamb, s)
+			S_inv[i, i] = s / (s**2 + p)
+
+
+	@classmethod
+	def _priority_pseudo_inverse(cls, X:NDArray, A: NDArray, Q: NDArray, eta=1e-6):
+		"""Taken from 
+		Simetti, Enrico, and Giuseppe Casalino. "A novel practical technique to integrate inequality control 
+		objectives and task transitions in priority based control." Journal of Intelligent & Robotic Systems 
+		84 (2016): 877-902.
+		"""
+
+		I = np.eye(Q.shape[0])
+		_Tmp = X.T @ A @ X + eta * (I - Q).T @ (I-Q)
+
+		V = np.linalg.svd(_Tmp)[2]
+		P = ...
+		return np.linalg.pinv(_Tmp  + V.T @ P @ V) @ X.T @ A @ A

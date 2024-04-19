@@ -18,7 +18,7 @@ import babybotreprise as bbr
 from babybotreprise.control.controller import PoseController, PostureController, UnderractuatedController, NUllController
 from babybotreprise.control.tasks import ReachTask, DistanceAlignmentTask, ReachAlignedTask
 
-from babybotreprise.control.hierarchical_controller import HierarchicalController
+from babybotreprise.control.hierarchical_controller import TaskPriorityController
 
 
 from time import sleep
@@ -155,7 +155,7 @@ def main():
 	posture_controller.set_goal()
 
 
-	controller = HierarchicalController(
+	controller = TaskPriorityController(
 		env=env, 
 		controllers=[
 			posture_controller_underract,
