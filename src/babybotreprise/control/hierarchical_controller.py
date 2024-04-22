@@ -159,15 +159,12 @@ class TaskPriorityController(MetaController):
 		return ctrl
 	
 class ActivationTaskPriorityController(TaskPriorityController):
-
 	
 	def step(self):
 		"""Step all controllers."""
 		y = np.zeros((self.model.nv), dtype=np.float64) # control signal
 
 		Q_prev = np.eye(self.model.nv)
-
-
 
 		# Pre- small timeskip update
 
@@ -178,10 +175,11 @@ class ActivationTaskPriorityController(TaskPriorityController):
 			controller: Controller # DEF
 
 			controller.update()
-			xdot = controller.err # xdot, target velocity in task space
-			J = controller.task_jac
-			A = controller.A
+			xdot 	= controller.err * controller._lamb # xdot, target velocity in task space
+			J 		= controller.task_jac
+			A 		= controller.A
 
+			print(f"Controller {i}")
 			
 			JQpinv1 = self._priority_pseudo_inverse(J @ Q_prev, A, Q_prev)
 			JQpinv2 = self._priority_pseudo_inverse(J @ Q_prev, A, np.eye(self.model.nv))
@@ -192,30 +190,33 @@ class ActivationTaskPriorityController(TaskPriorityController):
 			#print(f'{full_ctrl=}')
 
 			W = J @ Q_prev @ JQpinv1
+
 			T = np.eye(self.model.nv) - Q_prev @ JQpinv2 @ W @ J
 
 			y = T @ y + Q_prev @ JQpinv2 @ W @ xdot
 			
-			Q_prev = Q_prev @ (np.eye(self.model.nv) - JQpinv2 @ J @ Q_prev) # nullspace projection matrix
 
-			if False: # i == 0: 
+			if i == 1 or i == 0: 
 				"""_
 				qtmp = Q_prev.copy()
 
 				_qtmp[_qtmp<1e-8] = 0.0
 				print(_qtmp)
 				"""
-				_J_Q_tmp = (J @ Q_prev).copy()
-				_J_Q_tmp[_J_Q_tmp<1e-8] = 0.0
+				_y = y.copy()
 
-				print(_J_Q_tmp)
+				_y[_y<1e-4] = 0.0
+				print(f"{_y=}")
+				#print(f"{(Q_prev @ JQpinv2 @ W @ J)=}")
+				print("-------------------------------------------------------------")
+				#print(f"{Q_prev @ JQpinv2 @ W @ xdot=}")
+				#print(f"{JQpinv1=}")
 
-				print("-----------------------------------------------------------------------")
+				# WARN: JQPinv2 is TOO small (1e-28 rouhgly) and it's causing the control signal to be too small. Why?
+				# JQpinv1 is also very small... there might be an issue with the pseudo-inverse computation
 
-				_J_Q_tmp_pinv = J_Q_regpinv.copy()
-				_J_Q_tmp_pinv[_J_Q_tmp_pinv<1e-8] = 0.0
-				print(_J_Q_tmp_pinv)
 
+			Q_prev = Q_prev @ (np.eye(self.model.nv) - JQpinv2 @ J @ Q_prev) # nullspace projection matrix
 			
 
 
@@ -230,6 +231,43 @@ class ActivationTaskPriorityController(TaskPriorityController):
 	
 		return ctrl
 
+	
+	@classmethod
+	def _priority_pseudo_inverse(cls, X:NDArray, A: NDArray, Q: NDArray, eta=10, lamb=1e-4, threshold=1e-2):
+		"""Taken from 
+		Simetti, Enrico, and Giuseppe Casalino. "A novel practical technique to integrate inequality control 
+		objectives and task transitions in priority based control." Journal of Intelligent & Robotic Systems 
+		84 (2016): 877-902.
+		"""
+
+		m, n = X.shape
+
+		# Task oriented regularization
+		Rtor = X.T @ (np.eye(m) - A) @ A @ X
+
+		# control directions regularization
+		Rctrl = eta * (np.eye(n) - Q).T @ (np.eye(n) - Q)
+
+		XXpinv, p = cls._reg_pseudo_inverse(X.T @ A.T @ A @ X + Rtor + Rctrl, lamb, threshold)
+		# XXpinv has some values that are very small, but others that instead seem reasonable
+
+		Xpinv = XXpinv @ X.T @ A.T @ A
+
+		print(f"{XXpinv[:, :]=}")
+
+		return Xpinv
+	
+	@classmethod
+	def _reg_pseudo_inverse(cls, X: NDArray, lamb, threshold):
+		U, S, V = np.linalg.svd(X)
+		Sinv = np.zeros((V.shape[-1], U.shape[-2]))
+
+		p = cls._decreasing_cosine_func(0, threshold, 0, lamb, S)
+		Sinv[np.diag_indices(S.shape[0])] = S / (S**2 + p)
+
+		Xinv = V @ Sinv @ U.T
+		return Xinv, p
+	
 	@classmethod
 	def _decreasing_cosine_func(cls, xmin, xmax, ymin, ymax, x: NDArray):
 		"""
@@ -248,36 +286,11 @@ class ActivationTaskPriorityController(TaskPriorityController):
 		gamma[x < xmin] = ymax
 		gamma[x > xmax] = ymin
 
-		_th = (x-xmin)/(xmax-xmin) * np.pi
+		_th = (x-xmin) / (xmax-xmin) * np.pi
 		gamma[(x >= xmin) & (x <= xmax)] = ymin + (ymax - ymin) * (1 + np.cos(_th[(x >= xmin) & (x <= xmax)])) / 2
 
 		return gamma
 
-	@classmethod
-	def _priority_pseudo_inverse(cls, X:NDArray, A: NDArray, Q: NDArray, eta=1e-3, lamb=1e-4, threshold=1e-2):
-		"""Taken from 
-		Simetti, Enrico, and Giuseppe Casalino. "A novel practical technique to integrate inequality control 
-		objectives and task transitions in priority based control." Journal of Intelligent & Robotic Systems 
-		84 (2016): 877-902.
-		"""
-
-		m, n = X.shape
-
-		# Task oriented regularization
-		Rtor = X.T @ (np.eye(m) - A) @ A @ X
-
-		# control directions regularization
-		Rctrl = eta * (np.eye(n) - Q).T @ (np.eye(n) - Q)
-
-		_Tmp = X.T @ A @ X + eta * (I - Q).T @ (I-Q)
-		V, _p, _ = cls._SVO(_Tmp, threshold, lamb)
-
-		P = np.zeros((V.shape[0], V.shape[0]))
-		P[np.diag_indices(_p.shape[0])] = _p
-
-		#print(f"VPV = {(V.T @ P @ V) @ _Tmp}")
-		
-		return np.linalg.pinv(_Tmp  + V.T @ P @ V) @ X.T @ A @ A
 	
 	@classmethod
 	def  _SVO(cls, X: NDArray, threshold, lamb):

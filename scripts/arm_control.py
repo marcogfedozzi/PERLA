@@ -25,7 +25,7 @@ from time import sleep
 
 SELFBODY_XML = os.path.join(SCENE_DIRECTORY, "explore_scene.xml")
 
-np.set_printoptions(precision=1, threshold=10000, linewidth=1000, suppress=True)
+np.set_printoptions(precision=3, threshold=10000, linewidth=1000, suppress=False)
 
 # Simulation timestep in seconds.
 dt: float = 0.002
@@ -74,19 +74,21 @@ def main():
 	]
 	"""
 
+	"""
 	task_hand_left = ReachAlignedTask(
 		k_eef=np.array([0.0, -1.0, 0.0])
 	)
+	"""
 
 	task_hand_right = ReachAlignedTask(
 		k_eef=np.array([0.0, 1.0, 0.0])
 	)
 
-	"""
-	task_hand = ReachTask(
+	
+	task_hand_left = ReachTask(
 			orientation_coef=0.0
 		)
-	"""
+	
 
 
 
@@ -116,7 +118,7 @@ def main():
 
 	#pose_controller_hand   		= PoseController(env=env, subtree_type='arm_left', task=task_hand)
 	
-	pose_controller_hand_left		= PoseController(env=env, subtree_type='arm_left', task=task_hand_left, lamb=np.asarray([70,70,70,150,150,150]))
+	pose_controller_hand_left		= PoseController(env=env, subtree_type='arm_left', task=task_hand_left, lamb=200 )#lamb=np.asarray([70,70,70,150,150,150]))
 	
 	"""
 	pose_controllers_hand   	= [
@@ -129,7 +131,7 @@ def main():
 	null_controller = NUllController(env=env)
 	
 	# PD gains
-	target = dict(goal_name="green_cube", goal_type="body", static=True)
+	target = dict(goal_name="red_cube", goal_type="body", static=True)
  
 	pose_controller_eye_left.set_goal(**target)
 	pose_controller_eye_left.set_eef("left_eye", "body")
@@ -160,7 +162,7 @@ def main():
 			#pose_controller_eye_right,
 			pose_controller_hand_left,
 			#pose_controller_hand_right,
-			#posture_controller
+			#posture_controller,
    		]
 	
 
@@ -169,6 +171,7 @@ def main():
 
 
 	controllers.insert(0, posture_controller_underract)
+	#controllers.append(null_controller)
 
 
 	controller = ActivationTaskPriorityController(
@@ -176,7 +179,7 @@ def main():
 		controllers=controllers
 	)
 
-	n_steps = 100000
+	n_steps = 5#00000
 
 
 	for _ in range(100):

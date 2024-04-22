@@ -367,10 +367,11 @@ class NUllController(Controller):
 
 		#self.underact_jnts = [i for i in range(self.model.nv) if i not in self._indexes['dof_ids']] # slow but effective
 		# dof_ids contains all the DOF indexes that have an actuator associated
-		self.M_inv = np.eye(self.model.nv)
 
 		# sets to 1 only the elements that do not have an actuator associated
-		self.J = np.eye(self.model.nv)
+
+		self.err = np.zeros((self.model.nv))
+		self.task_jac = np.eye(self.model.nv)
 		self.A = np.eye(self.model.nv)
 
 	def update(self):
