@@ -183,18 +183,20 @@ class ActivationTaskPriorityController(TaskPriorityController):
 			A = controller.A
 
 			
+			JQpinv1 = self._priority_pseudo_inverse(J @ Q_prev, A, Q_prev)
+			JQpinv2 = self._priority_pseudo_inverse(J @ Q_prev, A, np.eye(self.model.nv))
+
 			#print(f"Controller {i}")
 			#print(f'{Q_prev=}')
 			#print(f'{xdd=}')
 			#print(f'{full_ctrl=}')
 
-			W = J @ Q_prev @ self._priority_pseudo_inverse(J @ Q_prev, A, Q_prev)
+			W = J @ Q_prev @ JQpinv1
+			T = np.eye(self.model.nv) - Q_prev @ JQpinv2 @ W @ J
 
-			J_Q_regpinv = self._priority_pseudo_inverse(J @ Q_prev, A, np.eye(self.model.nv))
-
-
-			y = y + Q_prev @ J_Q_regpinv @ W @ (controller._lamb*xdot - J @ y)
+			y = T @ y + Q_prev @ JQpinv2 @ W @ xdot
 			
+			Q_prev = Q_prev @ (np.eye(self.model.nv) - JQpinv2 @ J @ Q_prev) # nullspace projection matrix
 
 			if False: # i == 0: 
 				"""_
@@ -214,7 +216,6 @@ class ActivationTaskPriorityController(TaskPriorityController):
 				_J_Q_tmp_pinv[_J_Q_tmp_pinv<1e-8] = 0.0
 				print(_J_Q_tmp_pinv)
 
-			Q_prev = Q_prev @ (np.eye(self.model.nv) - J_Q_regpinv @ J @ Q_prev) # nullspace projection matrix
 			
 
 
@@ -260,7 +261,14 @@ class ActivationTaskPriorityController(TaskPriorityController):
 		84 (2016): 877-902.
 		"""
 
-		I = np.eye(Q.shape[0])
+		m, n = X.shape
+
+		# Task oriented regularization
+		Rtor = X.T @ (np.eye(m) - A) @ A @ X
+
+		# control directions regularization
+		Rctrl = eta * (np.eye(n) - Q).T @ (np.eye(n) - Q)
+
 		_Tmp = X.T @ A @ X + eta * (I - Q).T @ (I-Q)
 		V, _p, _ = cls._SVO(_Tmp, threshold, lamb)
 
