@@ -18,14 +18,14 @@ import babybotreprise as bbr
 from babybotreprise.control.controller import PoseController, PostureController, UnderractuatedController, NUllController
 from babybotreprise.control.tasks import ReachTask, DistanceAlignmentTask, ReachAlignedTask
 
-from babybotreprise.control.hierarchical_controller import TaskPriorityController
+from babybotreprise.control.hierarchical_controller import TaskPriorityController, ActivationTaskPriorityController
 
 
 from time import sleep
 
 SELFBODY_XML = os.path.join(SCENE_DIRECTORY, "explore_scene.xml")
 
-np.set_printoptions(precision=3, threshold=10000, linewidth=1000, suppress=True)
+np.set_printoptions(precision=1, threshold=10000, linewidth=1000, suppress=True)
 
 # Simulation timestep in seconds.
 dt: float = 0.002
@@ -105,7 +105,6 @@ def main():
 	# [1,0,0] head
 	# [0,1,0] left hand
  
-	posture_controller_underract = UnderractuatedController(env=env)
  
 	#target = dict(goal_name="green_cube", goal_type="body", static=True)
 	#target = dict(goal_name="blue_cube_move", goal_type="body", static=False)
@@ -154,11 +153,7 @@ def main():
 
 	posture_controller.set_goal()
 
-
-	controller = TaskPriorityController(
-		env=env, 
-		controllers=[
-			posture_controller_underract,
+	controllers = [
 			#pose_controller_head_vertical,
 			#pose_controller_head,
 			#pose_controller_eye_left,
@@ -166,11 +161,22 @@ def main():
 			pose_controller_hand_left,
 			#pose_controller_hand_right,
 			#posture_controller
-   		],
+   		]
+	
+
+	posture_controller_underract = UnderractuatedController(env=env, subtree_types=[c.subtree_type for c in controllers])
+	#posture_controller_underract = UnderractuatedController(env=env)
+
+
+	controllers.insert(0, posture_controller_underract)
+
+
+	controller = ActivationTaskPriorityController(
+		env=env, 
+		controllers=controllers
 	)
 
-
-	n_steps = 500000
+	n_steps = 100000
 
 
 	for _ in range(100):

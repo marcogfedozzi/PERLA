@@ -24,7 +24,7 @@ class MetaController:
 
 
 class Controller(MetaController):
-	SUBTREE_TYPES = ["arm", "arm_left", "arm_right", "eye", "eye_left", "eye_right", "head", "anything"] # TODO: add others
+	SUBTREE_TYPES = ["arm", "arm_left", "arm_right", "eye", "eye_left", "eye_right", "head", "anything", "nothing"] # TODO: add others
 
 	def __init__(self,
 				env: me.MIMoEnv, subtree_type: str, lamb = 1.0, **kwargs):
@@ -40,8 +40,10 @@ class Controller(MetaController):
 		self.task_jac = np.empty((0))
 		self._lamb = lamb
 
-	def _get_indexes(self, subtree_type) -> Dict[str, NDArray]:
-		_filter = self._get_joint_filter(subtree_type)
+		self.A = np.empty((0)) # activation matrix
+
+	def _get_indexes(self, subtree_type, filt = None) -> Dict[str, NDArray]:
+		_filter = filt if filt is not None else self._get_joint_filter(subtree_type)
 
 		joint_names = []
 		joint_ids = []
@@ -100,6 +102,8 @@ class Controller(MetaController):
 			return partial(self._joint_is_head, eyes=False)
 		elif subtree_type == "anything":
 			return self._joint_is_anything
+		elif subtree_type == "nothing":
+			return self._joint_is_nothing
 		else:
 			raise ValueError(f"Invalid subtree type: {subtree_type}, expected one of {self.SUBTREE_TYPES}")
 	
@@ -115,6 +119,10 @@ class Controller(MetaController):
 		return joint_name.startswith("robot:")
 	
 	@classmethod
+	def _joint_is_nothing(cls, joint_name: str) -> bool:
+		return False
+	
+	@classmethod
 	def _joint_is_eye(cls, joint_name: str, side: str = '') -> bool:
 		return joint_name.startswith("robot:") and \
 			('eye' in joint_name) and \
@@ -125,6 +133,7 @@ class Controller(MetaController):
 		return joint_name.startswith("robot:") and \
 			('head' in joint_name or \
 			(eyes and cls._joint_is_eye(joint_name)))  # material implication, F iff eyes and not joint_is_eye
+
 
 
 class PoseController(Controller):
@@ -167,6 +176,7 @@ class PoseController(Controller):
 
 		self.err = np.empty(6)
 		self.task_jac = np.empty((6, self.model.nv))
+		self.A = np.eye(6)
 		
 
 	def set_goal(self, goal_name: str, goal_type: str, static: bool = False):
@@ -256,6 +266,7 @@ class PostureController(Controller):
 
 		self.err = np.empty(self.model.nv)
 		self.task_jac = np.eye(self.model.nv)
+		self.A = np.eye(self.model.nv)
 
 	def set_goal(self, goal_posture: NDArray | None = None):
 		"""
@@ -296,36 +307,54 @@ class PostureController(Controller):
 class UnderractuatedController(Controller):
 	def __init__(self, 
 				env: me.MIMoEnv,
+				subtree_types = ['anything'],
 				**kwargs):
 		
-		super().__init__(env, 'anything', False)
+		super().__init__(env, 'nothing', False)
+
+		_filt = []
+
+		for st in subtree_types:
+			assert st in self.SUBTREE_TYPES, f"Invalid subtree type: {st}, expected one of {self.SUBTREE_TYPES}"
+
+			_filt.append(self._get_joint_filter(st))
+
+		
+		self._indexes = self._get_indexes(self.subtree_type, filt=partial(self._composed_filter, filt=_filt))
+		print(self._indexes)
 
 		#self.underact_jnts = [i for i in range(self.model.nv) if i not in self._indexes['dof_ids']] # slow but effective
 		# dof_ids contains all the DOF indexes that have an actuator associated
 
-
-
 		# sets to 1 only the elements that do not have an actuator associated
-  
+
 
 		self.err = np.zeros((self.model.nv))
 
-		self.task_jac = np.eye(self.model.nv)
-		self.task_jac[self._indexes['dof_ids'],self._indexes['dof_ids']] = 0
+		self.A = np.eye(self.model.nv)
+		self.A[self._indexes['dof_ids'],self._indexes['dof_ids']] = 0
 
+		self.task_jac = np.eye(self.model.nv)
+
+	def _composed_filter(cls, joint_name: str, filt) -> bool:
+		flag = False
+		for f in filt:
+			flag = flag or f(joint_name)
+		
+		return flag
   
 	def update(self):
 		pass
 
 	def get_error(self):
-		return self.data.qfrc_actuator
+		return self.data.qvel
 		#return np.zeros((self.model.nv), dtype=np.float64) # error signal
 
 	def step(self, external_call=False):
 		return self.get_error()
 
 	def get_task_jacobian(self):
-		return self.J
+		return self.task_jac
 
 
 
@@ -342,6 +371,7 @@ class NUllController(Controller):
 
 		# sets to 1 only the elements that do not have an actuator associated
 		self.J = np.eye(self.model.nv)
+		self.A = np.eye(self.model.nv)
 
 	def update(self):
 		pass

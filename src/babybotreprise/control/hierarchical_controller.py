@@ -160,53 +160,100 @@ class TaskPriorityController(MetaController):
 	
 class ActivationTaskPriorityController(TaskPriorityController):
 
-	@classmethod
-	def _decreasing_bellshaped_func(cls, a, threshold, b, lamb, s):
+	
+	def step(self):
+		"""Step all controllers."""
+		y = np.zeros((self.model.nv), dtype=np.float64) # control signal
 
+		Q_prev = np.eye(self.model.nv)
+
+
+
+		# Pre- small timeskip update
+
+		print("################")
+
+		for i, controller in enumerate(self.controllers):
+
+			controller: Controller # DEF
+
+			controller.update()
+			xdot = controller.err # xdot, target velocity in task space
+			J = controller.task_jac
+			A = controller.A
+
+			
+			#print(f"Controller {i}")
+			#print(f'{Q_prev=}')
+			#print(f'{xdd=}')
+			#print(f'{full_ctrl=}')
+
+			W = J @ Q_prev @ self._priority_pseudo_inverse(J @ Q_prev, A, Q_prev)
+
+			J_Q_regpinv = self._priority_pseudo_inverse(J @ Q_prev, A, np.eye(self.model.nv))
+
+
+			y = y + Q_prev @ J_Q_regpinv @ W @ (controller._lamb*xdot - J @ y)
+			
+
+			if False: # i == 0: 
+				"""_
+				qtmp = Q_prev.copy()
+
+				_qtmp[_qtmp<1e-8] = 0.0
+				print(_qtmp)
+				"""
+				_J_Q_tmp = (J @ Q_prev).copy()
+				_J_Q_tmp[_J_Q_tmp<1e-8] = 0.0
+
+				print(_J_Q_tmp)
+
+				print("-----------------------------------------------------------------------")
+
+				_J_Q_tmp_pinv = J_Q_regpinv.copy()
+				_J_Q_tmp_pinv[_J_Q_tmp_pinv<1e-8] = 0.0
+				print(_J_Q_tmp_pinv)
+
+			Q_prev = Q_prev @ (np.eye(self.model.nv) - J_Q_regpinv @ J @ Q_prev) # nullspace projection matrix
+			
+
+
+		# NOTE: to properly deal with underactuation I should create a higher priority task that forces those joints'
+		# values to their feedback value, so that it's kept into account by lower priority tasks
+		
+		ctrl = np.zeros((self.model.nu), dtype=np.float64) # control signal without uncontrolled joints
+		ctrl[self._indexes['actuator_ids']] = y[self._indexes['dof_ids']] # control signal
+
+		print(y)
+		print("################")
+	
+		return ctrl
+
+	@classmethod
+	def _decreasing_cosine_func(cls, xmin, xmax, ymin, ymax, x: NDArray):
 		"""
+		Function to generate the regularizing terms to be used to copute the Singular Value Oriented
+		regularization.
+
 		From Simetti notes:
 		https://unigeit-my.sharepoint.com/:u:/r/personal/s5083365_studenti_unige_it/Documents/CooperativeRobotics/Assignment/cooperative_robotics/simulation_scripts/DecreasingBellShapedFunction.m?csf=1&web=1&e=HBweKl
 		
-		% A sigmoid function with decreasing behavior
-		%
-		% This function is defined as follows
-		% ymax, if x < xmin
-		% ymin, if x > xmax
-		% a smooth behavior inbetween
-		function y = DecreasingBellShapedFunction(xmin, xmax, ymin, ymax, x)
-			if (x <= xmin)
-				y = ymax;
-			elseif (x >= xmax)
-				y = ymin;
-			else
-				cosarg = (x - xmin) * pi / (xmax - xmin);
-				y = (ymax - ymin) * (0.5 * cos(cosarg) + 0.5) + ymin;
-			end
-		end
-				"""
-
-		return ...
-
-	@classmethod
-	def _VPV(cls, A: NDArray, lamb: float, threshold: float):
-		"""See
-		Nakamura, Yoshihiko, and Hideo Hanafusa. "Inverse kinematic solutions with singularity robustness 
-		for robot manipulator control." (1986): 163-171.
+		https://unigeit-my.sharepoint.com/personal/s5083365_studenti_unige_it/_layouts/15/onedrive.aspx?sw=auth&id=%2Fpersonal%2Fs5083365%5Fstudenti%5Funige%5Fit%2FDocuments%2FCooperativeRobotics%2FAssignment%2Fcooperative%5Frobotics%2Fsimulation%5Fscripts%2FDecreasingBellShapedFunction%2Em&parent=%2Fpersonal%2Fs5083365%5Fstudenti%5Funige%5Fit%2FDocuments%2FCooperativeRobotics%2FAssignment%2Fcooperative%5Frobotics%2Fsimulation%5Fscripts
+		
+		the function is clamped between ymin and ymax, with a cosing transition 
 		"""
 
-		U, S, V = np.linalg.svd(A, full_matrices=True)
-		#S_shape = [U.shape[0], V.shape[0]]
+		gamma = np.zeros_like(x)
+		gamma[x < xmin] = ymax
+		gamma[x > xmax] = ymin
 
-		S_inv = np.zeros_like(V)
+		_th = (x-xmin)/(xmax-xmin) * np.pi
+		gamma[(x >= xmin) & (x <= xmax)] = ymin + (ymax - ymin) * (1 + np.cos(_th[(x >= xmin) & (x <= xmax)])) / 2
 
-		# TODO: improve efficiency of this loop
-		for i, s in enumerate(S):
-			p = cls._decreasing_bellshaped_func(0, threshold, 0, lamb, s)
-			S_inv[i, i] = s / (s**2 + p)
-
+		return gamma
 
 	@classmethod
-	def _priority_pseudo_inverse(cls, X:NDArray, A: NDArray, Q: NDArray, eta=1e-6):
+	def _priority_pseudo_inverse(cls, X:NDArray, A: NDArray, Q: NDArray, eta=1e-3, lamb=1e-4, threshold=1e-2):
 		"""Taken from 
 		Simetti, Enrico, and Giuseppe Casalino. "A novel practical technique to integrate inequality control 
 		objectives and task transitions in priority based control." Journal of Intelligent & Robotic Systems 
@@ -215,7 +262,47 @@ class ActivationTaskPriorityController(TaskPriorityController):
 
 		I = np.eye(Q.shape[0])
 		_Tmp = X.T @ A @ X + eta * (I - Q).T @ (I-Q)
+		V, _p, _ = cls._SVO(_Tmp, threshold, lamb)
 
-		V = np.linalg.svd(_Tmp)[2]
-		P = ...
+		P = np.zeros((V.shape[0], V.shape[0]))
+		P[np.diag_indices(_p.shape[0])] = _p
+
+		#print(f"VPV = {(V.T @ P @ V) @ _Tmp}")
+		
 		return np.linalg.pinv(_Tmp  + V.T @ P @ V) @ X.T @ A @ A
+	
+	@classmethod
+	def  _SVO(cls, X: NDArray, threshold, lamb):
+		
+		U, S, Vh = np.linalg.svd(X)
+		V = Vh.T
+
+		gamma = cls._decreasing_cosine_func(0, threshold, 0, lamb, S)
+
+		# P the diagonal elements of P are (sig[i] / (sig[i]^2 + gamma[i]))
+		# where sig[i] is the i-th diagonal value of S (eigenvalue of X)
+  
+		P = S / (np.power(S, 2) + gamma)
+
+		#print(f"{S=}\n{gamma=}\n{P=}")
+
+		return V, P, U
+		
+#	@classmethod
+#	def _VPV(cls, A: NDArray, lamb: float, threshold: float):
+#		"""See
+#		Nakamura, Yoshihiko, and Hideo Hanafusa. "Inverse kinematic solutions with singularity robustness 
+#		for robot manipulator control." (1986): 163-171.
+#		"""
+#
+#		U, S, V = np.linalg.svd(A, full_matrices=True)
+#		#S_shape = [U.shape[0], V.shape[0]]
+#
+#		S_inv = np.zeros_like(V)
+#
+#		# TODO: improve efficiency of this loop
+#		for i, s in enumerate(S):
+#			p = cls._decreasing_bellshaped_func(0, threshold, 0, lamb, s)
+#			S_inv[i, i] = s / (s**2 + p)
+#
+#		return V.T @ S_inv @ V
