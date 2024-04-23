@@ -91,18 +91,6 @@ def main():
 	
 
 
-
-	"""
-	task_hand_align = PDDistanceAlignmentTask(
-		integration_dt=1.0,
-		Kpos=0.9, Kori=0.95,
-		damping_ratio=1.5,
-		impedance_pos_coef=0.0,
-		impedance_ori_coef=300,
-		k_eef=np.array([0.0, 1.0, .0])
-	)
-	"""
-
 	# Alignment vectors:
 	# [1,0,0] head
 	# [0,1,0] left hand
@@ -170,16 +158,17 @@ def main():
 	#posture_controller_underract = UnderractuatedController(env=env)
 
 
-	controllers.insert(0, posture_controller_underract)
+	#controllers.insert(0, posture_controller_underract)
 	#controllers.append(null_controller)
 
 
-	controller = ActivationTaskPriorityController(
+	#controller = ActivationTaskPriorityController(
+	controller = TaskPriorityController(
 		env=env, 
 		controllers=controllers
 	)
 
-	n_steps = 5#00000
+	n_steps = 500000
 
 
 	for _ in range(100):

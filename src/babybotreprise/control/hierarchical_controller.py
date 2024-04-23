@@ -127,7 +127,7 @@ class TaskPriorityController(MetaController):
 
 		# Pre- small timeskip update
 
-		print("################")
+		#print("################")
 
 		for i, controller in enumerate(self.controllers):
 
@@ -138,16 +138,16 @@ class TaskPriorityController(MetaController):
 			J = controller.task_jac
 
 			
-			print(f"Controller {i}")
-			print(f'{Q_prev=}')
+			#print(f"Controller {i}")
+			#print(f'{Q_prev=}')
 			#print(f'{xdd=}')
 			#print(f'{full_ctrl=}')
 
-			y = y + Q_prev @ np.linalg.pinv(J @ Q_prev) @ (controller._lamb*xdot) # - J @ y)
+			y = y + Q_prev @ np.linalg.pinv(J @ Q_prev) @ (xdot- J @ y)
 		
 			Q_prev = Q_prev @ (np.eye(self.model.nv) - np.linalg.pinv(J @ Q_prev) @ (J @ Q_prev)) # nullspace projection matrix
 
-		print("################")
+		#print("################")
 
 		# NOTE: to properly deal with underactuation I should create a higher priority task that forces those joints'
 		# values to their feedback value, so that it's kept into account by lower priority tasks
