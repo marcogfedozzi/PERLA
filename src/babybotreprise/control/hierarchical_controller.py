@@ -180,6 +180,7 @@ class ActivationTaskPriorityController(TaskPriorityController):
 			A 		= controller.A
 
 			print(f"Controller {i}")
+			print(f'{xdot=}')
 			
 			JQpinv1 = self._priority_pseudo_inverse(J @ Q_prev, A, Q_prev)
 			JQpinv2 = self._priority_pseudo_inverse(J @ Q_prev, A, np.eye(self.model.nv))
@@ -196,7 +197,7 @@ class ActivationTaskPriorityController(TaskPriorityController):
 			y = T @ y + Q_prev @ JQpinv2 @ W @ xdot
 			
 
-			if i == 1 or i == 0: 
+			if False: #i == 1 or i == 0: 
 				"""_
 				qtmp = Q_prev.copy()
 
@@ -253,7 +254,7 @@ class ActivationTaskPriorityController(TaskPriorityController):
 
 		Xpinv = XXpinv @ X.T @ A.T @ A
 
-		print(f"{XXpinv[:, :]=}")
+		# print(f"{XXpinv[:, :]=}")
 
 		return Xpinv
 	

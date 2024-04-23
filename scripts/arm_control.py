@@ -88,6 +88,9 @@ def main():
 	task_hand_left = ReachTask(
 			orientation_coef=0.0
 		)
+	task_hand_left2 = DistanceAlignmentTask(
+			k_eef=np.array([0.0, 1.0, .0])
+		)
 	
 
 
@@ -106,7 +109,8 @@ def main():
 
 	#pose_controller_hand   		= PoseController(env=env, subtree_type='arm_left', task=task_hand)
 	
-	pose_controller_hand_left		= PoseController(env=env, subtree_type='arm_left', task=task_hand_left, lamb=200 )#lamb=np.asarray([70,70,70,150,150,150]))
+	pose_controller_hand_left		= PoseController(env=env, subtree_type='arm_left', task=task_hand_left, lamb=500 )#lamb=np.asarray([70,70,70,150,150,150]))
+	pose_controller_hand_left2		= PoseController(env=env, subtree_type='arm_left', task=task_hand_left2, lamb=10)#lamb=np.asarray([70,70,70,150,150,150]))
 	
 	"""
 	pose_controllers_hand   	= [
@@ -133,6 +137,8 @@ def main():
 	#pose_controller_head.set_goal("yellow_sphere_move", "body", static=False)
 	pose_controller_hand_left.set_goal(**target)
 	pose_controller_hand_left.set_eef("eef:left_hand", "body")
+	pose_controller_hand_left2.set_goal(**target)
+	pose_controller_hand_left2.set_eef("eef:left_hand", "body")
 	pose_controller_hand_right.set_goal(**target)
 	pose_controller_hand_right.set_eef("eef:right_hand", "body")
 
@@ -149,6 +155,7 @@ def main():
 			#pose_controller_eye_left,
 			#pose_controller_eye_right,
 			pose_controller_hand_left,
+			#pose_controller_hand_left2,
 			#pose_controller_hand_right,
 			#posture_controller,
    		]
@@ -162,8 +169,8 @@ def main():
 	#controllers.append(null_controller)
 
 
-	#controller = ActivationTaskPriorityController(
-	controller = TaskPriorityController(
+	#controller = TaskPriorityController(
+	controller = ActivationTaskPriorityController(
 		env=env, 
 		controllers=controllers
 	)
@@ -183,7 +190,7 @@ def main():
 	for _ in range(n_steps):
 
 		ctrl = controller.step()
-		#ctrl = pose_controllers_hand[0].step()
+		#ctrl = pose_controller_hand_left2.step()
 
 		"""
 		print(f"#########################")

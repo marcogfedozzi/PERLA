@@ -234,6 +234,7 @@ class PoseController(Controller):
 								self.jac)
 	
 		self.task_jac = task_jac #[:,self._indexes['dof_ids']]
+		self.A = np.eye(self.task_jac.shape[0])
 
 
 	def step(self):
@@ -241,6 +242,8 @@ class PoseController(Controller):
 		ctrl = np.zeros((self.model.nu), dtype=np.float64) # control signal
 
 		self.update()
+
+		print(self.err)
 		
 		ctrl[self._indexes["actuator_ids"]] = (np.linalg.pinv(self.task_jac) @ (self._lamb * self.err))[self._indexes['dof_ids']] # control signal
 

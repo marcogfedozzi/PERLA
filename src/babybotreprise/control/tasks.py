@@ -28,21 +28,16 @@ class ReachTask(Task):
 	between the End Effector and the target. 
 	"""
 
-	def __init__(self, position_coef = 1.0, orientation_coef = 1.0, **kwargs):
+	def __init__(self, **kwargs):
 
 		super().__init__()
 
-		self._pc = position_coef
-		self._oc = orientation_coef
-		
-		if self._oc == 0:
-			self._goe = lambda x, y: np.zeros(3)
-		else:
-			self._goe = self._get_orientation_error
+		self.err = np.zeros(3)
 
 		self.eef_quat 	= np.zeros(4)
 		self.goal_quat 	= np.zeros(4)
 	
+	"""
 	def _get_orientation_error(self, eef_xmat, goal_xmat):
 
 		mujoco.mju_mat2Quat(self.eef_quat, eef_xmat)
@@ -52,6 +47,7 @@ class ReachTask(Task):
 		mujoco.mju_mulQuat(self.error_quat, self.goal_quat, self.eef_quat_conj)
 		mujoco.mju_quat2Vel(self.twist[3:], self.error_quat, 1.0)
 		return self.twist[3:]
+	"""
 
 
 	def get_error_and_task_jacobian(self,
@@ -59,13 +55,9 @@ class ReachTask(Task):
 		goal_xpos: NDArray, goal_xmat: NDArray, 
 		jac: NDArray):
 
-		self.err[:3] = goal_xpos - eef_xpos
-		self.err[3:] = self._goe(eef_xmat, goal_xmat)
+		self.err = goal_xpos - eef_xpos
 
-		jac[:3] *= self._pc
-		jac[3:] *= self._oc
-
-		return self.err, jac
+		return self.err, jac[:3]
 
 
 class DistanceAlignmentTask(Task):
@@ -102,29 +94,32 @@ class DistanceAlignmentTask(Task):
 		eef_xmat = eef_xmat.reshape((3,3))
 		goal_xmat = goal_xmat.reshape((3,3))
 
-		w_k_eef = eef_xmat @ self.k_eef # world coordinates of the versor
+		#w_k_eef = eef_xmat @ self.k_eef # world coordinates of the versor
+		w_k_eef = self.k_eef # coordinates of the versor in the end effector frame
 
 
-		d = goal_xpos - eef_xpos
+		d = eef_xmat.T @ (goal_xpos - eef_xpos)
 		d_norm = np.linalg.norm(d)
 		d_versor = d / d_norm
 
 
 		cross_product = np.cross(w_k_eef, d_versor)
-		cp_norm = np.linalg.norm(cross_product)
+		sin_theta = np.linalg.norm(cross_product)
+		cos_theta = np.dot(w_k_eef, d_versor)
 
-		theta = np.arcsin(cp_norm)
-		n = cross_product / cp_norm
+		theta = np.arctan2(sin_theta, cos_theta)
+		n = cross_product / sin_theta
 		rho = theta * n
-
+		
 		# 0th order signal (rho): vector misalignment
 		
-		self.err = rho
+		self.err = -rho
 
 		task_jac = np.empty((3, jac.shape[1]))
-		task_jac = (-self.vec2skew(d_versor) / d_norm**2) @ jac[:3] - jac[3:]
+		
+		task_jac = -self.vec2skew(d_versor) @ jac[:3] / d_norm**2 - jac[3:]
 
-		task_jac = (np.outer(n, n) + theta * self._N(theta, n)) @ task_jac
+		task_jac = (np.outer(n,n) + theta * self._N(theta, n, d_versor, w_k_eef)) @ task_jac
 
 		return self.err, task_jac
 
@@ -135,19 +130,23 @@ class DistanceAlignmentTask(Task):
 	@classmethod
 	def vec2skew(cls, v: NDArray) -> NDArray:
 		"""Skew symmetric matrix"""
-		return np.cross(v, np.identity(v.shape[0]) * -1)
+		return np.cross(v, np.eye(v.shape[0]) * -1)
 
 
 	@classmethod
-	def _N(cls, theta: float, n: NDArray) -> NDArray:
+	def _N(cls, theta: float, n: NDArray, a: NDArray, b: NDArray) -> NDArray:
 		"""
 		Matrix projecting rotation velocity onto components 
 		perpendicular to the rotation axis.
+
+		N(theta, a, b) @ w(a,b) = - 1/sin(theta) * a ^ [ b ^ [ eye(3) - n @ n.T]] @ w(a,b)
 		
 		n: [3,]
 		"""
+
+		return -1 /  np.sin(theta) * cls.vec2skew(a) @ cls.vec2skew(b) @ (np.eye(3) - np.outer(n,n))
 		
-		return theta / 2 * (np.identity(3)/np.tan(theta/2) - cls.vec2skew(n)) @ (np.eye(3) - np.outer(n, n))
+		#return theta / 2 * (np.eye(3)/np.tan(theta/2) - cls.vec2skew(n)) @ (np.eye(3) - np.outer(n, n))
 
 class ReachAlignedTask(Task):
 	def __init__(self, k_eef: NDArray = np.array([0.0, 0.0, 1.0]), # versor pointing outwards
@@ -169,12 +168,16 @@ class ReachAlignedTask(Task):
 		# and depend solely on the vector alignment error between the end effector
 		# and the target.
   
+  
+		self.err = np.zeros(6)
+		task_jac = np.zeros((6, jac.shape[1])) 
+  
 		self.err, task_jac = self._reach_task.get_error_and_task_jacobian(
 			eef_xpos, eef_xmat, goal_xpos, goal_xmat, jac)
 		
 		self.err[3:], task_jac[3:] = self._distalign_task.get_error_and_task_jacobian(
 			eef_xpos, eef_xmat, goal_xpos, goal_xmat, jac)
-	
+		
 		return self.err, task_jac
 
 # class PostureTask(Task):
