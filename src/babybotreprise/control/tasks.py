@@ -156,6 +156,9 @@ class ReachAlignedTask(Task):
 		
 		self._reach_task = ReachTask(orientation_coef=0.0)
 		self._distalign_task = DistanceAlignmentTask(k_eef)
+
+
+		self.err = np.zeros(6)
 	
 	def get_error_and_task_jacobian(self,
 		eef_xpos: NDArray, eef_xmat: NDArray, 
@@ -168,17 +171,34 @@ class ReachAlignedTask(Task):
 		# and depend solely on the vector alignment error between the end effector
 		# and the target.
   
+		task_jac = np.zeros((6, task_jac.shape[1])) 
   
-		self.err = np.zeros(6)
-		task_jac = np.zeros((6, jac.shape[1])) 
   
-		self.err, task_jac = self._reach_task.get_error_and_task_jacobian(
+		self.err[:3], task_jac[:3] = self._reach_task.get_error_and_task_jacobian(
 			eef_xpos, eef_xmat, goal_xpos, goal_xmat, jac)
 		
 		self.err[3:], task_jac[3:] = self._distalign_task.get_error_and_task_jacobian(
 			eef_xpos, eef_xmat, goal_xpos, goal_xmat, jac)
 		
 		return self.err, task_jac
+	
+
+class DexterityTask(Task):
+	def __init__(self, **kwargs):
+		pass
+
+	def get_error_and_task_jacobian(self,
+		eef_xpos: NDArray, eef_xmat: NDArray, 
+		goal_xpos: NDArray, goal_xmat: NDArray, 
+		jac: NDArray) -> NDArray:
+
+
+		err = np.sqrt(np.linalg.det(jac @ jac.T))
+
+		task_jac = None # TODO
+		# see (maybe?): https://github.com/jhavl/dkt/blob/aef11b61881f15d20604572982ab88405b62d9e9/Part%201/2%20The%20Manipulator%20Jacobian.ipynbv 
+
+
 
 # class PostureTask(Task):
 # 	"""Control the robot directly in joint space."""

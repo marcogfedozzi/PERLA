@@ -168,7 +168,7 @@ class ActivationTaskPriorityController(TaskPriorityController):
 
 		# Pre- small timeskip update
 
-		print("################")
+		#print("################")
 
 		for i, controller in enumerate(self.controllers):
 
@@ -179,10 +179,17 @@ class ActivationTaskPriorityController(TaskPriorityController):
 			J 		= controller.task_jac
 			A 		= controller.A
 
-			print(f"Controller {i}")
+			"""
+			print(f"========================= Controller {i} =========================")
 			print(f'{xdot=}')
+
+			print(f"{J.T @ J=}")
 			
+			"""
+			# print("///////////////////// JQpinv1 /////////////////////")
 			JQpinv1 = self._priority_pseudo_inverse(J @ Q_prev, A, Q_prev)
+
+			# print("///////////////////// JQpinv2 /////////////////////")
 			JQpinv2 = self._priority_pseudo_inverse(J @ Q_prev, A, np.eye(self.model.nv))
 
 			#print(f"Controller {i}")
@@ -227,8 +234,7 @@ class ActivationTaskPriorityController(TaskPriorityController):
 		ctrl = np.zeros((self.model.nu), dtype=np.float64) # control signal without uncontrolled joints
 		ctrl[self._indexes['actuator_ids']] = y[self._indexes['dof_ids']] # control signal
 
-		print(y)
-		print("################")
+		# print("################")
 	
 		return ctrl
 
@@ -254,19 +260,37 @@ class ActivationTaskPriorityController(TaskPriorityController):
 
 		Xpinv = XXpinv @ X.T @ A.T @ A
 
-		# print(f"{XXpinv[:, :]=}")
+		"""
+		print(f"{XXpinv=}")
+		print(f"{Xpinv=}")
+		"""
 
 		return Xpinv
 	
 	@classmethod
-	def _reg_pseudo_inverse(cls, X: NDArray, lamb, threshold):
-		U, S, V = np.linalg.svd(X)
+	def _reg_pseudo_inverse(cls, X: NDArray, lamb, threshold, clamp=1e-8):
+		U, S, Vh = np.linalg.svd(X)
+
+		V = Vh.T
 		Sinv = np.zeros((V.shape[-1], U.shape[-2]))
 
 		p = cls._decreasing_cosine_func(0, threshold, 0, lamb, S)
-		Sinv[np.diag_indices(S.shape[0])] = S / (S**2 + p)
+
+		diag = S / (S**2 + p)
+		diag[diag < clamp] = 0
+		Sinv[np.diag_indices(S.shape[0])] = diag
 
 		Xinv = V @ Sinv @ U.T
+
+		"""
+		print("------ Reg Pinv ------")
+
+		print(f"{V=}")
+		print(f"{Sinv.diagonal()=}")
+		print(f"{U=}")
+		print("----- /Reg Pinv/ -----")
+		"""
+
 		return Xinv, p
 	
 	@classmethod
@@ -284,15 +308,16 @@ class ActivationTaskPriorityController(TaskPriorityController):
 		"""
 
 		gamma = np.zeros_like(x)
+
+		_th = (x-xmin) / (xmax-xmin) * np.pi
+		gamma = ymin + (ymax - ymin) * (1 + np.cos(_th)) / 2
+		
 		gamma[x < xmin] = ymax
 		gamma[x > xmax] = ymin
 
-		_th = (x-xmin) / (xmax-xmin) * np.pi
-		gamma[(x >= xmin) & (x <= xmax)] = ymin + (ymax - ymin) * (1 + np.cos(_th[(x >= xmin) & (x <= xmax)])) / 2
-
 		return gamma
 
-	
+	"""
 	@classmethod
 	def  _SVO(cls, X: NDArray, threshold, lamb):
 		
@@ -309,6 +334,8 @@ class ActivationTaskPriorityController(TaskPriorityController):
 		#print(f"{S=}\n{gamma=}\n{P=}")
 
 		return V, P, U
+	"""
+
 		
 #	@classmethod
 #	def _VPV(cls, A: NDArray, lamb: float, threshold: float):

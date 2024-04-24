@@ -74,22 +74,22 @@ def main():
 	]
 	"""
 
-	"""
 	task_hand_left = ReachAlignedTask(
 		k_eef=np.array([0.0, -1.0, 0.0])
 	)
-	"""
 
 	task_hand_right = ReachAlignedTask(
 		k_eef=np.array([0.0, 1.0, 0.0])
 	)
 
 	
+	"""
 	task_hand_left = ReachTask(
 			orientation_coef=0.0
 		)
+	"""
 	task_hand_left2 = DistanceAlignmentTask(
-			k_eef=np.array([0.0, 1.0, .0])
+			k_eef=np.array([1.0, .0, 0.0])
 		)
 	
 
@@ -102,22 +102,16 @@ def main():
 	#target = dict(goal_name="green_cube", goal_type="body", static=True)
 	#target = dict(goal_name="blue_cube_move", goal_type="body", static=False)
 
-	pose_controller_eye_left   	= PoseController(env=env, subtree_type='eye_left', task=task_eye)
-	pose_controller_eye_right  	= PoseController(env=env, subtree_type='eye_right', task=task_eye)
-	pose_controller_head		= PoseController(env=env, subtree_type='head', task=task_head)
+	pose_controller_eye_left   	= PoseController(env=env, subtree_type='eye_left', task=task_eye, lamb=15)
+	pose_controller_eye_right  	= PoseController(env=env, subtree_type='eye_right', task=task_eye, lamb=15)
+	pose_controller_head		= PoseController(env=env, subtree_type='head', task=task_head, lamb=3)
 	pose_controller_head_vertical = PoseController(env=env, subtree_type='head', task=task_head_vertical)
 
 	#pose_controller_hand   		= PoseController(env=env, subtree_type='arm_left', task=task_hand)
 	
-	pose_controller_hand_left		= PoseController(env=env, subtree_type='arm_left', task=task_hand_left, lamb=500 )#lamb=np.asarray([70,70,70,150,150,150]))
-	pose_controller_hand_left2		= PoseController(env=env, subtree_type='arm_left', task=task_hand_left2, lamb=10)#lamb=np.asarray([70,70,70,150,150,150]))
+	pose_controller_hand_left		= PoseController(env=env, subtree_type='arm_left', task=task_hand_left, lamb=np.asarray([0.7,0.7,0.7, 2,2,2]))
+	pose_controller_hand_left2		= PoseController(env=env, subtree_type='arm_left', task=task_hand_left2, lamb=0.3)
 	
-	"""
-	pose_controllers_hand   	= [
-		PoseController(env=env, subtree_type='arm_left', task=t, lamb=10.0) for t in tasks_hand
-	]
-	pose_controllers_hand[0]._lamb = 70.0
-	"""
 	pose_controller_hand_right  = PoseController(env=env, subtree_type='arm_right', task=task_hand_right, lamb=np.asarray([70,70,70,150,150,150]))
 	posture_controller 	   		= PostureController(env=env, subtree_type='anything')
 	null_controller = NUllController(env=env)
@@ -151,9 +145,9 @@ def main():
 
 	controllers = [
 			#pose_controller_head_vertical,
-			#pose_controller_head,
-			#pose_controller_eye_left,
-			#pose_controller_eye_right,
+			# pose_controller_head,
+			# pose_controller_eye_left,
+			# pose_controller_eye_right,
 			pose_controller_hand_left,
 			#pose_controller_hand_left2,
 			#pose_controller_hand_right,
@@ -165,8 +159,8 @@ def main():
 	#posture_controller_underract = UnderractuatedController(env=env)
 
 
-	#controllers.insert(0, posture_controller_underract)
-	#controllers.append(null_controller)
+	controllers.insert(0, posture_controller_underract)
+	controllers.append(null_controller)
 
 
 	#controller = TaskPriorityController(
@@ -191,6 +185,12 @@ def main():
 
 		ctrl = controller.step()
 		#ctrl = pose_controller_hand_left2.step()
+  
+		print("////////////////")
+		print(f"{ctrl=}")
+		print(f"{pose_controller_hand_left.err=}")
+		#print(f"{pose_controller_hand_left2.err=}")
+		print("////////////////")
 
 		"""
 		print(f"#########################")
