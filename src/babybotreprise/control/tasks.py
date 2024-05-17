@@ -12,6 +12,7 @@ from abc import ABC, abstractmethod
 class Task(ABC):
 	def __init__(self, **kwargs):
 		self.err = np.zeros(6)
+		self.ndim = 0
 
 	@abstractmethod
 	def get_error_and_task_jacobian(self,
@@ -32,7 +33,9 @@ class ReachTask(Task):
 
 		super().__init__()
 
-		self.err = np.zeros(3)
+		self.ndim = 3
+
+		self.err = np.zeros(self.ndim)
 
 		self.eef_quat 	= np.zeros(4)
 		self.goal_quat 	= np.zeros(4)
@@ -57,7 +60,7 @@ class ReachTask(Task):
 
 		self.err = goal_xpos - eef_xpos
 
-		return self.err, jac[:3]
+		return self.err, jac[:self.ndim]
 
 
 class DistanceAlignmentTask(Task):
@@ -72,8 +75,10 @@ class DistanceAlignmentTask(Task):
 				**kwargs):
 		
 		super().__init__()
+		
+		self.ndim = 3
 
-		self.err = np.zeros(3)
+		self.err = np.zeros(self.ndim)
 
 
 		self.k_eef = k_eef
@@ -91,8 +96,8 @@ class DistanceAlignmentTask(Task):
 		# 1st order signal (v): vector misalignment rate
 		# - (n*n.T + theta*N(theta))*(-d ^ v_eef / ||d||**2 - w_eef)
 
-		eef_xmat = eef_xmat.reshape((3,3))
-		goal_xmat = goal_xmat.reshape((3,3))
+		eef_xmat = eef_xmat.reshape((self.ndim, self.ndim))
+		goal_xmat = goal_xmat.reshape((self.ndim, self.ndim))
 
 		#w_k_eef = eef_xmat @ self.k_eef # world coordinates of the versor
 		w_k_eef = self.k_eef # coordinates of the versor in the end effector frame
@@ -115,7 +120,7 @@ class DistanceAlignmentTask(Task):
 		
 		self.err = -rho
 
-		task_jac = np.empty((3, jac.shape[1]))
+		task_jac = np.empty((self.ndim, jac.shape[1]))
 		
 		task_jac = -self.vec2skew(d_versor) @ jac[:3] / d_norm**2 - jac[3:]
 
@@ -153,12 +158,14 @@ class ReachAlignedTask(Task):
 				**kwargs):
 		
 		super().__init__()
+
+		self.ndim = 6
 		
 		self._reach_task = ReachTask(orientation_coef=0.0)
 		self._distalign_task = DistanceAlignmentTask(k_eef)
 
 
-		self.err = np.zeros(6)
+		self.err = np.zeros(self.ndim)
 	
 	def get_error_and_task_jacobian(self,
 		eef_xpos: NDArray, eef_xmat: NDArray, 
@@ -171,7 +178,7 @@ class ReachAlignedTask(Task):
 		# and depend solely on the vector alignment error between the end effector
 		# and the target.
   
-		task_jac = np.zeros((6, task_jac.shape[1])) 
+		task_jac = np.zeros((self.ndim, jac.shape[1])) 
   
   
 		self.err[:3], task_jac[:3] = self._reach_task.get_error_and_task_jacobian(

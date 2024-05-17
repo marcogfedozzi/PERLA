@@ -170,7 +170,8 @@ def main():
 
     output_images = False
 
-    env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, vision_params=VISION_PARAMS, vision_class=vision_class, render_mode="rgb_array")
+    #env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, vision_params=VISION_PARAMS, vision_class=vision_class, render_mode="rgb_array")
+    env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, vision_params=VISION_PARAMS, vision_class=vision_class, render_mode="human")
 
     max_steps = 5000 # 20000
 
@@ -197,6 +198,7 @@ def main():
 
         # TODO: add gaussian blur to image in infant model before filtering it 
 
+        
         img = obs['eye_left']
 
 
@@ -223,6 +225,7 @@ def main():
                 show_orientation(v1hs.get_orientation(out), i)
                 show_motion(v1hs.get_motion(out), i)
         waitKey(1)
+
 
     print("Elapsed time: ", time.time() - start, "Simulation time:", max_steps*env.dt, "FPS:", max_steps*env.dt/(time.time() - start))
     env.close()

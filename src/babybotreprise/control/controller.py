@@ -84,6 +84,11 @@ class Controller(MetaController):
 	def get_error(self): pass
 
 	def get_task_jacobian(self): pass
+
+	def set_activation(self, a):
+		"""Update the activation value of A. No check is performed on the shape of a."""
+		self.A[np.diag_indices_from(self.A)] = a
+		
 	
 	def _get_joint_filter(self, subtree_type: str) -> callable:
 		if subtree_type == "arm":
@@ -144,6 +149,8 @@ class PoseController(Controller):
 				**kwargs):
 		
 		super().__init__(env, subtree_type, lamb)
+
+		self._ndim = task.ndim
 		
 		self.goal_xpos = None
 		self.goal_xmat = None
@@ -174,9 +181,9 @@ class PoseController(Controller):
 
 		self.eef_name = None
 
-		self.err = np.empty(6)
-		self.task_jac = np.empty((6, self.model.nv))
-		self.A = np.eye(6)
+		self.err = np.empty(self._ndim)
+		self.task_jac = np.empty((self._ndim, self.model.nv))
+		self.A = np.eye(self._ndim) * self._lamb
 		
 
 	def set_goal(self, goal_name: str, goal_type: str, static: bool = False):
@@ -234,7 +241,7 @@ class PoseController(Controller):
 								self.jac)
 	
 		self.task_jac = task_jac #[:,self._indexes['dof_ids']]
-		self.A = np.eye(self.task_jac.shape[0])
+		#self.A = np.eye(self.task_jac.shape[0]) 
 
 
 	def step(self):
@@ -269,7 +276,7 @@ class PostureController(Controller):
 
 		self.err = np.empty(self.model.nv)
 		self.task_jac = np.eye(self.model.nv)
-		self.A = np.eye(self.model.nv)
+		self.A = np.eye(self.model.nv) * self._lamb
 
 	def set_goal(self, goal_posture: NDArray | None = None):
 		"""
@@ -289,7 +296,7 @@ class PostureController(Controller):
 	
 		err[self._indexes['q_ids']] = self.err
 
-		return self.A @ err
+		return err
 
 	def step(self, external_call = False):
 		ctrl = np.zeros((self.model.nu), dtype=np.float64) # control signal
@@ -299,7 +306,7 @@ class PostureController(Controller):
 		# NOTE: if we assume no joint is free to rotate by 2PI we can avoid dealing
 		# with the modulo of the rotation (direction of rotation)
 		
-		ctrl[self._indexes["actuator_ids"]] = self._lamb * err # control signal
+		ctrl[self._indexes["actuator_ids"]] = err # control signal
 
 		return ctrl
 

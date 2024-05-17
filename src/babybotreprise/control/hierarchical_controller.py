@@ -175,7 +175,7 @@ class ActivationTaskPriorityController(TaskPriorityController):
 			controller: Controller # DEF
 
 			controller.update()
-			xdot 	= controller.err * controller._lamb # xdot, target velocity in task space
+			xdot 	= controller.err # xdot, target velocity in task space
 			J 		= controller.task_jac
 			A 		= controller.A
 
