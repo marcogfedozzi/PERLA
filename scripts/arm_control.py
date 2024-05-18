@@ -81,7 +81,7 @@ def main():
 		)
 	"""
 	task_hand_left2 = DistanceAlignmentTask(
-			k_eef=np.array([0.0, 1.0, 0.0])
+			k_eef=np.array([0.0, 1.0, 1.0])
 		)
 	
 
@@ -103,7 +103,7 @@ def main():
 	
 	#pose_controller_hand_left		= PoseController(env=env, subtree_type='arm_left', task=task_hand_left, lamb=np.asarray([0.7,0.7,0.7, 0,0,0]))
 	pose_controller_hand_left		= PoseController(env=env, subtree_type='arm_left', task=task_hand_left, lamb=1)
-	pose_controller_hand_left2		= PoseController(env=env, subtree_type='arm_left', task=task_hand_left2, lamb=0.1)
+	pose_controller_hand_left2		= PoseController(env=env, subtree_type='arm_left', task=task_hand_left2, lamb=0.9) # 0.1
 	
 	pose_controller_hand_right  = PoseController(env=env, subtree_type='arm_right', task=task_hand_right, lamb=np.asarray([70,70,70,150,150,150]))
 	posture_controller 	   		= PostureController(env=env, subtree_type='anything')
@@ -141,7 +141,7 @@ def main():
 			# pose_controller_head,
 			# pose_controller_eye_left,
 			# pose_controller_eye_right,
-			pose_controller_hand_left,
+			#pose_controller_hand_left,
 			pose_controller_hand_left2,
 			#pose_controller_hand_right,
 			#posture_controller,
@@ -182,16 +182,16 @@ def main():
 
 		a = a_steps / MAX_A_STEPS
 
-		pose_controller_hand_left.set_activation(a)
-		pose_controller_hand_left2.set_activation(1-a)
+		#pose_controller_hand_left.set_activation(a)
+		#pose_controller_hand_left2.set_activation(1-a)
 
 		ctrl = controller.step()
 		#ctrl = pose_controller_hand_left2.step()
   
 		print("////////////////")
 		print(f"{ctrl=}")
-		print(f"{pose_controller_hand_left.err=}")
-		#print(f"{pose_controller_hand_left2.err=}")
+		#print(f"{pose_controller_hand_left.err=}")
+		print(f"{pose_controller_hand_left2.err=}")
 		print("////////////////")
 
 		"""
@@ -206,8 +206,8 @@ def main():
 
 		obs, reward, done, trunc, info = env.step(ctrl)
 
-		a_steps = max(a_steps-1, 0)
-		print(f"[{a_steps=}] {a=} {pose_controller_hand_left.A=}")
+		#a_steps = max(a_steps-1, 0)
+		#print(f"[{a_steps=}] {a=} {pose_controller_hand_left.A=}")
 		
 		env.render()
 
