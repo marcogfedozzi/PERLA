@@ -185,6 +185,7 @@ class ActivationTaskPriorityController(TaskPriorityController):
 			J 		= controller.task_jac
 			A 		= controller.A
 
+			
 			if np.trace(A) < self.minimum_activation:
 				continue
 

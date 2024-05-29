@@ -15,7 +15,7 @@ import os
 import cv2 as cv
 
 import babybotreprise as bbr
-from babybotreprise.control.controller import PoseController, PostureController, UnderractuatedController, NUllController
+from babybotreprise.control.controller import PoseController, PostureController, ObjectAvoidanceController, UnderractuatedController, NUllController
 from babybotreprise.control.tasks import ReachTask, DistanceAlignmentTask, ReachAlignedTask
 
 from babybotreprise.control.hierarchical_controller import TaskPriorityController, ActivationTaskPriorityController
@@ -33,6 +33,24 @@ np.set_printoptions(precision=3, threshold=10000, linewidth=1000, suppress=False
 
 # Simulation timestep in seconds.
 dt: float = 0.002
+
+def make_target(items, target, name, static=False):
+	prev_name = target['goal_name']
+	prev_tp = target['goal_type']
+
+	for i, item in enumerate(items):
+		i_tp_, i_name_ = item.split(':')
+		if i_name_ == name:
+			target['goal_name'] = i_name_
+			target['goal_type'] = i_tp_
+			target['static'] = static
+
+			break
+
+	items.pop(i)
+	
+	if prev_name is not None:
+		items.append(f"{prev_tp}:{prev_name}")
 
 def main():
 	env = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, 
@@ -93,7 +111,15 @@ def main():
 	# Alignment vectors:
 	# [1,0,0] head
 	# [0,1,0] left hand
- 
+
+	target = dict(goal_name=None, goal_type=None, static=False)
+
+	blocks = ["body:red_cube", "body:blue_cube", "body:green_cube", "body:yellow_cube"]
+
+	make_target(blocks, target, "red_cube", static=False)
+
+	print(target)
+	print(blocks)
  
 	#target = dict(goal_name="green_cube", goal_type="body", static=True)
 	#target = dict(goal_name="blue_cube_move", goal_type="body", static=False)
@@ -109,12 +135,13 @@ def main():
 	pose_controller_hand_left		= PoseController(env=env, subtree_type='arm_left', task=task_hand_left, lamb=0.9)
 	pose_controller_hand_left2		= PoseController(env=env, subtree_type='arm_left', task=task_hand_left2, lamb=0.9) # 0.1
 	
+	objavoid_controller_hand_left = ObjectAvoidanceController(env=env, subtree_type='arm_left', radius=0.15, lamb=0.01)
+
 	pose_controller_hand_right  = PoseController(env=env, subtree_type='arm_right', task=task_hand_right, lamb=np.asarray([70,70,70,150,150,150]))
 	posture_controller 	   		= PostureController(env=env, subtree_type='anything')
 	null_controller = NUllController(env=env)
 	
 	# PD gains
-	target = dict(goal_name="red_cube", goal_type="body", static=False)
  
 	pose_controller_eye_left.set_goal(**target)
 	pose_controller_eye_left.set_eef("left_eye", "body")
@@ -133,6 +160,10 @@ def main():
 	pose_controller_hand_right.set_goal(**target)
 	pose_controller_hand_right.set_eef("eef:right_hand", "body")
 
+	objavoid_controller_hand_left.set_eef("eef:left_hand", "body")
+	#objavoid_controller_hand_left.set_obstacle(obs_name='green_sphere_obstacle', obs_type='body', static=True)
+	objavoid_controller_hand_left.set_obstacle(obs_name='left_upper_leg', obs_type='body', static=True)
+
 	# pose_controller_hand_reach.set_goal(**target)
 	# pose_controller_hand_reach.set_eef("eef:left_hand", "body")
 	# pose_controller_hand_align.set_goal(**target)
@@ -145,6 +176,7 @@ def main():
 			# pose_controller_head,
 			# pose_controller_eye_left,
 			# pose_controller_eye_right,
+			objavoid_controller_hand_left,
 			pose_controller_hand_left,
 			pose_controller_hand_left2,
 			#pose_controller_hand_right,
@@ -196,14 +228,19 @@ def main():
 	err_p = []
 
 	for c, ax in zip(controllers[1:-1], err_axs):
-		tp_ = c.task.__class__.__name__
+		tp_ = c.name
 		err_p.append(ax.plot([], [], label="err_"+tp_, color="r")[0])
 		ax.set_title(tp_)
 		err_l.append([])
 
-	a_p = a_ax.plot([], [], label="a", color="b")[0]
-	a_ax.set_title("Activation")
+	a_p = []
+	for i, c in enumerate(controllers[1:-1]):
+		a_p.append(a_ax.plot([], [], label=c.name)[0])
+		a_l.append([])
+
+	a_ax.set_title("Activations")
 	a_ax.set_ylim(0, 1)
+	a_ax.legend()
 
 
 	plt.show()
@@ -214,14 +251,14 @@ def main():
 
 	for step in range(n_steps):
 		a = upcos_a(np.linalg.norm(pose_controller_hand_left.err), INIT_DIST)
-		a_l.append(a)
 
 		pose_controller_hand_left2.set_activation(a)
 
 		ctrl = controller.step()
   
-
 		t_l.append(env.data.time)
+
+		## Errors ##
 		for c, ax, ep, el in zip(controllers[1:-1], err_axs, err_p, err_l):
 			err_ = np.linalg.norm(c.err)
 			el.append(err_)
@@ -230,17 +267,23 @@ def main():
 			ax.relim()
 			ax.autoscale_view()
 		
-		a_p.set_xdata(t_l)
-		a_p.set_ydata(a_l)
+		## Activations ##
+		for a_l_i, p, c in zip(a_l, a_p, controllers[1:-1]):
+			a_l_i.append(c.A[0,0])
+			p.set_xdata(t_l)
+			p.set_ydata(a_l_i)
+
 		a_ax.relim()
 		a_ax.autoscale_view()
 
+		"""
 		if np.linalg.norm(pose_controller_hand_left.err) < 0.1:
 			print("---- Target Changed ----")
 			target = dict(goal_name="green_cube", goal_type="body", static=False)
 
 			pose_controller_hand_left.set_goal(**target)
 			pose_controller_hand_left2.set_goal(**target)
+		"""
 
 
 		"""

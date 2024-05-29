@@ -9,7 +9,7 @@ from typing import List, Tuple, Dict
 from numpy.typing import NDArray
 
 import mimoEnv.envs.mimo_env as me
-from babybotreprise.control.tasks import Task
+from babybotreprise.control.tasks import Task, ObjectAvoidanceTask
 
 from functools import partial
 
@@ -151,6 +151,7 @@ class PoseController(Controller):
 		
 		super().__init__(env, subtree_type, lamb)
 
+
 		self._ndim = task.ndim
 		
 		self.goal_xpos = None
@@ -179,6 +180,8 @@ class PoseController(Controller):
 		##
 
 		self.task = task
+		self.name = self.task.__class__.__name__
+
 
 		self.eef_name = None
 
@@ -195,14 +198,14 @@ class PoseController(Controller):
 		assert goal_type in self._getters, f"Invalid goal type: {goal_type}, expected one of {self._getters.keys()}"
 
 		if static:
-			self.goal_xpos = self._getters[goal_type](goal_name).xpos
-			self.goal_xmat = self._getters[goal_type](goal_name).xmat
+			self.goal_xpos = self._getters[goal_type](goal_name).xipos
+			self.goal_xmat = self._getters[goal_type](goal_name).ximat
 			self._update_goal = lambda: None
 
 		else:
 			def _ue():
-				self.goal_xpos = self._getters[goal_type](goal_name).xpos
-				self.goal_xmat = self._getters[goal_type](goal_name).xmat
+				self.goal_xpos = self._getters[goal_type](goal_name).xipos
+				self.goal_xmat = self._getters[goal_type](goal_name).ximat
 
 			self._update_goal = _ue
 	
@@ -259,7 +262,33 @@ class PoseController(Controller):
 
 	def get_task_jacobian(self):
 		return self.task_jac
-		
+	
+
+	
+class ObjectAvoidanceController(PoseController):
+	def __init__(self, 
+				env: me.MIMoEnv, subtree_type: str, radius: float = 0.1, lamb: float | NDArray = 1.0,
+				**kwargs):
+		task  = ObjectAvoidanceTask(lamb, **kwargs)
+		self.radius = radius
+		super().__init__(env, subtree_type, task, 1.0)
+
+		self.A = np.eye(self._ndim) 
+
+	
+	def update(self):
+		"""Update the activation so that it's larger than 0 only if obstacle is within radius"""
+		super().update()
+
+		self.A = self._cos_activation(np.linalg.norm(self.eef_xpos - self.goal_xpos)) * np.eye(self._ndim) 
+	
+	def set_obstacle(self, obs_name: str, obs_type: str, static: bool = False):
+		self.set_goal(obs_name, obs_type, static)
+
+	
+	def _cos_activation(self, dist):
+		if dist > self.radius: return 0
+		return 0.5 * (1 + np.cos(np.pi/self.radius * dist))
 
 class PostureController(Controller):
 	"""Control the robot directly in joint space."""
@@ -396,3 +425,113 @@ class NUllController(Controller):
 
 	def get_task_jacobian(self):
 		return self.task_jac
+	
+
+"""
+class ObjectListAvoidanceController(Controller):
+
+	def __init__(self, 
+				env: me.MIMoEnv, subtree_type: str, obstacles: List[str] = [], radius: float = 0.2, lamb: float | NDArray = 1.0,
+				**kwargs):
+		
+		super().__init__(env, subtree_type, lamb)
+
+		self.obstacles = []
+
+		for obj in obstacles:
+			id = None
+			getter = None
+			if obj.startswith('body:'):
+				id = self.model.geom(obj.split('body:')[1]).id
+				getter = lambda k: self.data.body(k)
+			elif obj.startswith('site:'):
+				id = self.model.geom(obj.split('site:')[1]).id
+				getter = lambda k: self.data.site(k)
+			else: # either 'geom:' or assumed geom
+				id = self.model.geom(obj.split('geom:')[1]).id
+				getter = lambda k: self.data.geom(k)
+
+			self.obstacles.append({'id': id, 'getter': getter})
+
+		self.obstacles = obstacles
+		self.radius = radius
+
+		self._ndim = 3
+
+		self.eef_xpos = None
+		self.eef_xmat = None
+	
+
+
+		self._update_eef: lambda: None # initialized after set_eef is called
+		self._update_goal: lambda: None # initialized after set_eef is called
+
+		self._nav = self._indexes['dof_ids'].shape[0] # number of actuated DOFs
+
+		## Declare variables here in order to avoid re-allocating memory at each step
+		self.jac = np.zeros((3, self.model.nv))
+		self.eef_quat = np.zeros(4)
+		self.goal_quat = np.zeros(4)
+		
+		##
+
+		self.eef_name = None
+
+		self.err = np.empty(self._ndim)
+		self.A = np.eye(self._ndim)
+
+	def set_obstacle(self, obs_name: str, obs_type: str, static: bool = False):
+		self.set_goal(obs_name, obs_type, static)
+	
+	def update(self):
+		self._update_eef() 	# update the eef position, orientation, and Jacobian
+
+		# compute err as summation of inv quad distances to all objects
+		distances = self.get_distances() # [n_obstacles, 3] 
+
+		for dist in distances:
+			d_ = np.linalg.norm(dist)
+			
+			if d_ > self.radius: continue
+
+			n_ = -dist / d_ #[3,] 
+			self.err += self._inv_quad_distance(n_, d_) # push away from the object
+	
+
+	def set_eef(self, eef_name, eef_type):
+
+
+		assert eef_type in self._getters, f"Invalid eef type: {eef_type}, expected one of {self._getters.keys()}"
+
+		self.eef_name = eef_type+':'+eef_name
+
+		if eef_type == 'site':
+			get_jac = partial(mujoco.mj_jacSite,
+					 m=self.model, d=self.data, site=self.model.site(eef_name).id)
+		elif eef_type == 'body':
+			get_jac = partial(mujoco.mj_jacBody,
+					 m=self.model, d=self.data, body=self.model.body(eef_name).id)
+		elif eef_type == 'geom':
+			get_jac = partial(mujoco.mj_jacGeom,
+					 m=self.model, d=self.data, geom=self.model.geom(eef_name).id)
+
+		def _ue():
+
+			self.eef_xpos = self._getters[eef_type](eef_name).xpos
+			self.eef_xmat = self._getters[eef_type](eef_name).xmat
+			get_jac(jacp=self.jac[:3], jacr=self.jac[3:]) 
+
+		self._update_eef = _ue
+	
+	def get_distances(self):
+		distances = np.zeros((len(self.obstacles), 3))
+		for i, ob in enumerate(self.obstacles):
+			distances[i] = ob['getter'](ob['id']).pos - self.eef_xpos
+		
+		return distances
+		
+	
+	@classmethod
+	def _inv_quad_distance(cls, n, d):
+		return n / d**2
+"""

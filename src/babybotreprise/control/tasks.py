@@ -189,6 +189,31 @@ class ReachAlignedTask(Task):
 		
 		return self.err, task_jac
 	
+class ObjectAvoidanceTask(ReachTask):
+
+	def __init__(self, lamb, **kwargs):
+		super().__init__(**kwargs)
+		self.lamb = lamb
+	
+	def get_error_and_task_jacobian(self,
+		eef_xpos: NDArray, eef_xmat: NDArray, 
+		goal_xpos: NDArray, goal_xmat: NDArray, 
+		jac: NDArray) -> NDArray:
+
+		dist = eef_xpos - goal_xpos
+
+		d = np.linalg.norm(dist)
+
+		n = dist/d
+		self.err = self.lamb*self._inv_quad_distance(n, d) # [3,]
+
+		return self.err, jac[:self.ndim]
+	
+	@classmethod
+	def _inv_quad_distance(cls, n, d):
+		return n / d**2
+	
+	# equiv to 1/(norm**2) * (x-y)/norm
 
 class DexterityTask(Task):
 	def __init__(self, **kwargs):
