@@ -21,6 +21,10 @@ from babybotreprise.control.tasks import ReachTask, DistanceAlignmentTask, Reach
 from babybotreprise.control.hierarchical_controller import TaskPriorityController, ActivationTaskPriorityController
 
 
+import matplotlib.pyplot as plt
+
+plt.ion()
+
 from time import sleep
 
 SELFBODY_XML = os.path.join(SCENE_DIRECTORY, "explore_scene.xml")
@@ -81,7 +85,7 @@ def main():
 		)
 	"""
 	task_hand_left2 = DistanceAlignmentTask(
-			k_eef=np.array([0.0, 1.0, 1.0])
+			k_eef=np.array([0.0, -1.0, 0.0])
 		)
 	
 
@@ -102,7 +106,7 @@ def main():
 	#pose_controller_hand   		= PoseController(env=env, subtree_type='arm_left', task=task_hand)
 	
 	#pose_controller_hand_left		= PoseController(env=env, subtree_type='arm_left', task=task_hand_left, lamb=np.asarray([0.7,0.7,0.7, 0,0,0]))
-	pose_controller_hand_left		= PoseController(env=env, subtree_type='arm_left', task=task_hand_left, lamb=1)
+	pose_controller_hand_left		= PoseController(env=env, subtree_type='arm_left', task=task_hand_left, lamb=0.9)
 	pose_controller_hand_left2		= PoseController(env=env, subtree_type='arm_left', task=task_hand_left2, lamb=0.9) # 0.1
 	
 	pose_controller_hand_right  = PoseController(env=env, subtree_type='arm_right', task=task_hand_right, lamb=np.asarray([70,70,70,150,150,150]))
@@ -110,7 +114,7 @@ def main():
 	null_controller = NUllController(env=env)
 	
 	# PD gains
-	target = dict(goal_name="red_cube", goal_type="body", static=True)
+	target = dict(goal_name="red_cube", goal_type="body", static=False)
  
 	pose_controller_eye_left.set_goal(**target)
 	pose_controller_eye_left.set_eef("left_eye", "body")
@@ -141,7 +145,7 @@ def main():
 			# pose_controller_head,
 			# pose_controller_eye_left,
 			# pose_controller_eye_right,
-			#pose_controller_hand_left,
+			pose_controller_hand_left,
 			pose_controller_hand_left2,
 			#pose_controller_hand_right,
 			#posture_controller,
@@ -162,7 +166,7 @@ def main():
 		controllers=controllers
 	)
 
-	n_steps = 500000
+	n_steps = 5000
 
 
 	for _ in range(100):
@@ -175,24 +179,69 @@ def main():
 		actuated_dofs.append(env.model.joint(joint_id).dofadr[0])
 
 	a = 1.0
-	MAX_A_STEPS = 3000
+	MAX_A_STEPS = 300
 	a_steps = MAX_A_STEPS
 
-	for _ in range(n_steps):
+	err_l = []
+	a_l = []
+	t_l = []
 
-		a = a_steps / MAX_A_STEPS
+	fig, axs = plt.subplots(1, len(controllers)-1)
 
-		#pose_controller_hand_left.set_activation(a)
-		#pose_controller_hand_left2.set_activation(1-a)
+	axs = np.atleast_1d(axs)
+
+	err_axs = axs[:-1]
+	a_ax = axs[-1]
+
+	err_p = []
+
+	for c, ax in zip(controllers[1:-1], err_axs):
+		tp_ = c.task.__class__.__name__
+		err_p.append(ax.plot([], [], label="err_"+tp_, color="r")[0])
+		ax.set_title(tp_)
+		err_l.append([])
+
+	a_p = a_ax.plot([], [], label="a", color="b")[0]
+	a_ax.set_title("Activation")
+	a_ax.set_ylim(0, 1)
+
+
+	plt.show()
+
+	pose_controller_hand_left.step()
+	INIT_DIST = np.linalg.norm(pose_controller_hand_left.err)
+	pose_controller_hand_left2.set_activation(0.0)
+
+	for step in range(n_steps):
+		a = upcos_a(np.linalg.norm(pose_controller_hand_left.err), INIT_DIST)
+		a_l.append(a)
+
+		pose_controller_hand_left2.set_activation(a)
 
 		ctrl = controller.step()
-		#ctrl = pose_controller_hand_left2.step()
   
-		print("////////////////")
-		print(f"{ctrl=}")
-		#print(f"{pose_controller_hand_left.err=}")
-		print(f"{pose_controller_hand_left2.err=}")
-		print("////////////////")
+
+		t_l.append(env.data.time)
+		for c, ax, ep, el in zip(controllers[1:-1], err_axs, err_p, err_l):
+			err_ = np.linalg.norm(c.err)
+			el.append(err_)
+			ep.set_xdata(t_l)
+			ep.set_ydata(el)
+			ax.relim()
+			ax.autoscale_view()
+		
+		a_p.set_xdata(t_l)
+		a_p.set_ydata(a_l)
+		a_ax.relim()
+		a_ax.autoscale_view()
+
+		if np.linalg.norm(pose_controller_hand_left.err) < 0.1:
+			print("---- Target Changed ----")
+			target = dict(goal_name="green_cube", goal_type="body", static=False)
+
+			pose_controller_hand_left.set_goal(**target)
+			pose_controller_hand_left2.set_goal(**target)
+
 
 		"""
 		print(f"#########################")
@@ -205,11 +254,24 @@ def main():
 		"""
 
 		obs, reward, done, trunc, info = env.step(ctrl)
+		
 
 		#a_steps = max(a_steps-1, 0)
 		#print(f"[{a_steps=}] {a=} {pose_controller_hand_left.A=}")
 		
+		
+		plt.draw()
+		plt.pause(0.001)
 		env.render()
+	
+
+	#input()
+
+def linear_a(v, V):
+	return 1 - v / V # should I clip this for v > V?
+
+def upcos_a(v, V):
+	return 0.5 * (1 + np.cos(np.pi * v / V)) # should I clip this for v > V?
 
 
 

@@ -46,6 +46,7 @@ class TaskPriorityController(MetaController):
 		for c, w in zip(controllers, weights):
 			self.add_controller(c, w)
 
+
 		# self._update_indexes()
 		# self._update_gates()
 	
@@ -159,6 +160,11 @@ class TaskPriorityController(MetaController):
 		return ctrl
 	
 class ActivationTaskPriorityController(TaskPriorityController):
+
+	def __init__(self, env: me.MIMoEnv, controllers=[], weights=None, minimum_activation=1e-6, **kwargs):
+		super().__init__(env, controllers, weights, **kwargs)
+		self.minimum_activation = minimum_activation
+
 	
 	def step(self):
 		"""Step all controllers."""
@@ -178,6 +184,9 @@ class ActivationTaskPriorityController(TaskPriorityController):
 			xdot 	= controller.err # xdot, target velocity in task space
 			J 		= controller.task_jac
 			A 		= controller.A
+
+			if np.trace(A) < self.minimum_activation:
+				continue
 
 			"""
 			print(f"========================= Controller {i} =========================")
