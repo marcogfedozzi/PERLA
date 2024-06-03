@@ -11,7 +11,7 @@ import babybotreprise as bbr
 from babybotreprise.control.ik_control import IKController
 from babybotreprise.control.eef_point import EEFPoint
 from babybotreprise.control.utils import Frame
-from babybotreprise.control.velfield import TMField, TranslationalField
+from babybotreprise.control.velfield import TMField, TranslationalField, get_linear_func, get_cosine_func
 
 SELFBODY_XML = os.path.join(SCENE_DIRECTORY, "explore_scene.xml")
 
@@ -42,12 +42,6 @@ def main():
 	TARGET 		= Frame(env, "red_cube", "ibody")
 	OBSTACLE	= Frame(env, "left_upper_leg", "ibody")
 
-	print(f"EEF xpos = {EEF.xpos}")
-	print(f"EEF xmat = {EEF.xmat}")
-	print(f"EEF {EEF.env.model}, {EEF.env.data}")
-	print(f"EEF {EEF.xpos}, {EEF.xmat}")
-	print(f"EEF jac = {EEF.jac}")
-
 	##---- 2. Create fields ----##
 	
 	# Fields:
@@ -55,7 +49,7 @@ def main():
 	# Repulsive field to avoid obstacles (e.g. green box, self-body)
 
 	tgt_reach_align = TMField(TARGET) # NOTE: could split translational and alignment to control gains and radii individually
-	obs_avoid 		= TranslationalField(OBSTACLE, is_repulsive=True)
+	obs_avoid 		= TranslationalField(OBSTACLE, is_repulsive=True, tr_func=get_cosine_func(radius=0.1))
 
 	##---- 3. Create EEF point ----##
 
@@ -84,3 +78,5 @@ def main():
 
 if __name__ == "__main__":
 	main()
+
+# TODO: control the response of the fields to go beyond the simple linear case

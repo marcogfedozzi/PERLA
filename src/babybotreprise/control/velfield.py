@@ -16,6 +16,7 @@ class VField():
     def __init__(self, center: Frame,
                 is_translational: bool = True, is_alignment: bool = False, 
                 is_repulsive: bool = False,
+                tr_func = None, al_func = None,
                 radius: float = -1):
         
         self.center = center
@@ -25,6 +26,9 @@ class VField():
         self.c = 1 if not self.is_repulsive else -1
 
         self.radius = radius
+
+        self.tr_func = tr_func if tr_func is not None else get_linear_func()
+        self.al_func = al_func if al_func is not None else get_linear_func()
 
         self.get_trans_err = self._get_translational_error  if self.is_translational    else lambda x: np.zeros(3)
         self.get_ori_err   = self._get_misalignment_error   if self.is_alignment        else lambda x: np.zeros(3)
@@ -71,8 +75,8 @@ class VField():
     def _get_error(self, point: Frame):
         err = np.zeros(6)
 
-        err[:3] = self.get_trans_err(point)
-        err[3:] = self.get_ori_err(point)
+        err[:3] = self.tr_func(self.get_trans_err(point))
+        err[3:] = self.al_func(self.get_ori_err(point))
 
         return self.c * err
     
@@ -92,6 +96,36 @@ MisalignmentField   = partial(VField, is_translational=False, is_alignment=True)
 
 TMField             = partial(VField, is_translational=True, is_alignment=True)
 
+def get_proportional_func(k: float = 1.0, pow: float = 1.0) -> NDArray:
+
+    def func(x: NDArray) -> NDArray:
+        d = np.linalg.norm(x)
+
+        if d < 1e-3:
+            return np.zeros_like(x)
+        n = x/d
+
+        return k * n * d**pow
+
+    return func
+
+get_linear_func         = partial(get_proportional_func, pow=1.0)
+get_quadratic_func      = partial(get_proportional_func, pow=2.0)
+get_inverse_func        = partial(get_proportional_func, pow=-1.0)
+get_inverse_square_func = partial(get_proportional_func, pow=-2.0)
+
+def get_cosine_func(k: float = 1.0, radius: float = 0.2) -> NDArray:
+
+    def func(x: NDArray) -> NDArray:
+        d = np.linalg.norm(x)
+        if d > radius:
+            return np.zeros_like(x)
+        
+        n = x/d
+
+        return k/2 * (1 + np.cos(np.pi/radius * d)) * n
+
+    return func
 
 # Pipeline:
 # generate the fields
