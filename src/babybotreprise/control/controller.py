@@ -425,7 +425,7 @@ class NUllController(Controller):
 
 	def get_task_jacobian(self):
 		return self.task_jac
-	
+
 
 """
 class ObjectListAvoidanceController(Controller):

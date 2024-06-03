@@ -20,7 +20,6 @@ from babybotreprise.control.tasks import ReachTask, DistanceAlignmentTask, Reach
 
 from babybotreprise.control.hierarchical_controller import TaskPriorityController, ActivationTaskPriorityController
 
-
 import matplotlib.pyplot as plt
 
 plt.ion()
@@ -61,7 +60,6 @@ def main():
 	_ = env.reset()
 
 	env.model.opt.timestep = dt
-
 
 
 	#task = PDDistanceTask(
@@ -195,7 +193,8 @@ def main():
 	#controller = TaskPriorityController(
 	controller = ActivationTaskPriorityController(
 		env=env, 
-		controllers=controllers
+		controllers=[posture_controller_underract,] # DEBUG
+		#controllers=controllers
 	)
 
 	n_steps = 5000
@@ -214,36 +213,39 @@ def main():
 	MAX_A_STEPS = 300
 	a_steps = MAX_A_STEPS
 
-	err_l = []
-	a_l = []
-	t_l = []
+	_PLOT = False
 
-	fig, axs = plt.subplots(1, len(controllers)-1)
+	if _PLOT:
+		err_l = []
+		a_l = []
+		t_l = []
 
-	axs = np.atleast_1d(axs)
+		fig, axs = plt.subplots(1, len(controllers)-1)
 
-	err_axs = axs[:-1]
-	a_ax = axs[-1]
+		axs = np.atleast_1d(axs)
 
-	err_p = []
+		err_axs = axs[:-1]
+		a_ax = axs[-1]
 
-	for c, ax in zip(controllers[1:-1], err_axs):
-		tp_ = c.name
-		err_p.append(ax.plot([], [], label="err_"+tp_, color="r")[0])
-		ax.set_title(tp_)
-		err_l.append([])
+		err_p = []
 
-	a_p = []
-	for i, c in enumerate(controllers[1:-1]):
-		a_p.append(a_ax.plot([], [], label=c.name)[0])
-		a_l.append([])
+		for c, ax in zip(controllers[1:-1], err_axs):
+			tp_ = c.name
+			err_p.append(ax.plot([], [], label="err_"+tp_, color="r")[0])
+			ax.set_title(tp_)
+			err_l.append([])
 
-	a_ax.set_title("Activations")
-	a_ax.set_ylim(0, 1)
-	a_ax.legend()
+		a_p = []
+		for i, c in enumerate(controllers[1:-1]):
+			a_p.append(a_ax.plot([], [], label=c.name)[0])
+			a_l.append([])
+
+		a_ax.set_title("Activations")
+		a_ax.set_ylim(0, 1)
+		a_ax.legend()
 
 
-	plt.show()
+		plt.show()
 
 	pose_controller_hand_left.step()
 	INIT_DIST = np.linalg.norm(pose_controller_hand_left.err)
@@ -255,26 +257,27 @@ def main():
 		pose_controller_hand_left2.set_activation(a)
 
 		ctrl = controller.step()
-  
-		t_l.append(env.data.time)
+
 
 		## Errors ##
-		for c, ax, ep, el in zip(controllers[1:-1], err_axs, err_p, err_l):
-			err_ = np.linalg.norm(c.err)
-			el.append(err_)
-			ep.set_xdata(t_l)
-			ep.set_ydata(el)
-			ax.relim()
-			ax.autoscale_view()
-		
-		## Activations ##
-		for a_l_i, p, c in zip(a_l, a_p, controllers[1:-1]):
-			a_l_i.append(c.A[0,0])
-			p.set_xdata(t_l)
-			p.set_ydata(a_l_i)
+		if _PLOT:
+			t_l.append(env.data.time)
+			for c, ax, ep, el in zip(controllers[1:-1], err_axs, err_p, err_l):
+				err_ = np.linalg.norm(c.err)
+				el.append(err_)
+				ep.set_xdata(t_l)
+				ep.set_ydata(el)
+				ax.relim()
+				ax.autoscale_view()
+			
+			## Activations ##
+			for a_l_i, p, c in zip(a_l, a_p, controllers[1:-1]):
+				a_l_i.append(c.A[0,0])
+				p.set_xdata(t_l)
+				p.set_ydata(a_l_i)
 
-		a_ax.relim()
-		a_ax.autoscale_view()
+			a_ax.relim()
+			a_ax.autoscale_view()
 
 		"""
 		if np.linalg.norm(pose_controller_hand_left.err) < 0.1:

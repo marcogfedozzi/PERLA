@@ -207,6 +207,7 @@ class ActivationTaskPriorityController(TaskPriorityController):
 			#print(f'{xdd=}')
 			#print(f'{full_ctrl=}')
 
+
 			W = J @ Q_prev @ JQpinv1
 
 			T = np.eye(self.model.nv) - Q_prev @ JQpinv2 @ W @ J
