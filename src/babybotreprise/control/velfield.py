@@ -17,7 +17,7 @@ class VField():
                 is_translational: bool = True, is_alignment: bool = False, 
                 is_repulsive: bool = False,
                 tr_func = None, al_func = None,
-                radius: float = -1):
+                radii: NDArray = np.array([0.0])):
         
         self.center = center
         self.is_translational = is_translational
@@ -25,19 +25,38 @@ class VField():
         self.is_repulsive = is_repulsive
         self.c = 1 if not self.is_repulsive else -1
 
-        self.radius = radius
+        self.a = 0.0
 
-        self.tr_func = tr_func if tr_func is not None else get_linear_func()
-        self.al_func = al_func if al_func is not None else get_linear_func()
+        self.radii = np.asarray(radii, dtype=np.float64)
 
-        self.get_trans_err = self._get_translational_error  if self.is_translational    else lambda x: np.zeros(3)
-        self.get_ori_err   = self._get_misalignment_error   if self.is_alignment        else lambda x: np.zeros(3)
+        if is_translational:
+            self.get_trans_err = self._get_translational_error 
+            self.tr_func = tr_func if tr_func is not None else get_linear_func()
+        else: 
+            self.get_trans_err = lambda x: 0
+            self.tr_func = lambda x: 0
 
-
-        if self.radius > 0:
-            self.get_err = lambda point, eef_k: self._get_error(point, eef_k) if self._field_influence(point) else np.zeros(6)
+        if is_alignment:
+            self.get_ori_err = self._get_misalignment_error
+            self.al_func = al_func if al_func is not None else get_linear_func()
         else:
-            self.get_err = self._get_error
+            self.get_ori_err = lambda x: 0
+            self.al_func = lambda x: 0
+        
+
+        # Radii
+        # if len == 1, cosine goes from radii to center
+        # if len == 2, cosine goes from radii[0] to radii[1], 1 before, 0 after
+
+        if np.all(self.radii <= 0): # Alway Active
+            self.activation_func = lambda x: 1.0
+        else:
+            if len(self.radii) == 1:
+                self.radii = np.array([0.0, self.radii[0]])
+            else:
+                assert self.radii[1] > self.radii[0], "The outer radius must be greater than the inner one."
+
+            self.activation_func = get_cosine_func(self.radii[0], self.radii[1])
 
 
     def _get_misalignment_error(self, point: Frame):
@@ -78,16 +97,14 @@ class VField():
         err[:3] = self.tr_func(self.get_trans_err(point))
         err[3:] = self.al_func(self.get_ori_err(point))
 
-        return self.c * err
-    
-    def _field_influence(self, point: Frame):
-        d = np.linalg.norm(self.center.xpos - point.xpos)
-        return d < self.radius if self.radius > 0 else True
+        return err
     
     def __call__(self, point: Frame):
         """Get the field effect at the specified SE(3) position."""
+
+        self.a = self.activation_func(np.linalg.norm(self.center.xpos - point.xpos))
         
-        return self.get_err(point)
+        return self.c * self.a * self._get_error(point)
 
 
 TranslationalField  = partial(VField, is_translational=True, is_alignment=False)
@@ -96,7 +113,7 @@ MisalignmentField   = partial(VField, is_translational=False, is_alignment=True)
 
 TMField             = partial(VField, is_translational=True, is_alignment=True)
 
-def get_proportional_func(k: float = 1.0, pow: float = 1.0) -> NDArray:
+def get_proportional_func(k: float = 1.0, pow: float = 1.0, s: float = 1.0) -> NDArray:
 
     def func(x: NDArray) -> NDArray:
         d = np.linalg.norm(x)
@@ -105,25 +122,30 @@ def get_proportional_func(k: float = 1.0, pow: float = 1.0) -> NDArray:
             return np.zeros_like(x)
         n = x/d
 
-        return k * n * d**pow
+        return k * n * (s*d)**pow
 
     return func
 
 get_linear_func         = partial(get_proportional_func, pow=1.0)
 get_quadratic_func      = partial(get_proportional_func, pow=2.0)
+get_cubic_func          = partial(get_proportional_func, pow=3.0)
 get_inverse_func        = partial(get_proportional_func, pow=-1.0)
 get_inverse_square_func = partial(get_proportional_func, pow=-2.0)
 
-def get_cosine_func(k: float = 1.0, radius: float = 0.2) -> NDArray:
+def get_cosine_func(radius_in: float = 0.2, radius_out: float = 0.3) -> NDArray:
+    """Generate a decreasing cosine function that goes from 1 to 0 in the interval [radius1, radius2]."""
 
     def func(x: NDArray) -> NDArray:
         d = np.linalg.norm(x)
-        if d > radius:
+        if d > radius_out:
             return np.zeros_like(x)
+    
+        if d < radius_in:
+            return 1
         
         n = x/d
 
-        return k/2 * (1 + np.cos(np.pi/radius * d)) * n
+        return 1/2 * (1 + np.cos(np.pi/(radius_out-radius_in) * (d-radius_in)))
 
     return func
 

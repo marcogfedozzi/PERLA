@@ -9,7 +9,7 @@ from typing import List, Tuple, Dict
 from numpy.typing import NDArray
 
 import mimoEnv.envs.mimo_env as me
-from babybotreprise.control.tasks import Task, ObjectAvoidanceTask
+from babybotreprise.legacy.tasks import Task, ObjectAvoidanceTask
 
 from functools import partial
 

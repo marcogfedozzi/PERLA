@@ -13,7 +13,7 @@ from numpy.typing import NDArray
 
 import mimoEnv.envs.mimo_env as me
 
-from babybotreprise.control.controller import Controller, PoseController, PostureController, MetaController
+from babybotreprise.legacy.controller import Controller, PoseController, PostureController, MetaController
 
 class TaskPriorityController(MetaController):
 	"""Hierarchical controller for the babybot.

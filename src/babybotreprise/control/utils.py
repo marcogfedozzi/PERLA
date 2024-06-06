@@ -66,10 +66,10 @@ class IndexGetter:
 	def __init__(self, model: mujoco.MjModel):
 		self.model = model
 
-	def __call__(self, subtree_type, filt = None) -> Dict[str, NDArray]:
+	def __call__(self, subtree_type, check_constraints: bool = True) -> Dict[str, NDArray]:
 		assert subtree_type in self.SUBTREE_TYPES, f"Invalid subtree type: {subtree_type}, expected one of {self.SUBTREE_TYPES}"
 
-		_filter = filt if filt is not None else self._get_joint_filter(subtree_type)
+		_filter = self._get_joint_filter(subtree_type)
 
 		joint_names = []
 		joint_ids = []
@@ -87,7 +87,7 @@ class IndexGetter:
 
 			constraint_id = self.model.equality(joint_name).id # To check if the joint is constrained (e. fixing the initial position)
 
-			if _filter(joint_name) and not self.model.eq_active[constraint_id]:
+			if _filter(joint_name) and not (check_constraints and self.model.eq_active[constraint_id]):
 				joint_names.append(joint_name)
 				joint_ids.append(joint_id)
 
