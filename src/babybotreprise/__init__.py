@@ -1,4 +1,4 @@
-__all__ = ['vision', 'control', 'visualizers']
+__all__ = ['vision', 'control', 'visualizers', 'reflexes']
  
 def __dir__():
     return __all__
@@ -6,3 +6,4 @@ def __dir__():
 from .vision import *
 from .control import *
 from .visualizers import *
+from .reflexes import *
