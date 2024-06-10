@@ -18,7 +18,7 @@ class IKController:
 
 
 		self.subtree_type = subtree_type
-		self._indexes = IndexGetter(self.model)(self.subtree_type)
+		self._indexes = IndexGetter(self.model)(subtree_type=self.subtree_type)
 
 		self.err = np.empty((0))
 		self.task_jac = np.empty((0))
@@ -99,7 +99,7 @@ class MultiController:
 	def __init__(self, env: me.MIMoEnv):
 		self.controllers = []
 		self.env = env
-		self._indexes = IndexGetter(self.env.model)('anything', check_constraints=False) # get all the actuable dofs, even if constrained
+		self._indexes = IndexGetter(self.env.model)(subtree_type='anything', check_constraints=False) # get all the actuable dofs, even if constrained
 
 		self.ranges = self.env.model.actuator_ctrlrange[self._indexes['actuator_ids']]
 

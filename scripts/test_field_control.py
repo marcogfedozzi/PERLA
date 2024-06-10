@@ -1,20 +1,13 @@
-import mimoEnv.envs
-import mujoco
 import gymnasium as gym
 import numpy as np
-from numpy.typing import NDArray
-import mimoEnv
 from mimoEnv.envs.custom import TOUCH_PARAMS
-from mimoEnv.envs.mimo_env import SCENE_DIRECTORY, DEFAULT_VISION_PARAMS, MIMoEnv
+from mimoEnv.envs.mimo_env import SCENE_DIRECTORY, DEFAULT_VISION_PARAMS
 from mimoVision.vision import SimpleVision
 from mimoEnv.envs.custom import MIMoCustomEnv
-import mimoEnv.utils as env_utils
 import os
 
-import babybotreprise as bbr
-from babybotreprise.control.ik_control import IKController, NoisyIKController, MultiController
-from babybotreprise.control.eef_point import EEFPoint
-from babybotreprise.control.utils import Frame
+from babybotreprise.control.ik_control import MultiController
+from babybotreprise.control.utils import Frame, IndexGetter
 from babybotreprise.control.velfield import TMField, TranslationalField, MisalignmentField, get_linear_func, get_quadratic_func, get_cubic_func, get_inverse_func, get_proportional_func
 
 import matplotlib.pyplot as plt
@@ -46,13 +39,13 @@ def main():
 	
 	##---- 1. Create frames ----##
 	
-	EEF 		= Frame(env, "eef:left_hand", "body", heading=np.asarray([0, 1, 0]))
-	TARGET 		= Frame(env, "red_cube", "body")
+	EEF 		= Frame(env, "eef:left_hand", "site", 	heading=np.asarray([0, 1, 0]))
+	TARGET 		= Frame(env, "red_sphere", "body")
 	OBSTACLE	= Frame(env, "left_upper_leg", "body")
 
-	EEF_EYE_L	= Frame(env, "left_eye", "body", heading=np.asarray([1, 0, 0]))
-	EEF_EYE_R	= Frame(env, "right_eye", "body", heading=np.asarray([1, 0, 0]))
-	EEF_HEAD	= Frame(env, "eef:head", "body", heading=np.asarray([1, 0, 0]))
+	EEF_EYE_L	= Frame(env, "eef:left_eye", "site", 	heading=np.asarray([1, 0, 0]))
+	EEF_EYE_R	= Frame(env, "eef:right_eye", "site", 	heading=np.asarray([1, 0, 0]))
+	EEF_HEAD	= Frame(env, "eef:head", "site", 		heading=np.asarray([1, 0, 0]))
 
 	##---- 2. Create fields ----##
 
@@ -92,7 +85,7 @@ def main():
 
 	# plotter = bbr.visualizers.TouchPlotter(env, limit=0.3, title="Touch sensor points")
 
-	PLOT_STEP = 10
+	PLOT_STEP = 20
 	#plotter.plot_touch_sensors()
 	fig = plt.figure()
 	ax = fig.add_subplot(111, projection='3d')
@@ -105,19 +98,36 @@ def main():
 	)
 
 
+	lhand_id = env.data.body("left_hand").id
+	for i in range(env.model.nu):
+		if env.model.actuator(i).name == "act:left_fingers":
+			print(f"LFingers actuators: {env.model.actuator(i).id}")
+			break
+	# finger range = -160 -> +8
+
 	for step in range(N_STEPS):
 
 		ctrl = controller.step()
 
 		obs, reward, done, trunc, info = env.step(ctrl)
 
+
 		if step % PLOT_STEP == 0:
-			#print(env.get_touch_obs())
+			print("### ------- ###")
+			# print(env.touch.sensor_outputs) # distributed across nearby sensors/ only nearest sensor
+			# It's NOT the contact point
+			
+			cnt = env.touch.get_contacts() # the actual points of contact
+			for c in filter(lambda x: x[1]==lhand_id, cnt):
+				print(env.touch.get_contact_position_relative(c[0], lhand_id))
+			# Find the 3D pos of the contact point relative to the left hand body
+			# check if it's the palm or the back of the hand
+
 			#plotter.plot_touch_sensors()
-			#env.touch.plot_force_body_subtree(**_d, fig=fig, ax=ax)
-			env.touch.plot_force_body_subtree(**_d)
-			plt.show()
-			plt.pause(1e-6)
+			
+			# env.touch.plot_force_body_subtree(**_d)
+			# plt.show()
+			# plt.pause(1e-6)
 
 		env.render()
 
@@ -126,4 +136,9 @@ if __name__ == "__main__":
 	main()
 
 # TODO:
-# 1. Change EEF from bodies to sites
+# 1. Add grasp reflex
+# 1.1. get all active contact points
+# 1.2. if contact points are >0/<0 -> palm/ backhand
+# 1.3. if contact remains on the same body for n frames, on the same side, open/ close grasp
+# 1.4.1. when to stop closing grasp? -> when there is a contact on the fingers for n frames
+# 1.4.2. when to stop opening grasp? -> when fingers joints get to rest position (?OR when there is contact on the fingers?)

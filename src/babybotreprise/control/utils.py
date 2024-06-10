@@ -7,6 +7,7 @@ from typing import List, Tuple, Dict
 from numpy.typing import NDArray
 
 import mimoEnv.envs.mimo_env as me
+import mimoEnv.utils as me_utils
 
 from functools import partial
 
@@ -66,10 +67,16 @@ class IndexGetter:
 	def __init__(self, model: mujoco.MjModel):
 		self.model = model
 
-	def __call__(self, subtree_type, check_constraints: bool = True) -> Dict[str, NDArray]:
-		assert subtree_type in self.SUBTREE_TYPES, f"Invalid subtree type: {subtree_type}, expected one of {self.SUBTREE_TYPES}"
+	def __call__(self, subtree_type=None, root_body_id=None, check_constraints: bool = True) -> Dict[str, NDArray]:
+		
+		assert subtree_type is not None or root_body_id is not None, "Either subtree_type or root_body_id must be provided"
+		
+		if subtree_type is not None:
+			assert subtree_type in self.SUBTREE_TYPES, f"Invalid subtree type: {subtree_type}, expected one of {self.SUBTREE_TYPES}"
+			_filter = self._get_predef_filter(subtree_type)
 
-		_filter = self._get_joint_filter(subtree_type)
+		elif root_body_id is not None:
+			_filter = self._get_subtree_filter(root_body_id)
 
 		joint_names = []
 		joint_ids = []
@@ -106,8 +113,23 @@ class IndexGetter:
 			'q_ids': np.array(q_ids),
 		}
 	
+
+	def _get_subtree_filter(self, root_body_id: str | int) -> callable:
+		root_body_id = self.model.body(root_body_id).id
+		body_subtree = [root_body_id,] + me_utils.get_child_bodies(self.model, root_body_id)
+		jnts = []
+		for body in body_subtree:
+			num_jnts = self.model.body(body).jntnum.item()
+			frst_jnt = self.model.body(body).jntadr.item()
+			jnts += [self.model.joint(frst_jnt + i).name for i in range(num_jnts)]
+
+		def _is_in_subtree(joint_name: str) -> bool:
+			return joint_name in jnts
+	
+		return _is_in_subtree
+	
 	@classmethod
-	def _get_joint_filter(cls, subtree_type: str) -> callable:
+	def _get_predef_filter(cls, subtree_type: str) -> callable:
 		if subtree_type == "arm":
 			return cls._joint_is_arm
 		elif subtree_type == "arm_left":
