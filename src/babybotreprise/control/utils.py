@@ -67,7 +67,7 @@ class IndexGetter:
 	def __init__(self, model: mujoco.MjModel):
 		self.model = model
 
-	def __call__(self, subtree_type=None, root_body_id=None, check_constraints: bool = True) -> Dict[str, NDArray]:
+	def __call__(self, subtree_type=None, root_body_id=None, check_constraints: bool = True, include_root: bool = True) -> Dict[str, NDArray]:
 		
 		assert subtree_type is not None or root_body_id is not None, "Either subtree_type or root_body_id must be provided"
 		
@@ -76,7 +76,7 @@ class IndexGetter:
 			_filter = self._get_predef_filter(subtree_type)
 
 		elif root_body_id is not None:
-			_filter = self._get_subtree_filter(root_body_id)
+			_filter = self._get_subtree_filter(root_body_id, include_root)
 
 		joint_names = []
 		joint_ids = []
@@ -105,7 +105,7 @@ class IndexGetter:
 				q_ids.append(self.model.joint(joint_id).qposadr[0])
 		
 		return {
-			'joints_names': np.array(joint_names),
+			'joint_names': np.array(joint_names),
 			'joint_ids': np.array(joint_ids),
 			'actuator_names': np.array(actuator_names),
 			'actuator_ids': np.array(actuator_ids),
@@ -114,15 +114,19 @@ class IndexGetter:
 		}
 	
 
-	def _get_subtree_filter(self, root_body_id: str | int) -> callable:
+	def _get_subtree_filter(self, root_body_id: str | int, include_root: bool) -> callable:
 		root_body_id = self.model.body(root_body_id).id
-		body_subtree = [root_body_id,] + me_utils.get_child_bodies(self.model, root_body_id)
+		body_subtree = me_utils.get_child_bodies(self.model, root_body_id)
+	
+		if not include_root:
+			body_subtree = body_subtree[1:]
+
 		jnts = []
 		for body in body_subtree:
 			num_jnts = self.model.body(body).jntnum.item()
 			frst_jnt = self.model.body(body).jntadr.item()
 			jnts += [self.model.joint(frst_jnt + i).name for i in range(num_jnts)]
-
+		
 		def _is_in_subtree(joint_name: str) -> bool:
 			return joint_name in jnts
 	

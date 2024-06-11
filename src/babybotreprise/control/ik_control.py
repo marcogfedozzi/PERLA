@@ -95,7 +95,6 @@ class NoisyIKController(IKController):
 	
 class MultiController:
 	
-
 	def __init__(self, env: me.MIMoEnv):
 		self.controllers = []
 		self.env = env

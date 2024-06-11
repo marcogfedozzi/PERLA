@@ -52,7 +52,7 @@ class TaskPriorityController(MetaController):
 	
 	def _update_indexes(self):
 		self._indexes = {
-			'joints_names': np.array([], dtype=np.int64),
+			'joint_names': np.array([], dtype=np.int64),
 			'joint_ids': np.array([], dtype=np.int64),
 			'actuator_names': np.array([], dtype=np.int64),
 			'actuator_ids': np.array([], dtype=np.int64),

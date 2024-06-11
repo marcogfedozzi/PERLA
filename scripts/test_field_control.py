@@ -9,6 +9,7 @@ import os
 from babybotreprise.control.ik_control import MultiController
 from babybotreprise.control.utils import Frame, IndexGetter
 from babybotreprise.control.velfield import TMField, TranslationalField, MisalignmentField, get_linear_func, get_quadratic_func, get_cubic_func, get_inverse_func, get_proportional_func
+from babybotreprise.reflexes import GraspReflex
 
 import matplotlib.pyplot as plt
 
@@ -98,6 +99,7 @@ def main():
 	)
 
 
+
 	lhand_id = env.data.body("left_hand").id
 	for i in range(env.model.nu):
 		if env.model.actuator(i).name == "act:left_fingers":
@@ -105,29 +107,38 @@ def main():
 			break
 	# finger range = -160 -> +8
 
+	## Grasp Reflex ##
+
+	grasp_reflex = GraspReflex(env, "left_hand", 
+					contact_force_threshold=0.1, contact_disp_threshold=0.003, contact_time_threshold=0.01, 
+					close_velocity=5, open_velocity=5, rest_velocity_coef=2)
+	grasp_reflex.store_rest_pose(np.asarray([-0.9,]))
+
+
 	for step in range(N_STEPS):
 
 		ctrl = controller.step()
+
+		ctrl += grasp_reflex.step()
 
 		obs, reward, done, trunc, info = env.step(ctrl)
 
 
 		if step % PLOT_STEP == 0:
-			print("### ------- ###")
 			# print(env.touch.sensor_outputs) # distributed across nearby sensors/ only nearest sensor
 			# It's NOT the contact point
 			
 			cnt = env.touch.get_contacts() # the actual points of contact
-			for c in filter(lambda x: x[1]==lhand_id, cnt):
-				print(env.touch.get_contact_position_relative(c[0], lhand_id))
+			#for c in filter(lambda x: x[1]==lhand_id, cnt):
+			#	print(env.touch.get_contact_position_relative(c[0], lhand_id))
 			# Find the 3D pos of the contact point relative to the left hand body
 			# check if it's the palm or the back of the hand
 
 			#plotter.plot_touch_sensors()
 			
-			# env.touch.plot_force_body_subtree(**_d)
-			# plt.show()
-			# plt.pause(1e-6)
+			env.touch.plot_force_body_subtree(**_d)
+			plt.show()
+			plt.pause(1e-6)
 
 		env.render()
 

@@ -72,7 +72,7 @@ class Controller(MetaController):
 				q_ids.append(self.model.joint(joint_id).qposadr[0])
 		
 		return {
-			'joints_names': np.array(joint_names),
+			'joint_names': np.array(joint_names),
 			'joint_ids': np.array(joint_ids),
 			'actuator_names': np.array(actuator_names),
 			'actuator_ids': np.array(actuator_ids),
