@@ -1,6 +1,6 @@
 import gymnasium as gym
 import numpy as np
-from mimoEnv.envs.custom import TOUCH_PARAMS
+
 from mimoEnv.envs.mimo_env import SCENE_DIRECTORY, DEFAULT_VISION_PARAMS
 from mimoVision.vision import SimpleVision
 from mimoEnv.envs.custom import MIMoCustomEnv
@@ -9,7 +9,24 @@ import os
 
 from babybotreprise.reflexes import GraspReflex
 
-SELFBODY_XML = os.path.join(SCENE_DIRECTORY, "grasp_reflex.xml")
+from matplotlib import pyplot as plt
+
+MIMo_VERSION = "v2"
+
+if MIMo_VERSION == "v2":
+	from mimoEnv.envs.custom import TOUCH_PARAMS_V2 as TOUCH_PARAMS
+	from mimoEnv.envs.custom import CLOSED_HAND_V2 as CLOSED_HAND
+	from mimoEnv.envs.custom import OPEN_HAND_V2 as OPEN_HAND
+	from mimoEnv.envs.custom import REST_HAND_V2 as REST_HAND
+
+else:
+	from mimoEnv.envs.custom import TOUCH_PARAMS
+	from mimoEnv.envs.custom import CLOSED_HAND
+	from mimoEnv.envs.custom import OPEN_HAND
+	from mimoEnv.envs.custom import REST_HAND
+
+
+SELFBODY_XML = os.path.join(SCENE_DIRECTORY, "grasp_reflex" + "_v2.xml" if MIMo_VERSION == "v2" else ".xml")
 
 np.set_printoptions(precision=3, threshold=10000, linewidth=1000, suppress=False)
 
@@ -45,18 +62,26 @@ SITTING_POSITION = {
 	"robot:left_shoulder_rotation": np.array([-1.6]), 
 	"robot:left_elbow": np.array([-0.8]),
 
-	"robot:left_hand1": np.array([-1.6]), "robot:left_hand2": np.array([0.0]), "robot:left_hand3": np.array([0.0]),
+	"robot:left_hand1": np.array([-1.6]), "robot:left_hand2": np.array([0.05]), "robot:left_hand3": np.array([0.1]),
 	#"robot:left_fingers": np.array([-0.9]),
 }
+
+PLOT_STEP = None # 20
+
+# TODO:
+# 1. Create "mask" to multiply control signal for opening-closing in grasp reflex, so that thumb and little finger distal
+# rotate in the opposite direction wrt to the rest (aka, closing towards the palm)
+# 2. return the ID of the touched body in the contact detection function, so that we can ignore from grasp reflex
+# self contacts between the fingers
 
 def main():
 	env: MIMoCustomEnv = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML,
 				initial_qpos = SITTING_POSITION,
 				vision_params=DEFAULT_VISION_PARAMS, vision_class=SimpleVision, 
-				proprio_params={'components': ['torque',]}, touch_params=TOUCH_PARAMS,
+				proprio_params={'components': ['torque',]},
+				touch_params=TOUCH_PARAMS if MIMo_VERSION == "v2" else TOUCH_PARAMS,
 				render_mode="human")
 
-	#me_utils.unlock_joint(env.model, "robot:left_fingers")
 	_ = env.reset()
 
 	env.model.opt.timestep = dt
@@ -64,21 +89,55 @@ def main():
 	N_STEPS = 10000
 
 	grasp_reflex = GraspReflex(env, "left_hand", 
-					contact_force_threshold=0.1, contact_disp_threshold=0.003, contact_time_threshold=0.01, 
-					close_velocity=5, open_velocity=5, rest_velocity_coef=2)
-	grasp_reflex.store_rest_pose(np.asarray([-0.9,]))
+					contact_force_threshold=0.1, contact_disp_threshold=0.003,
+					palm_contact_time_threshold=0.1, finger_contact_time_threshold=1.0,
+					close_velocity=1, open_velocity=1, rest_velocity_coef=1.0)
+	
+	
+	grasp_reflex.store_rest_pose(REST_HAND)
+	grasp_reflex.store_open_pose(OPEN_HAND)
+	grasp_reflex.store_close_pose(CLOSED_HAND)
+
+	if PLOT_STEP is not None:
+	#plotter.plot_touch_sensors()
+		fig = plt.figure()
+		ax = fig.add_subplot(111, projection='3d')
+		_d = dict(
+			body_name="left_upper_arm", 
+			title="Left Hand Contact Forces",
+			fig=fig,
+			ax=ax,
+			#show_contact_points=True
+		)
 
 	for step in range(N_STEPS):
 
 		# ctrl = np.zeros((env.model.nu), dtype=np.float64)
 		ctrl = grasp_reflex.step()
 
-		print(grasp_reflex.state)
 
 		obs, reward, done, trunc, info = env.step(ctrl)
+
+		print("######")
+		print(grasp_reflex.state)
+
+# 		for c in cnt:
+# 			print(f"{c[0]} - {env.model.body(c[1]).name}")
+
+		if PLOT_STEP is not None and step % PLOT_STEP == 0:
+			env.touch.plot_force_body_subtree(**_d)
+			plt.show()
+			plt.pause(1e-6)
 		
 		env.render()
 
+		"""
+		for jnt, name in zip(grasp_reflex.jnt_ids, grasp_reflex.jnt_names):
+			print(f"{name}: {env.data.qvel[jnt]}")
+		
+		"""
+
+		print("######")
 
 if __name__ == "__main__":
 	main()

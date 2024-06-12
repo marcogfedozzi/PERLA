@@ -1,6 +1,5 @@
 import gymnasium as gym
 import numpy as np
-from mimoEnv.envs.custom import TOUCH_PARAMS
 from mimoEnv.envs.mimo_env import SCENE_DIRECTORY, DEFAULT_VISION_PARAMS
 from mimoVision.vision import SimpleVision
 from mimoEnv.envs.custom import MIMoCustomEnv
@@ -13,18 +12,37 @@ from babybotreprise.reflexes import GraspReflex
 
 import matplotlib.pyplot as plt
 
-SELFBODY_XML = os.path.join(SCENE_DIRECTORY, "explore_scene.xml")
+MIMo_VERSION = "v2"
+
+
+if MIMo_VERSION == "v2":
+	from mimoEnv.envs.custom import TOUCH_PARAMS_V2 as TOUCH_PARAMS
+	from mimoEnv.envs.custom import CLOSED_HAND_V2 as CLOSED_HAND
+	from mimoEnv.envs.custom import OPEN_HAND_V2 as OPEN_HAND
+	from mimoEnv.envs.custom import REST_HAND_V2 as REST_HAND
+
+else:
+	from mimoEnv.envs.custom import TOUCH_PARAMS
+	from mimoEnv.envs.custom import CLOSED_HAND
+	from mimoEnv.envs.custom import OPEN_HAND
+	from mimoEnv.envs.custom import REST_HAND
+
+
+
+SELFBODY_XML = os.path.join(SCENE_DIRECTORY, "explore_scene" + ("_v2.xml" if MIMo_VERSION == "v2" else ".xml"))
 
 np.set_printoptions(precision=3, threshold=10000, linewidth=1000, suppress=False)
 
 # Simulation timestep in seconds.
 dt: float = 0.002
 
+PLOT_STEP = None
 
 def main():
 	env: MIMoCustomEnv = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, 
 				vision_params=DEFAULT_VISION_PARAMS, vision_class=SimpleVision, 
-				proprio_params={'components': ['torque',]}, touch_params=TOUCH_PARAMS,
+				proprio_params={'components': ['torque',]}, 
+				touch_params=TOUCH_PARAMS,
 				render_mode="human")
 
 	plt.ion()
@@ -43,6 +61,7 @@ def main():
 	EEF 		= Frame(env, "eef:left_hand", "site", 	heading=np.asarray([0, 1, 0]))
 	TARGET 		= Frame(env, "red_sphere", "body")
 	OBSTACLE	= Frame(env, "left_upper_leg", "body")
+	OBSTACLE2	= Frame(env, "green_sphere_obstacle", "body")
 
 	EEF_EYE_L	= Frame(env, "eef:left_eye", "site", 	heading=np.asarray([1, 0, 0]))
 	EEF_EYE_R	= Frame(env, "eef:right_eye", "site", 	heading=np.asarray([1, 0, 0]))
@@ -54,6 +73,7 @@ def main():
 	tgt_reach = TranslationalField(TARGET, tr_func=get_quadratic_func(k=3, s=5))
 	tgt_align = MisalignmentField(TARGET, al_func=get_quadratic_func(k=2, s=3), radii=[0.1, 0.3])
 	obs_avoid = TranslationalField(OBSTACLE, is_repulsive=True, tr_func=get_inverse_func(k=0.01), radii=[0.1, 0.2])
+	obs_avoid = TranslationalField(OBSTACLE2, is_repulsive=True, tr_func=get_inverse_func(k=0.001), radii=[0.05, 0.1])
 
 	###---- Eyes ----###
 	eye_align = MisalignmentField(TARGET, al_func=get_quadratic_func(k=1,s=2))
@@ -86,33 +106,31 @@ def main():
 
 	# plotter = bbr.visualizers.TouchPlotter(env, limit=0.3, title="Touch sensor points")
 
-	PLOT_STEP = 20
+	if PLOT_STEP is not None:
 	#plotter.plot_touch_sensors()
-	fig = plt.figure()
-	ax = fig.add_subplot(111, projection='3d')
-	_d = dict(
-		body_name="left_upper_arm", 
-		title="Left Hand Contact Forces",
-		fig=fig,
-		ax=ax,
-		#show_contact_points=True
-	)
+		fig = plt.figure()
+		ax = fig.add_subplot(111, projection='3d')
+		_d = dict(
+			body_name="left_upper_arm", 
+			title="Left Hand Contact Forces",
+			fig=fig,
+			ax=ax,
+			#show_contact_points=True
+		)
 
-
-
-	lhand_id = env.data.body("left_hand").id
-	for i in range(env.model.nu):
-		if env.model.actuator(i).name == "act:left_fingers":
-			print(f"LFingers actuators: {env.model.actuator(i).id}")
-			break
 	# finger range = -160 -> +8
 
 	## Grasp Reflex ##
-
 	grasp_reflex = GraspReflex(env, "left_hand", 
-					contact_force_threshold=0.1, contact_disp_threshold=0.003, contact_time_threshold=0.01, 
-					close_velocity=5, open_velocity=5, rest_velocity_coef=2)
-	grasp_reflex.store_rest_pose(np.asarray([-0.9,]))
+					contact_force_threshold=0.1, contact_disp_threshold=0.003,
+					palm_contact_time_threshold=0.1, finger_contact_time_threshold=1.0,
+					close_velocity=3, open_velocity=3, rest_velocity_coef=3, 
+					minimum_finger_contacts=3 if MIMo_VERSION == "v2" else 1)
+	
+	
+	grasp_reflex.store_rest_pose(REST_HAND)
+	grasp_reflex.store_open_pose(OPEN_HAND)
+	grasp_reflex.store_close_pose(CLOSED_HAND)
 
 
 	for step in range(N_STEPS):
@@ -120,11 +138,12 @@ def main():
 		ctrl = controller.step()
 
 		ctrl += grasp_reflex.step()
+		print(grasp_reflex.state)
 
 		obs, reward, done, trunc, info = env.step(ctrl)
 
 
-		if step % PLOT_STEP == 0:
+		if PLOT_STEP is not None and step % PLOT_STEP == 0:
 			# print(env.touch.sensor_outputs) # distributed across nearby sensors/ only nearest sensor
 			# It's NOT the contact point
 			
