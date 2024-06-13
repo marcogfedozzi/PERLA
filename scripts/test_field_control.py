@@ -124,7 +124,7 @@ def main():
 	grasp_reflex = GraspReflex(env, "left_hand", 
 					contact_force_threshold=0.1, contact_disp_threshold=0.003,
 					palm_contact_time_threshold=0.1, finger_contact_time_threshold=1.0,
-					close_velocity=3, open_velocity=3, rest_velocity_coef=3, 
+					close_velocity=5, open_velocity=5, rest_velocity_coef=5, 
 					minimum_finger_contacts=3 if MIMo_VERSION == "v2" else 1)
 	
 	
@@ -138,7 +138,6 @@ def main():
 		ctrl = controller.step()
 
 		ctrl += grasp_reflex.step()
-		print(grasp_reflex.state)
 
 		obs, reward, done, trunc, info = env.step(ctrl)
 
