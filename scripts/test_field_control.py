@@ -1,3 +1,4 @@
+import mujoco
 import gymnasium as gym
 import numpy as np
 from mimoEnv.envs.mimo_env import SCENE_DIRECTORY, DEFAULT_VISION_PARAMS
@@ -9,6 +10,18 @@ from babybotreprise.control.ik_control import MultiController
 from babybotreprise.control.utils import Frame, IndexGetter
 from babybotreprise.control.velfield import TMField, TranslationalField, MisalignmentField, get_linear_func, get_quadratic_func, get_cubic_func, get_inverse_func, get_proportional_func
 from babybotreprise.reflexes import GraspReflex
+
+import cv2 as cv
+
+import babybotreprise as bbr
+from babybotreprise.vision.types import DoGParams, GaborParams, GaussParams
+from math import ceil
+from mimoVision.vision import LogPolarVision, SimpleVision
+
+
+import torch
+device = "cuda" if torch.cuda.is_available() else "cpu"
+
 
 import matplotlib.pyplot as plt
 
@@ -28,6 +41,12 @@ else:
 	from mimoEnv.envs.custom import REST_HAND
 
 
+from babybotreprise.vision.utils import (
+		LOGPOLAR_VISION_PARAMS, CHROMA_PARAMS, ORIENTATION_PARAMS, 
+		MOTION_PARAMS, REC_SUPP_PARAMS, SALIENCY_SUPPRESSION_PARAMS,
+		show_rectangles
+)
+
 
 SELFBODY_XML = os.path.join(SCENE_DIRECTORY, "explore_scene" + ("_v2.xml" if MIMo_VERSION == "v2" else ".xml"))
 
@@ -38,9 +57,24 @@ dt: float = 0.002
 
 PLOT_STEP = None
 
+IS_LOGPOLAR = True
+
+
 def main():
+
+
+	if IS_LOGPOLAR:
+		VISION_PARAMS = LOGPOLAR_VISION_PARAMS
+		padding_mode = "toroidal"
+		vision_class = LogPolarVision
+		print("Using logpolar vision")
+	else:
+		VISION_PARAMS = DEFAULT_VISION_PARAMS
+		padding_mode = "replicate"
+		vision_class = SimpleVision
+
 	env: MIMoCustomEnv = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, 
-				vision_params=DEFAULT_VISION_PARAMS, vision_class=SimpleVision, 
+				vision_params=DEFAULT_VISION_PARAMS, vision_class=vision_class, 
 				proprio_params={'components': ['torque',]}, 
 				touch_params=TOUCH_PARAMS,
 				render_mode="human")
@@ -132,6 +166,20 @@ def main():
 	grasp_reflex.store_open_pose(OPEN_HAND)
 	grasp_reflex.store_close_pose(CLOSED_HAND)
 
+	## Visual Attention ##
+
+	
+	torch.autograd.set_grad_enabled(False)
+	
+	v1hs = bbr.vision.V1HS(padding_mode=padding_mode,
+						chroma_params=CHROMA_PARAMS,
+						orientation_params=ORIENTATION_PARAMS,
+						motion_params=MOTION_PARAMS,
+						recurrent_suppression_params=REC_SUPP_PARAMS,
+						saliency_suppression_params=SALIENCY_SUPPRESSION_PARAMS,
+						device=device,
+						dtype=torch.half if device == "cuda" else torch.float32
+	)
 
 	for step in range(N_STEPS):
 
@@ -140,6 +188,29 @@ def main():
 		ctrl += grasp_reflex.step()
 
 		obs, reward, done, trunc, info = env.step(ctrl)
+
+
+		## Attention Plotting ##
+
+		img = obs['eye_left']
+	
+		values, indexes, superimg = v1hs(img)
+
+		# WARN: atm does not work with polar mapping
+
+		w = VISION_PARAMS['eye_left']['width']
+		h = VISION_PARAMS['eye_left']['height']
+
+		selid, point = env.vision.get_3D_point(indexes[0,0], indexes[0,1], 'eye_left')
+
+		if selid == -1:
+			body_name = "None"
+		else:
+			body_name = env.model.body(env.model.geom(selid).bodyid).name
+			
+		print(f"{body_name}: POS({point})[{indexes[0]}]")
+		show_rectangles(img, values, indexes, border_len=SALIENCY_SUPPRESSION_PARAMS['params']['kernel_size']//2)
+
 
 
 		if PLOT_STEP is not None and step % PLOT_STEP == 0:
