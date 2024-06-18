@@ -1,0 +1,190 @@
+# class
+# step
+#    if single_tgt
+#       sampled_tgt = self.scheduler(obs)
+#       if sampled_tgt is not None
+#          for controller in self.controllers   
+#             controller.set_target(sampled_tgt)
+#    ...
+#   for sched in schedulers:
+#      sched.update(obs) # values to be updated at each step, not only if new target was found (e.g. previous img in V1HS)
+
+# The prereach uses a 'ik_control.MultiController' to move the head and arms
+# An external scheduler sets the targets for head, left hand, right hand
+# The scheduler also decided when a new target should be issued
+
+# NOTE: V1SH keeps track of the current and previous frames to compute motions, hence I need to update it at every step
+# oth
+
+# Scheduler 1:
+# - a target is determied using the 'vision.V1SH' (bottom-up) attentive system
+# - the same target is used for the head and both hands
+# - a new target is issued every N steps
+
+# Scheduler 2:
+# as Scheduler 1 except:
+# - every time a new target is issued there is a chance that a random one will be issued instead
+# NOTE: the random target is always within the limits of the workspace, but it might not be reachable by the arms
+# (found with random sampling in polar coordinates rougly centered on the torso)
+
+# Scheduler 3:
+# as Scheduler 2 except:
+# - targets might differ across EEFs
+# - every time a new target is issue, one of 4 scenarios might happen:
+# 	- all EEFs get the same target, defined by the 'vision.V1SH' system
+# 	- all EEFs get the same random target
+# 	- each EEF gets a different random target
+# 	- the head EEF gets a target defined by the 'vision.V1SH' system, while the hands get random targets
+
+from mimoEnv.envs import MIMoCustomEnv
+
+import babybotreprise as bbr
+from babybotreprise.control.target_scheduler import ComplexTargetScheduler
+from babybotreprise.control.utils import Frame, ControllableFrame
+import babybotreprise.control.velfield as vf
+
+from typing import Dict, List
+
+import numpy as np
+from numpy.typing import NDArray
+
+
+class PrereachingReflex:
+
+    SCHEDULER_TYPES = ['attention', 'random', 'random_separate', 'complex']
+    HANDEDNESS      = ['left', 'right', 'both']
+    EYE_DOMINANCE   = ['left', 'right']
+    DEFAULT_COMPLEX_SCHEDULER_WEIGHTS = np.array([0.5, 0.2, 0.1, 0.2])
+
+    _default_rand_sched_params = dict(center=np.array([0.0, 0.0, 0.2]),
+			polar_aperture=np.pi/3, azimuth_aperture=np.pi/8, radius=0.3, 
+			num_points=-1)
+
+    def __init__(self, env: MIMoCustomEnv, period: float, head_target_name: str,
+                left_hand_target_name: str | None = None, right_hand_target_name: str | None = None,
+                handedness: str = 'left', dominant_eye: str = 'left',
+                scheduler_type: str = 'attention', complex_sched_weights: NDArray = DEFAULT_COMPLEX_SCHEDULER_WEIGHTS,
+                hand_obstacle_names: List[str] = []):
+        
+        assert scheduler_type in self.SCHEDULER_TYPES, f"Invalid scheduler type: {scheduler_type}; expected one of {self.SCHEDULER_TYPES}"
+        assert handedness in self.HANDEDNESS, f"Invalid handedness: {handedness}; expected one of {self.HANDEDNESS}"
+        assert dominant_eye in self.EYE_DOMINANCE, f"Invalid dominant eye: {dominant_eye}; expected one of {self.EYE_DOMINANCE}"
+        assert complex_sched_weights.shape == (4,), f"Invalid complex scheduler weights shape: {complex_sched_weights.shape}; expected (4,)"
+        
+        self.env = env
+        self.period = period
+
+        self.HEAD_SUBSET = ['head', 'left_eye', 'right_eye']
+        self.HAND_SUBSET = []
+
+        ### WARN: strong precedence effect
+        # the second arm control essentially fails/ is too slow
+        # Why? Is it a problem at the control level or on this implementation?
+        # Check with test_field_control direct control
+        
+        if handedness == 'right' or handedness == 'both':
+            self.HAND_SUBSET.append('right_hand')
+        if handedness == 'left' or handedness == 'both':
+            self.HAND_SUBSET.append('left_hand')
+
+        # ---- Targets ----- #        
+        self.head_target_name = head_target_name
+        self.num_controllers = 1
+
+        if scheduler_type in ['attention', 'random']:
+            self.left_hand_target_name = head_target_name   if handedness != 'right' else None
+            self.right_hand_target_name = head_target_name  if handedness != 'left'  else None
+            print(f"WARN: using the same target for {handedness} hand{'s' if handedness == 'both' else ''} and head")
+        else:
+            assert handedness != 'left' or left_hand_target_name is not None, "Left hand target name must be provided"
+            assert handedness != 'right' or right_hand_target_name is not None, "Right hand target name must be provided"
+
+            self.left_hand_target_name = left_hand_target_name
+            self.right_hand_target_name = right_hand_target_name
+
+            self.num_controllers = 2
+
+            if handedness == 'both':
+                if left_hand_target_name is None and right_hand_target_name is None:
+                    assert False, "At least one hand target names must be provided if handedness is 'both'"
+
+                elif left_hand_target_name is None:
+                    self.left_hand_target_name = right_hand_target_name
+
+                elif right_hand_target_name is None:
+                    self.right_hand_target_name = left_hand_target_name
+
+                else:
+                    self.num_controllers = 3
+
+        self.targets: Dict[str, ControllableFrame] = {}
+        self.targets['head'] = ControllableFrame(env, head_target_name, "body")
+        if handedness == 'right' or handedness == 'both':
+            self.targets['right_hand'] = ControllableFrame(env, self.right_hand_target_name, "body")
+        if handedness == 'left' or handedness == 'both':
+            self.targets['left_hand'] = ControllableFrame(env, self.left_hand_target_name, "body")
+        
+        # ----- Obstacles ----- #
+        self.hand_obstacles = [Frame(env, name, "body") for name in hand_obstacle_names]
+
+        # ----- Scheduler ----- #
+        attn_params = dict(dominant_eye=dominant_eye+'_eye')
+        self.complex_sched_weights = complex_sched_weights
+
+        if scheduler_type == 'attention':
+            self.complex_sched_weights = [1, 0, 0, 0]
+        elif scheduler_type == 'random':
+            self.complex_sched_weights = [0, 1, 0, 0]
+        elif scheduler_type == 'random_separate':
+            self.complex_sched_weights = [0, 0, 1, 0]
+        
+        self._scheduler = ComplexTargetScheduler(env=env, period=period, 
+                                                weights=self.complex_sched_weights, 
+                                                num_controllers=self.num_controllers, 
+                                                rand_params=self._default_rand_sched_params,
+                                                attn_params=attn_params)
+
+        # ----- EEFs ----- #
+        self.eefs = {h: Frame(env, f"eef:{h}", "site", heading=np.asarray([1, 0, 0])) for h in self.HEAD_SUBSET}
+        self.eefs.update({h: Frame(env, f"eef:{h}", "site", heading=np.asarray([0, (-1)**('right' in h), 0])) for h in self.HAND_SUBSET})
+
+        # ----- Fields ----- #
+        self.fields = {}
+        # Eyes + Head
+        self.fields.update({h:
+            [
+            vf.MisalignmentField(self.targets['head'], al_func=vf.get_quadratic_func(k=1, s=2)),
+            ]
+            for h in self.HEAD_SUBSET})
+        
+        # Arm(s) attraction + alignment to target
+        self.fields.update(
+            {h: 
+                [
+                vf.TranslationalField(self.targets[h], tr_func=vf.get_quadratic_func(k=3, s=5)), 
+                vf.MisalignmentField(self.targets[h],  al_func=vf.get_quadratic_func(k=2, s=4), radii=[0.1, 0.3]),
+                *[vf.TranslationalField(o, is_repulsive=True, tr_func=vf.get_inverse_func(k=0.01), radii=[0.1, 0.3]) for o in self.hand_obstacles],
+                ]
+                for h in self.HAND_SUBSET
+            }
+        )
+
+        # ----- Controller ----- #
+        self.controller = bbr.control.ik_control.MultiController(env)
+
+        for h in self.HEAD_SUBSET:
+            self.controller.add_controller(frame=self.eefs[h], subtree_type=h, fields=self.fields[h])
+        
+        for h in self.HAND_SUBSET:
+            self.controller.add_controller(frame=self.eefs[h], subtree_type=h.replace('hand', 'arm'), fields=self.fields[h])
+
+
+
+    def step(self, obs: NDArray) -> NDArray:
+
+        sampled_tgt = self._scheduler(obs)
+        if sampled_tgt is not None:
+            for (target, s_tgt) in zip(self.targets.values(), sampled_tgt):
+                target.xpos = s_tgt
+
+        return self.controller.step()

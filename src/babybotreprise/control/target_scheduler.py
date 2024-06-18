@@ -1,0 +1,251 @@
+import mujoco
+# V1SH
+import torch
+from mimoEnv.envs.mimo_env import DEFAULT_VISION_PARAMS
+from mimoEnv.envs import MIMoCustomEnv
+from mimoVision.vision import LogPolarVision, SimpleVision
+
+import babybotreprise as bbr
+from babybotreprise.vision.utils import (
+		LOGPOLAR_VISION_PARAMS, CHROMA_PARAMS, ORIENTATION_PARAMS, 
+		MOTION_PARAMS, REC_SUPP_PARAMS, SALIENCY_SUPPRESSION_PARAMS,
+		show_rectangles
+)
+
+from typing import Dict
+
+import numpy as np
+from numpy.typing import NDArray
+import time
+
+from abc import ABC, abstractmethod
+
+class TargetScheduler:
+	class Timer:
+		def __init__(self, period: float):
+			self.period = period
+			self.time = 0
+
+		# Init the time the first time it is called
+		def reset_timer(self):
+			self.time = time.time()
+
+		def __call__(self):
+			return time.time() - self.time > self.period
+		
+	def __init__(self, env: MIMoCustomEnv, period: float):
+		self.env = env
+		self.period = period
+
+		self._timer = self.Timer(period)
+	
+	def __call__(self, obs) -> NDArray | None:
+
+		if not self._timer():
+			self._update(obs)
+			return None
+		
+		out = self._exec(obs)
+		self._timer.reset_timer()
+		return out
+	
+	def _exec(self, obs) -> NDArray: 
+		pass
+
+	def _update(self, obs):
+		pass
+
+class AttentionTargetScheduler(TargetScheduler):
+	def __init__(self, 
+			env: MIMoCustomEnv, 
+			period: float,
+			dominant_eye: str = "eye_left"):
+
+		super().__init__(env, period)
+
+		device = "cuda" if torch.cuda.is_available() else "cpu"
+		self.is_logpolar = env.VisionClass == LogPolarVision
+		self.vision_params = env.vision_params
+
+		assert dominant_eye in ["eye_left", "eye_right", "left", "right", "left_eye", "right_eye"], f"Invalid dominant eye: {dominant_eye}"
+
+		self.dominant_eye = "eye_left" if "left" in dominant_eye else "eye_right"
+
+		if self.is_logpolar:
+			padding_mode = "toroidal"
+		else:
+			padding_mode = "replicate"
+		
+		# WARN: remember this is active when you'll start the learning process!
+		torch.autograd.set_grad_enabled(False)
+		
+		self.v1hs = bbr.vision.V1HS(padding_mode=padding_mode,
+						chroma_params=CHROMA_PARAMS,
+						orientation_params=ORIENTATION_PARAMS,
+						motion_params=MOTION_PARAMS,
+						recurrent_suppression_params=REC_SUPP_PARAMS,
+						saliency_suppression_params=SALIENCY_SUPPRESSION_PARAMS,
+						device=device,
+						dtype=torch.half if device == "cuda" else torch.float32
+		)
+	
+	def _exec(self, obs) -> NDArray:
+		"""Use V1SH to find the most salient point in the dominant eye's view, then return its 3D position.
+		
+		This function returns a valid result only every 'period' seconds; otherwise returns None.
+		"""
+
+		img  = obs[self.dominant_eye]
+
+		_, indexes, __ = self.v1hs(img)
+
+		_, point = self.env.vision.get_3D_point(indexes[0,0], indexes[0,1], self.dominant_eye)
+
+
+		return point # [3,]
+	
+	def _update(self, obs):
+		"""Set te current observation as the previous image in the V1HS system."""
+
+		img = obs[self.dominant_eye]
+		self.v1hs.set_previous_image(img)
+	
+class RandomTargetScheduler(TargetScheduler):
+	def __init__(self, env: MIMoCustomEnv, period: float,
+			  center: NDArray,
+			  polar_aperture: float, azimuth_aperture: float, radius: float,
+			  min_radius: float = 0.2, num_points: int = 1):
+		super().__init__(env, period)
+
+		self.center = center
+		self.poap 	= polar_aperture
+		self.azap 	= azimuth_aperture
+		self.r 		= radius
+		self.MIN_RADIUS = min_radius
+		self.N = num_points
+
+	
+	def _exec(self, obs) -> NDArray:
+		"""Return a random target within the workspace.
+		The target is generated in the spherical segment starting from the center and with the 
+		given aperture and radius.
+
+		NOTE: remember axes orientation is x: front, y: left, z: up;
+		
+		This function returns a valid result only every 'period' seconds; otherwise returns None.
+		"""
+
+		point = np.zeros((self.N, 3), dtype=np.float64)
+
+		# Generate random target
+		polar = np.random.uniform(-self.poap, self.poap, self.N)
+		azimuth = np.random.uniform(-self.azap+np.pi/2, self.azap+np.pi/2, self.N)
+		radius = np.random.uniform(self.MIN_RADIUS, self.r, self.N)
+
+		print(f"polar: {polar}, azimuth: {azimuth}, radius: {radius}") # DEBUG
+
+		# Convert to cartesian
+		point[:, 0] = radius * np.sin(azimuth) * np.cos(polar)
+		point[:, 1] = radius * np.sin(azimuth) * np.sin(polar)
+		point[:, 2] = radius * np.cos(azimuth)
+
+		point += self.center
+
+		return point
+
+
+class RandAttnTargetScheduler(TargetScheduler):
+	def __init__(self, env: MIMoCustomEnv, period: float, p: float,
+			rand_params: Dict, attn_params: Dict):
+		"""
+		p: chance of generating a random target [0,1];
+		"""
+
+		assert 0 <= p <= 1, f"Invalid probability: {p}"
+
+		super().__init__(env, period)
+		self.p = p
+		self.rand = RandomTargetScheduler(env, period=period, **rand_params)
+		self.attn = AttentionTargetScheduler(env, period=period, **attn_params)
+
+	def _exec(self, obs) -> NDArray:
+		"""Return a random target within the workspace with probability p, otherwise return the most salient point.
+		
+		This function returns a valid result only every 'period' seconds; otherwise returns None.
+		"""
+
+		if np.random.rand() < self.p:
+			return self.rand._exec(obs)
+		else:
+			return self.attn._exec(obs)
+	
+	def _update(self, obs):
+		self.rand._update(obs)
+		self.attn._update(obs)
+
+class ComplexTargetScheduler(TargetScheduler):
+	"""
+	Complex target scheduler that can return:
+	- a single target from the attention system, 
+	- a single target from the random system,
+	- N random targets from the random system,
+	- the first target from the attention system and the rest from the random system.
+	"""
+
+	def __init__(self, env: MIMoCustomEnv, period: float, weights: NDArray | None, num_controllers: int,
+			rand_params: Dict, attn_params: Dict):
+		
+		super().__init__(env, period)
+
+		assert weights is None or len(weights) == 4, "Invalid number of weights"
+		self.weights = weights / np.sum(weights)
+		self.num_controllers = num_controllers
+		
+		rand_params['num_points'] = num_controllers
+		self.rand = RandomTargetScheduler(env, period=period, **rand_params)
+
+		self.attn = AttentionTargetScheduler(env, period=period, **attn_params)
+		self._foos = [
+			self._get_single_attention_target, 
+			self._get_single_random_target, 
+			self._get_mulitple_random_targets, 
+			self._get_first_attn_then_rand
+		]
+
+	def _exec(self, obs) -> NDArray:
+		c = np.random.choice(4, p=self.weights)
+		foo = self._foos[c]
+
+		return foo(obs)
+
+	def _update(self, obs):
+		self.rand._update(obs)
+		self.attn._update(obs)
+	
+	def _get_single_attention_target(self, obs) -> NDArray:
+		"""Get a single target from the attention system and tile it to match the number of controllers."""
+
+		print("Attention") # DEBUG
+		return np.tile(self.attn._exec(obs), (self.num_controllers, 1))
+	
+	def _get_single_random_target(self, obs) -> NDArray:
+		"""Get a single target from the random system and tile it to match the number of controllers."""
+
+		print("Random") # DEBUG
+		return np.tile(self.rand._exec(obs)[0], (self.num_controllers, 1)) # get only one point from the N generated
+	
+	def _get_mulitple_random_targets(self, obs) -> NDArray:
+		"""Get N random targets from the random system."""
+
+		print("Multiple Random") # DEBUG
+		return self.rand._exec(obs)
+	
+	def _get_first_attn_then_rand(self, obs) -> NDArray:
+		"""Get the first target from the attention system and the rest from the random system."""
+
+		print("Attn+Rand") # DEBUG
+		out = np.zeros((self.num_controllers, 3), dtype=np.float64)
+		out[0] = self.attn._exec(obs)
+		out[1:] = self.rand._exec(obs)[1:]
+		
+		return out

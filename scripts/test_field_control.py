@@ -7,14 +7,11 @@ from mimoEnv.envs.custom import MIMoCustomEnv
 import os
 
 from babybotreprise.control.ik_control import MultiController
-from babybotreprise.control.utils import Frame, IndexGetter
+from babybotreprise.control.utils import Frame, ControllableFrame
 from babybotreprise.control.velfield import TMField, TranslationalField, MisalignmentField, get_linear_func, get_quadratic_func, get_cubic_func, get_inverse_func, get_proportional_func
 from babybotreprise.reflexes import GraspReflex
 
-import cv2 as cv
-
 import babybotreprise as bbr
-from babybotreprise.vision.types import DoGParams, GaborParams, GaussParams
 from math import ceil
 from mimoVision.vision import LogPolarVision, SimpleVision
 
@@ -74,7 +71,7 @@ def main():
 		vision_class = SimpleVision
 
 	env: MIMoCustomEnv = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, 
-				vision_params=DEFAULT_VISION_PARAMS, vision_class=vision_class, 
+				vision_params=VISION_PARAMS, vision_class=vision_class, 
 				proprio_params={'components': ['torque',]}, 
 				touch_params=TOUCH_PARAMS,
 				render_mode="human")
@@ -93,13 +90,16 @@ def main():
 	##---- 1. Create frames ----##
 	
 	EEF 		= Frame(env, "eef:left_hand", "site", 	heading=np.asarray([0, 1, 0]))
-	TARGET 		= Frame(env, "red_sphere", "body")
+	#TARGET 		= Frame(env, "red_sphere", "body")
+	TARGET 		= ControllableFrame(env, "hand_target", "body")
 	OBSTACLE	= Frame(env, "left_upper_leg", "body")
 	OBSTACLE2	= Frame(env, "green_sphere_obstacle", "body")
 
 	EEF_EYE_L	= Frame(env, "eef:left_eye", "site", 	heading=np.asarray([1, 0, 0]))
 	EEF_EYE_R	= Frame(env, "eef:right_eye", "site", 	heading=np.asarray([1, 0, 0]))
 	EEF_HEAD	= Frame(env, "eef:head", "site", 		heading=np.asarray([1, 0, 0]))
+
+	TARGET.xpos = np.array([0.3, 0.1, 0.2])
 
 	##---- 2. Create fields ----##
 
@@ -181,6 +181,7 @@ def main():
 						dtype=torch.half if device == "cuda" else torch.float32
 	)
 
+
 	for step in range(N_STEPS):
 
 		ctrl = controller.step()
@@ -197,20 +198,20 @@ def main():
 		values, indexes, superimg = v1hs(img)
 
 		# WARN: atm does not work with polar mapping
-
-		w = VISION_PARAMS['eye_left']['width']
-		h = VISION_PARAMS['eye_left']['height']
-
-		selid, point = env.vision.get_3D_point(indexes[0,0], indexes[0,1], 'eye_left')
-
-		if selid == -1:
-			body_name = "None"
-		else:
-			body_name = env.model.body(env.model.geom(selid).bodyid).name
+		if len(indexes) > 0:
 			
-		print(f"{body_name}: POS({point})[{indexes[0]}]")
-		show_rectangles(img, values, indexes, border_len=SALIENCY_SUPPRESSION_PARAMS['params']['kernel_size']//2)
+			selid, point = env.vision.get_3D_point(indexes[0,0], indexes[0,1], 'eye_left')
 
+			if selid == -1:
+				body_name = "None"
+			else:
+				body_name = env.model.body(env.model.geom(selid).bodyid).name
+		
+			print(f"{body_name}: POS({point})[{indexes[0]}]")
+			TARGET.xpos = 0.9*TARGET.xpos + 0.1*point
+			
+		show_rectangles(img, values, indexes, border_len=SALIENCY_SUPPRESSION_PARAMS['params']['kernel_size']//2)
+		print(f"{EEF.xpos=} {np.linalg.norm(EEF.xpos)} {np.linalg.norm(TARGET.xpos - EEF.xpos)}")
 
 
 		if PLOT_STEP is not None and step % PLOT_STEP == 0:

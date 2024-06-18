@@ -32,6 +32,16 @@ class Frame:
 		self._get_jac(jacp=self._jac[:3], jacr=self._jac[3:])
 		return self._jac
 	
+	@xpos.setter
+	def xpos(self, value: NDArray):
+		raise AttributeError("xpos is read-only")
+	@xmat.setter
+	def xmat(self, value: NDArray):
+		raise AttributeError("xmat is read-only")
+	@jac.setter
+	def jac(self, value: NDArray):
+		raise AttributeError("jac is read-only")
+	
 	def frame_getter(self):
 		"""Returns a function that retrieves the frame of the given type and name from the environment.
 		
@@ -60,12 +70,37 @@ class Frame:
 
 		return _get_xpos, _get_xmat, _get_jac
 
+class ControllableFrame(Frame):
+	def __init__(self, env: me.MIMoEnv, name: str, ftype: str, heading: NDArray = np.asarray([1, 0, 0])):
+		self.body_id = env.model.body(name).id
+		self.mocap_id = env.model.body_mocapid[self.body_id]
+
+		assert self.mocap_id >= 0, f"Body <{name}> is not a mocap body"
+
+		super().__init__(env, name, ftype, heading)
+
+	@property
+	def xpos(self) -> NDArray:
+		return self.env.data.xpos[self.body_id]
+
+	@xpos.setter
+	def xpos(self, xpos: NDArray):
+		self.env.data.mocap_pos[self.mocap_id] = xpos
+
+	@property
+	def xmat(self) -> NDArray:
+		return self.env.data.xmat[self.body_id]
+	
+	@xmat.setter
+	def xmat(self, xmat: NDArray):
+		self.env.data.mocap_quat[self.mocap_id] = xmat
+
 
 class IndexGetter:
-	SUBTREE_TYPES = ["arm", "arm_left", "arm_right", "eye", "eye_left", "eye_right", "head", "anything", "nothing"] # TODO: add others
+	SUBTREE_TYPES = ["arm", "arm_left", "left_arm", "arm_right", "right_arm", "eye", "eye_left", "left_eye", "eye_right", "right_eye", "head", "anything", "nothing"] # TODO: add others
 	
 	def __init__(self, model: mujoco.MjModel):
-		self.model = model
+		self.model = model 
 
 	def __call__(self, subtree_type=None, root_body_id=None, check_constraints: bool = True, include_root: bool = True) -> Dict[str, NDArray]:
 		
@@ -136,15 +171,15 @@ class IndexGetter:
 	def _get_predef_filter(cls, subtree_type: str) -> callable:
 		if subtree_type == "arm":
 			return cls._joint_is_arm
-		elif subtree_type == "arm_left":
+		elif subtree_type in ["arm_left", "left_arm"] :
 			return lambda j: cls._joint_is_arm(j, "left")
-		elif subtree_type == "arm_right":
+		elif subtree_type in ["arm_right", "right_arm"]:
 			return lambda j: cls._joint_is_arm(j, "right")
 		elif subtree_type == "eye":
 			return cls._joint_is_eye
-		elif subtree_type == "eye_left":
+		elif subtree_type in ["eye_left", "left_eye"]:
 			return partial(cls._joint_is_eye, side='left')
-		elif subtree_type == "eye_right":
+		elif subtree_type in ["eye_right", "right_eye"]:
 			return partial(cls._joint_is_eye, side='right')
 		elif subtree_type == "head":
 			return partial(cls._joint_is_head, eyes=False)

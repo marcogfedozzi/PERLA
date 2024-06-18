@@ -5,7 +5,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from functools import partial
-from babybotreprise.control.utils import Frame
+from babybotreprise.control.utils import Frame, ControllableFrame
 
 
 class VField():

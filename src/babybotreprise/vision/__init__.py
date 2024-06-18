@@ -1,4 +1,4 @@
 __all__ = ['filters', 'utils']
 
-from .filters import *
+from .v1sh import V1HS
 from .utils import *

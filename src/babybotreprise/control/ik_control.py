@@ -6,6 +6,7 @@ from babybotreprise.control.utils import IndexGetter
 
 from typing import Dict
 
+# TODO: add utility func to update the target position
 class IKController:
 
 	def __init__(self, env: me.MIMoEnv, eef: EEFPoint, subtree_type: str):
