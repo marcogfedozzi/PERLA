@@ -59,13 +59,15 @@ class AttentionTargetScheduler(TargetScheduler):
 	def __init__(self, 
 			env: MIMoCustomEnv, 
 			period: float,
-			dominant_eye: str = "eye_left"):
+			dominant_eye: str = "eye_left", 
+			default_target: NDArray = np.array([0.2, 0.0, 0.25])):
 
 		super().__init__(env, period)
 
 		device = "cuda" if torch.cuda.is_available() else "cpu"
 		self.is_logpolar = env.VisionClass == LogPolarVision
 		self.vision_params = env.vision_params
+		self.default_target = default_target
 
 		assert dominant_eye in ["eye_left", "eye_right", "left", "right", "left_eye", "right_eye"], f"Invalid dominant eye: {dominant_eye}"
 
@@ -97,7 +99,14 @@ class AttentionTargetScheduler(TargetScheduler):
 
 		img  = obs[self.dominant_eye]
 
-		_, indexes, __ = self.v1hs(img)
+		out = self.v1hs(img)
+		if out is None:
+			return self.default_target
+		
+		_, indexes, __ = out
+
+		if indexes.shape[0] == 0:
+			return self.default_target
 
 		_, point = self.env.vision.get_3D_point(indexes[0,0], indexes[0,1], self.dominant_eye)
 

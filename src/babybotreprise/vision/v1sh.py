@@ -232,6 +232,7 @@ class V1HS():
         
         if self.previous_image is None:
             self.previous_image = img.clone()
+            return None
 
         # Create super image as large as the smallest downsampled image
         # to this image will be added all the filtered images, reshaped appropriately

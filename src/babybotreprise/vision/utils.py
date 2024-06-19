@@ -9,7 +9,7 @@ LOGPOLAR_VISION_PARAMS = {
 	"eye_right":    {"width": 256, "height": 256, 'maxRadius': 128},
 }
 
-NUM_THETAS = 4
+NUM_THETAS = 8
 CHROMA_PARAMS = dict(
 	weight=1.0,
 	params=DoGParams(
