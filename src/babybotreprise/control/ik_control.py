@@ -126,6 +126,6 @@ class MultiController:
 
 		ctrl = np.zeros((self.env.model.nu), dtype=np.float64)
 		for cntrlr in self.controllers:
-			qvel[self._indexes['dof_ids']] = np.clip(ctrl[self._indexes['actuator_ids']], self.ranges[:,0], self.ranges[:,1])
 			ctrl += cntrlr.step(qvel)
+			qvel[self._indexes['dof_ids']] = np.clip(ctrl[self._indexes['actuator_ids']], self.ranges[:,0], self.ranges[:,1])
 		return ctrl
