@@ -51,8 +51,9 @@ SALIENCY_SUPPRESSION_PARAMS = dict(
 )
 
 
-def show_rectangles(img: NDArray, values: NDArray, indexes: NDArray, border_len=3):
+def show_rectangles(img: NDArray, indexes: NDArray, border_len=3, values: NDArray | np.float64 = 0.0,):
 	img = img.copy()
+	indexes = np.atleast_2d(indexes)
 
 	for idx in indexes:
 		x, y = idx
@@ -64,3 +65,4 @@ def show_rectangles(img: NDArray, values: NDArray, indexes: NDArray, border_len=
 
 	cv.imshow("rectangles", cv.cvtColor(img, cv.COLOR_RGB2BGR))
 	cv.waitKey(1)
+	  

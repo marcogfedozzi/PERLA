@@ -60,7 +60,9 @@ class AttentionTargetScheduler(TargetScheduler):
 			env: MIMoCustomEnv, 
 			period: float,
 			dominant_eye: str = "eye_left", 
-			default_target: NDArray = np.array([0.2, 0.0, 0.25])):
+			default_target: NDArray = np.array([0.2, 0.0, 0.25]),
+			min_distance: float = 0.1,
+			max_distance: float = 0.8,):
 
 		super().__init__(env, period)
 
@@ -68,6 +70,9 @@ class AttentionTargetScheduler(TargetScheduler):
 		self.is_logpolar = env.VisionClass == LogPolarVision
 		self.vision_params = env.vision_params
 		self.default_target = default_target
+
+		self.min_distance = min_distance
+		self.max_distance = max_distance
 
 		assert dominant_eye in ["eye_left", "eye_right", "left", "right", "left_eye", "right_eye"], f"Invalid dominant eye: {dominant_eye}"
 
@@ -110,8 +115,25 @@ class AttentionTargetScheduler(TargetScheduler):
 
 		_, point = self.env.vision.get_3D_point(indexes[0,0], indexes[0,1], self.dominant_eye)
 
+		point = self._bind_point(point)
 
 		return point # [3,]
+
+	def _bind_point(self, point: NDArray) -> NDArray:
+		"""If the point is too close or too far from the head, return the closest valid point."""
+
+		# Distance from target to between the eyes
+		d = point - self.env.data.site('eef:head').xpos
+		d_norm = np.linalg.norm(d)
+
+		if d_norm < self.min_distance:
+			return d / d_norm * self.min_distance + self.env.data.site('eef:head').xpos
+	
+		if d_norm > self.max_distance:
+			return d / d_norm * self.max_distance + self.env.data.site('eef:head').xpos
+		
+		return point
+
 	
 	def _update(self, obs):
 		"""Set te current observation as the previous image in the V1HS system."""

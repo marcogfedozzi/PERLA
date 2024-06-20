@@ -210,7 +210,7 @@ def main():
 			print(f"{body_name}: POS({point})[{indexes[0]}]")
 			TARGET.xpos = 0.9*TARGET.xpos + 0.1*point
 			
-		show_rectangles(img, values, indexes, border_len=SALIENCY_SUPPRESSION_PARAMS['params']['kernel_size']//2)
+		show_rectangles(img, indexes, border_len=SALIENCY_SUPPRESSION_PARAMS['params']['kernel_size']//2)
 		print(f"{EEF.xpos=} {np.linalg.norm(EEF.xpos)} {np.linalg.norm(TARGET.xpos - EEF.xpos)}")
 
 
