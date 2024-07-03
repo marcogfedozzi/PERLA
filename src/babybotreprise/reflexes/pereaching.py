@@ -41,7 +41,7 @@ from mimoEnv.envs import MIMoCustomEnv
 import babybotreprise as bbr
 from babybotreprise.control.target_scheduler import ComplexTargetScheduler
 from babybotreprise.control.utils import Frame, ControllableFrame
-import babybotreprise.control.velfield as vf
+import babybotreprise.control.forcefield as vf
 
 from typing import Dict, List
 
@@ -151,21 +151,24 @@ class PrereachingReflex:
         # ----- Fields ----- #
         self.fields = {}
         # Eyes + Head
+        self.fields.update({"head": [vf.MisalignmentField(self.targets['head'], al_func=vf.get_quadratic_func(k=1, s=2)),]})
+
         self.fields.update({h:
             [
-            vf.MisalignmentField(self.targets['head'], al_func=vf.get_quadratic_func(k=1, s=2)),
+                vf.MisalignmentField(self.targets['head'], al_func=vf.get_quadratic_func(k=0.1, s=3, max=0.1)),
             ]
-            for h in self.HEAD_SUBSET})
+            for h in ('left_eye','right_eye')
+            }
+        )
         
         # Arm(s) attraction + alignment to target
-        self.fields.update(
-            {h: 
-                [
-                vf.TranslationalField(self.targets[h], tr_func=vf.get_quadratic_func(k=3, s=5)), 
-                vf.MisalignmentField(self.targets[h],  al_func=vf.get_quadratic_func(k=2, s=4), radii=[0.1, 0.3]),
-                *[vf.TranslationalField(o, is_repulsive=True, tr_func=vf.get_inverse_func(k=0.01), radii=[0.1, 0.3]) for o in self.hand_obstacles],
-                ]
-                for h in self.HAND_SUBSET
+        self.fields.update({h: 
+            [
+                vf.TranslationalField(self.targets[h], tr_func=vf.get_linear_func(k=20, min=0.2)), 
+                vf.MisalignmentField(self.targets[h],  al_func=vf.get_quadratic_func(k=0.5, s=1), radii=[0.1, 0.3]),
+                *[vf.TranslationalField(o, is_repulsive=True, tr_func=vf.get_inverse_func(k=1), radii=[0.05, 0.2]) for o in self.hand_obstacles],
+            ]
+            for h in self.HAND_SUBSET
             }
         )
 

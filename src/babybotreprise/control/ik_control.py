@@ -6,7 +6,6 @@ from babybotreprise.control.utils import IndexGetter
 
 from typing import Dict
 
-# TODO: add utility func to update the target position
 class IKController:
 
 	def __init__(self, env: me.MIMoEnv, eef: EEFPoint, subtree_type: str):
@@ -29,7 +28,7 @@ class IKController:
 		self.UA[self._indexes['dof_ids'],self._indexes['dof_ids']] = 0
 
 
-	def step(self, qvel = None):	
+	def step(self, qfrc = None):	
 		# 1. compute underactuation
 		# 2. compute jacobian of total fields
 		# 3. exhaust dofs
@@ -39,14 +38,11 @@ class IKController:
 		Q = np.eye(self.model.nv)
 
 		## ---- Underactuation ---- ##
-		qvel = self.data.qvel if qvel is None else qvel
-		y, Q = self.underactuation(qvel)
+		qfrc = self.data.qfrc_applied if qfrc is None else qfrc
+		y, Q = self.underactuation(qfrc)
 
 		## ---- Field effects ---- ##
 		y, Q = self.field_effects(y, Q)
-
-		## ---- Exhaust dofs ---- ##
-		# skip
 
 		ctrl = np.zeros((self.model.nu), dtype=np.float64) # control signal without uncontrolled joints
 		ctrl[self._indexes['actuator_ids']] = y[self._indexes['dof_ids']] # control signal
@@ -54,10 +50,10 @@ class IKController:
 		return ctrl
 
 		
-	def underactuation(self, qvel):
+	def underactuation(self, qfrc):
 		"""Add uncontrolled velocities to output velocity vector."""
 
-		y = self.UA @ qvel
+		y = self.UA @ qfrc
 
 		Q = np.eye(self.model.nv) - self.UA
 
@@ -67,15 +63,8 @@ class IKController:
 		xdot = self.eef.compute_effect()  # get velocity in SE(3) space
 		J = self.eef.point.jac
 
-		y = y + Q @ np.linalg.pinv(J @ Q) @ (xdot - J @ y)
-		Q = Q @ (np.eye(self.model.nv) - np.linalg.pinv(J @ Q) @ (J @ Q))
-
-		return y, Q
-
-	def exhaust_dofs(self, y,  Q):
-		J = np.eye(self.model.nv)
-
-		y = y - Q @ np.linalg.pinv(Q) @ y
+		y = y + Q @ (J @ Q).T @ (xdot - J @ y)
+		Q = Q @ (np.eye(self.model.nv) - (J @ Q).T @ (J @ Q))
 
 		return y, Q
 
@@ -122,10 +111,10 @@ class MultiController:
 		did in the meantime, effectively lagging behind). 
 		"""
 		
-		qvel = self.env.data.qvel
+		qfrc = self.env.data.qfrc_applied
 
 		ctrl = np.zeros((self.env.model.nu), dtype=np.float64)
 		for cntrlr in self.controllers:
-			ctrl += cntrlr.step(qvel)
-			qvel[self._indexes['dof_ids']] = np.clip(ctrl[self._indexes['actuator_ids']], self.ranges[:,0], self.ranges[:,1])
+			ctrl += cntrlr.step(qfrc)
+			qfrc[self._indexes['dof_ids']] = np.clip(ctrl[self._indexes['actuator_ids']], self.ranges[:,0], self.ranges[:,1])
 		return ctrl

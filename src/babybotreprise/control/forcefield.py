@@ -8,7 +8,7 @@ from functools import partial
 from babybotreprise.control.utils import Frame, ControllableFrame
 
 
-class VField():
+class FField():
     """This class represents a vectorial field generated around a central point in SE(3).
     
     The effect of the field can be sampled at a specific point by calling the class (__call__).
@@ -107,23 +107,33 @@ class VField():
         return self.c * self.a * self._get_error(point)
 
 
-TranslationalField  = partial(VField, is_translational=True, is_alignment=False)
+TranslationalField  = partial(FField, is_translational=True, is_alignment=False)
 
-MisalignmentField   = partial(VField, is_translational=False, is_alignment=True)
+MisalignmentField   = partial(FField, is_translational=False, is_alignment=True)
 
-TMField             = partial(VField, is_translational=True, is_alignment=True)
+TMField             = partial(FField, is_translational=True, is_alignment=True)
 
-def get_proportional_func(k: float = 1.0, pow: float = 1.0, s: float = 1.0) -> NDArray:
+def get_proportional_func(k: float = 1.0, pow: float = 1.0, s: float = 1.0, min: float = None, max: float = None, thresh: float = 1e-3) -> NDArray:
+
+    # Only add clipping if min or max are specified, otherwise save computation
+    # Note that I have to add clipping to the magnitude, before multiplying by the versor
+    if min is None and max is None:
+        magnitude = lambda d: (s*d)**pow
+    else:
+        if max is None: max = np.inf
+        if min is None: min = 0.0
+
+        magnitude = lambda d: np.clip((s*d)**pow, min, max)
 
     def func(x: NDArray) -> NDArray:
         d = np.linalg.norm(x)
 
-        if d < 1e-3:
+        if d < thresh:
             return np.zeros_like(x)
         n = x/d
 
-        return k * n * (s*d)**pow
-
+        return k * n * magnitude(d)
+    
     return func
 
 get_linear_func         = partial(get_proportional_func, pow=1.0)
@@ -131,6 +141,7 @@ get_quadratic_func      = partial(get_proportional_func, pow=2.0)
 get_cubic_func          = partial(get_proportional_func, pow=3.0)
 get_inverse_func        = partial(get_proportional_func, pow=-1.0)
 get_inverse_square_func = partial(get_proportional_func, pow=-2.0)
+
 
 def get_cosine_func(radius_in: float = 0.2, radius_out: float = 0.3) -> NDArray:
     """Generate a decreasing cosine function that goes from 1 to 0 in the interval [radius1, radius2]."""

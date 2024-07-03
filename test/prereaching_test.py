@@ -43,10 +43,10 @@ def main():
 
 	env.model.opt.timestep = dt
 	
-	prereach_reflex = PrereachingReflex(env, 20.0, 'head_target', 'hand_target', 'hand_target_1', 
-						handedness='both', dominant_eye='left', scheduler_type='random_separate',
-						hand_obstacle_names=['left_upper_leg', 'right_upper_leg', 'left_lower_leg', 'right_lower_leg', 'lower_body'],
-						complex_sched_weights=np.array([0.7, 0.3, 0.0, 0])
+	prereach_reflex = PrereachingReflex(env, 10.0, 'head_target', 'hand_target', 'hand_target_1', 
+						handedness='left', dominant_eye='left', scheduler_type='random',
+						hand_obstacle_names=['left_upper_leg', 'right_upper_leg'],
+						complex_sched_weights=np.array([0, 1, 0, 0])
 	)
 	
 	N_STEPS = 10000
@@ -64,7 +64,7 @@ def main():
 
 		indexes = env.vision.get_2d_from_3d(prereach_reflex.targets['head'].xpos, 'eye_left')
 
-		print(f"Step {i}: Head: {prereach_reflex.targets['head'].xpos} Hand: {prereach_reflex.targets['right_hand'].xpos}")
+		print(f"Step {i}: Head: {prereach_reflex.targets['head'].xpos} Hand: {prereach_reflex.targets['left_hand'].xpos}")
 		print(f"Indexes: {indexes}")
 
 		bbr.vision.utils.show_rectangles(obs['eye_left'], indexes, border_len=11)

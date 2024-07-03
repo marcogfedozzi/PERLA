@@ -8,7 +8,7 @@ import os
 
 from babybotreprise.control.ik_control import MultiController
 from babybotreprise.control.utils import Frame, ControllableFrame
-from babybotreprise.control.velfield import TMField, TranslationalField, MisalignmentField, get_linear_func, get_quadratic_func, get_cubic_func, get_inverse_func, get_proportional_func
+from babybotreprise.control.forcefield import TMField, TranslationalField, MisalignmentField, get_linear_func, get_quadratic_func, get_cubic_func, get_inverse_func, get_proportional_func
 from babybotreprise.reflexes import GraspReflex
 
 import babybotreprise as bbr
@@ -22,7 +22,7 @@ device = "cuda" if torch.cuda.is_available() else "cpu"
 
 import matplotlib.pyplot as plt
 
-MIMo_VERSION = "v2"
+MIMo_VERSION = "v1"
 
 
 if MIMo_VERSION == "v2":
@@ -90,10 +90,9 @@ def main():
 	##---- 1. Create frames ----##
 	
 	EEF 		= Frame(env, "eef:left_hand", "site", 	heading=np.asarray([0, 1, 0]))
-	#TARGET 		= Frame(env, "red_sphere", "body")
 	TARGET 		= ControllableFrame(env, "hand_target", "body")
 	OBSTACLE	= Frame(env, "left_upper_leg", "body")
-	OBSTACLE2	= Frame(env, "green_sphere_obstacle", "body")
+	OBSTACLE2	= Frame(env, "left_lower_leg", "body")
 
 	EEF_EYE_L	= Frame(env, "eef:left_eye", "site", 	heading=np.asarray([1, 0, 0]))
 	EEF_EYE_R	= Frame(env, "eef:right_eye", "site", 	heading=np.asarray([1, 0, 0]))
@@ -104,13 +103,14 @@ def main():
 	##---- 2. Create fields ----##
 
 	###---- Arm ----###
-	tgt_reach = TranslationalField(TARGET, tr_func=get_quadratic_func(k=3, s=5))
-	tgt_align = MisalignmentField(TARGET, al_func=get_quadratic_func(k=2, s=3), radii=[0.1, 0.3])
-	obs_avoid = TranslationalField(OBSTACLE, is_repulsive=True, tr_func=get_inverse_func(k=0.01), radii=[0.1, 0.2])
-	obs_avoid = TranslationalField(OBSTACLE2, is_repulsive=True, tr_func=get_inverse_func(k=0.001), radii=[0.05, 0.1])
+	#tgt_reach = TranslationalField(TARGET, tr_func=get_quadratic_func(k=3, s=5))
+	tgt_reach = TranslationalField(TARGET, tr_func=get_linear_func(k=50))
+	tgt_align = MisalignmentField(TARGET, al_func=get_quadratic_func(k=1, s=1), radii=[0.1, 0.3])
+	obs_avoid = TranslationalField(OBSTACLE, is_repulsive=True, tr_func=get_inverse_func(k=0.1), radii=[0.1, 0.2])
+	obs_avoid2 = TranslationalField(OBSTACLE2, is_repulsive=True, tr_func=get_inverse_func(k=10), radii=[0.05, 0.1])
 
 	###---- Eyes ----###
-	eye_align = MisalignmentField(TARGET, al_func=get_quadratic_func(k=1,s=2))
+	eye_align = MisalignmentField(TARGET, al_func=get_quadratic_func(k=0.02, s=0.7))
 	head_align = MisalignmentField(TARGET, al_func=get_quadratic_func(k=1, s=2))
 	
 	##---- 3+4. Create EEF points and IK controller ----##
@@ -181,6 +181,7 @@ def main():
 						dtype=torch.half if device == "cuda" else torch.float32
 	)
 
+	#k = 1
 
 	for step in range(N_STEPS):
 
@@ -191,8 +192,11 @@ def main():
 		obs, reward, done, trunc, info = env.step(ctrl)
 
 
-		## Attention Plotting ##
+		#tgt_reach.tr_func = get_linear_func(k=k)
 
+
+		## Attention Plotting ##
+		"""
 		img = obs['eye_left']
 	
 		values, indexes, superimg = v1hs(img)
@@ -212,6 +216,7 @@ def main():
 			
 		show_rectangles(img, indexes, border_len=SALIENCY_SUPPRESSION_PARAMS['params']['kernel_size']//2)
 		print(f"{EEF.xpos=} {np.linalg.norm(EEF.xpos)} {np.linalg.norm(TARGET.xpos - EEF.xpos)}")
+		"""
 
 
 		if PLOT_STEP is not None and step % PLOT_STEP == 0:

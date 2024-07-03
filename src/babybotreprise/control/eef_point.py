@@ -5,7 +5,7 @@ from typing import List
 
 from functools import partial
 
-from babybotreprise.control import TranslationalField, MisalignmentField, TMField, VField
+from babybotreprise.control import TranslationalField, MisalignmentField, TMField, FField
 from babybotreprise.control.utils import Frame
 
 
@@ -14,8 +14,8 @@ class EEFPoint():
         self.point = point
         self.fields = []
     
-    def add_field(self, field: VField):
-        assert isinstance(field, VField), f"object {field} shoult be of type VField"
+    def add_field(self, field: FField):
+        assert isinstance(field, FField), f"object {field} shoult be of type VField"
         self.fields.append(field)
     
     def add_fields(self, fields: List):
