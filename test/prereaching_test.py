@@ -45,7 +45,7 @@ def main():
 	
 	prereach_reflex = PrereachingReflex(env, 10.0, 'head_target', 'hand_target', 'hand_target_1', 
 						handedness='left', dominant_eye='left', scheduler_type='random',
-						hand_obstacle_names=['left_upper_leg', 'right_upper_leg'],
+						hand_obstacle_names=['left_upper_leg', 'right_upper_leg', 'left_lower_leg', 'right_lower_leg'],
 						complex_sched_weights=np.array([0, 1, 0, 0])
 	)
 	
@@ -54,6 +54,11 @@ def main():
 	obs, reward, done, trunc, info = env.step(np.zeros(env.action_space.shape))
 
 	res = [VISION_PARAMS['eye_left']['width'], VISION_PARAMS['eye_left']['height']]
+
+	# get eyese indexes
+	from babybotreprise.control.utils import IndexGetter
+
+	idxs = IndexGetter(env.model)(subtree_type='head')
 
 
 	for i in range(N_STEPS):
@@ -64,8 +69,10 @@ def main():
 
 		indexes = env.vision.get_2d_from_3d(prereach_reflex.targets['head'].xpos, 'eye_left')
 
-		print(f"Step {i}: Head: {prereach_reflex.targets['head'].xpos} Hand: {prereach_reflex.targets['left_hand'].xpos}")
-		print(f"Indexes: {indexes}")
+		#print(f"Step {i}: Head: {prereach_reflex.targets['head'].xpos} Hand: {prereach_reflex.targets['left_hand'].xpos}")
+		#print(f"Indexes: {indexes}")
+
+		print(f"Eyes ctrl {ctrl[idxs['actuator_ids']]}")
 
 		bbr.vision.utils.show_rectangles(obs['eye_left'], indexes, border_len=11)
 

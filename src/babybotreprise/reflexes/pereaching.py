@@ -41,7 +41,7 @@ from mimoEnv.envs import MIMoCustomEnv
 import babybotreprise as bbr
 from babybotreprise.control.target_scheduler import ComplexTargetScheduler
 from babybotreprise.control.utils import Frame, ControllableFrame
-import babybotreprise.control.forcefield as vf
+import babybotreprise.control.forcefield as ff
 
 from typing import Dict, List
 
@@ -58,7 +58,7 @@ class PrereachingReflex:
 
     _default_rand_sched_params = dict(center=np.array([0.0, 0.0, 0.2]),
 			polar_aperture=np.pi/3, azimuth_aperture=np.pi/8, radius=0.3, 
-			num_points=-1)
+			num_points=-1, seed=42)
 
     def __init__(self, env: MIMoCustomEnv, period: float, head_target_name: str,
                 left_hand_target_name: str | None = None, right_hand_target_name: str | None = None,
@@ -75,12 +75,9 @@ class PrereachingReflex:
         self.period = period
 
         self.HEAD_SUBSET = ['head', 'left_eye', 'right_eye']
+        #self.HEAD_SUBSET = ['head']
         self.HAND_SUBSET = []
 
-        ### WARN: strong precedence effect
-        # the second arm control essentially fails/ is too slow
-        # Why? Is it a problem at the control level or on this implementation?
-        # Check with test_field_control direct control
         
         if handedness == 'right' or handedness == 'both':
             self.HAND_SUBSET.append('right_hand')
@@ -118,6 +115,8 @@ class PrereachingReflex:
                     self.num_controllers = 3
 
         self.targets: Dict[str, ControllableFrame] = {}
+        self.targets['world'] = Frame(env, "worldbody", "body", np.array([0,0,1]))
+
         self.targets['head'] = ControllableFrame(env, head_target_name, "body")
         if handedness == 'right' or handedness == 'both':
             self.targets['right_hand'] = ControllableFrame(env, self.right_hand_target_name, "body")
@@ -151,11 +150,22 @@ class PrereachingReflex:
         # ----- Fields ----- #
         self.fields = {}
         # Eyes + Head
-        self.fields.update({"head": [vf.MisalignmentField(self.targets['head'], al_func=vf.get_quadratic_func(k=1, s=2)),]})
+
+        # TODO: Add head misalignment with vertical axis (purely directional field)
+        # TODO: add viscosity (proportional to velocity affect)
+        
+        self.fields.update({"head": 
+            [   
+                ff.OrientationField(self.targets['world'], al_func=ff.get_quadratic_func(k=100, s=1)),
+                ff.MisalignmentField(self.targets['head'], al_func=ff.get_quadratic_func(k=100, s=0.5)),
+                ff.ViscosityField(k=[0,10]),
+            ]}
+        )
 
         self.fields.update({h:
             [
-                vf.MisalignmentField(self.targets['head'], al_func=vf.get_quadratic_func(k=0.1, s=3, max=0.1)),
+                ff.MisalignmentField(self.targets['head'], al_func=ff.get_quadratic_func(k=10, s=1)),
+                ff.ViscosityField(k=[0,10]),
             ]
             for h in ('left_eye','right_eye')
             }
@@ -164,9 +174,11 @@ class PrereachingReflex:
         # Arm(s) attraction + alignment to target
         self.fields.update({h: 
             [
-                vf.TranslationalField(self.targets[h], tr_func=vf.get_linear_func(k=20, min=0.2)), 
-                vf.MisalignmentField(self.targets[h],  al_func=vf.get_quadratic_func(k=0.5, s=1), radii=[0.1, 0.3]),
-                *[vf.TranslationalField(o, is_repulsive=True, tr_func=vf.get_inverse_func(k=1), radii=[0.05, 0.2]) for o in self.hand_obstacles],
+                #vf.TranslationalField(self.targets[h], tr_func=vf.get_linear_func(k=100, min=2)), 
+                ff.TranslationalField(self.targets[h], tr_func=ff.get_quadratic_func(k=100, s=0.1)), 
+                ff.MisalignmentField(self.targets[h],  al_func=ff.get_quadratic_func(k=10, s=1), radii=[0.1, 0.3]),
+                *[ff.TranslationalField(o, is_repulsive=True, tr_func=ff.get_inverse_func(k=1, s=0.5), radii=[0.05, 0.2]) for o in self.hand_obstacles],
+                ff.ViscosityField(k=10),
             ]
             for h in self.HAND_SUBSET
             }
@@ -178,8 +190,10 @@ class PrereachingReflex:
         for h in self.HEAD_SUBSET:
             self.controller.add_controller(frame=self.eefs[h], subtree_type=h, fields=self.fields[h])
         
+        """
         for h in self.HAND_SUBSET:
             self.controller.add_controller(frame=self.eefs[h], subtree_type=h.replace('hand', 'arm'), fields=self.fields[h])
+        """
 
 
 

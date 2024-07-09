@@ -5,7 +5,7 @@ from typing import List
 
 from functools import partial
 
-from babybotreprise.control import TranslationalField, MisalignmentField, TMField, FField
+from babybotreprise.control import TranslationalField, MisalignmentField, TMField, XField
 from babybotreprise.control.utils import Frame
 
 
@@ -14,19 +14,19 @@ class EEFPoint():
         self.point = point
         self.fields = []
     
-    def add_field(self, field: FField):
-        assert isinstance(field, FField), f"object {field} shoult be of type VField"
+    def add_field(self, field: XField):
+        assert isinstance(field, XField), f"object {field} shoult be a (V,F)Field"
         self.fields.append(field)
     
     def add_fields(self, fields: List):
         for field in fields:
             self.add_field(field)
 
-    def compute_effect(self):
+    def compute_effect(self, qvel: NDArray):
         """Sum the current effect of every field in this point."""
 
         effect = np.zeros(6)
 
         for field in self.fields:
-            effect += field(self.point)
+            effect += field(self.point, qvel)
         return effect

@@ -1,27 +1,41 @@
-_all_ = ['TranslationalField', 'MisalignmentField', 'TMField']
+_all_ = ['TranslationalField', 'MisalignmentField', 'OrientationField', 'TMField', 'ViscosityField']
 
 import numpy as np
 
 from numpy.typing import NDArray
+from typing import List
 
 from functools import partial
 from babybotreprise.control.utils import Frame, ControllableFrame
+from abc import ABC, abstractmethod 
 
+class XField(ABC):
+    @abstractmethod
+    def __call__(self, point: Frame, qvel: NDArray) -> NDArray:
+        pass
 
-class FField():
+class FField(XField):
     """This class represents a vectorial field generated around a central point in SE(3).
     
     The effect of the field can be sampled at a specific point by calling the class (__call__).
     """
     def __init__(self, center: Frame,
-                is_translational: bool = True, is_alignment: bool = False, 
+                is_translational: bool = False, 
+                is_alignment: bool = False, # align to target
+                is_orientation: bool = False, # orient as vector
                 is_repulsive: bool = False,
                 tr_func = None, al_func = None,
                 radii: NDArray = np.array([0.0])):
         
         self.center = center
+
         self.is_translational = is_translational
         self.is_alignment = is_alignment
+        self.is_orientation = is_orientation
+
+        assert is_translational or is_alignment or is_orientation, "At least one of the fields must be active."
+        assert not (is_alignment and is_orientation), "Alignment and orientation fields cannot be active at the same time."
+
         self.is_repulsive = is_repulsive
         self.c = 1 if not self.is_repulsive else -1
 
@@ -37,7 +51,10 @@ class FField():
             self.tr_func = lambda x: 0
 
         if is_alignment:
-            self.get_ori_err = self._get_misalignment_error
+            self.get_ori_err = self._get_target_misalignment_error
+            self.al_func = al_func if al_func is not None else get_linear_func()
+        elif is_orientation:
+            self.get_ori_err = self._get_vector_misalignment_error
             self.al_func = al_func if al_func is not None else get_linear_func()
         else:
             self.get_ori_err = lambda x: 0
@@ -58,8 +75,26 @@ class FField():
 
             self.activation_func = get_cosine_func(self.radii[0], self.radii[1])
 
+    def _get_vector_misalignment_error(self, point: Frame):
+        """Get the orientation erro bewteen the end effector and a vector expressed in world coordinates."""
 
-    def _get_misalignment_error(self, point: Frame):
+        xmat    = point.xmat.reshape(3, 3)
+        k       = point.k
+
+        w_k_eef = xmat @ k
+
+        w_k_center = self.center.xmat @ self.center.k
+
+        cp = np.cross(w_k_eef, w_k_center)
+        cp_norm = np.linalg.norm(cp)
+
+        theta = np.arcsin(cp_norm)
+        n = cp / cp_norm
+        rho = theta * n # [3,]
+
+        return rho
+
+    def _get_target_misalignment_error(self, point: Frame):
         """Get the orientation error between the end effector and the target.
         
         This is used to align the end effector (better, its eef_k vector) with the segment of
@@ -99,7 +134,7 @@ class FField():
 
         return err
     
-    def __call__(self, point: Frame):
+    def __call__(self, point: Frame, qvel: NDArray | None = None):
         """Get the field effect at the specified SE(3) position."""
 
         self.a = self.activation_func(np.linalg.norm(self.center.xpos - point.xpos))
@@ -111,6 +146,8 @@ TranslationalField  = partial(FField, is_translational=True, is_alignment=False)
 
 MisalignmentField   = partial(FField, is_translational=False, is_alignment=True)
 
+OrientationField    = partial(FField, is_translational=False, is_alignment=False, is_orientation=True)
+
 TMField             = partial(FField, is_translational=True, is_alignment=True)
 
 def get_proportional_func(k: float = 1.0, pow: float = 1.0, s: float = 1.0, min: float = None, max: float = None, thresh: float = 1e-3) -> NDArray:
@@ -118,7 +155,7 @@ def get_proportional_func(k: float = 1.0, pow: float = 1.0, s: float = 1.0, min:
     # Only add clipping if min or max are specified, otherwise save computation
     # Note that I have to add clipping to the magnitude, before multiplying by the versor
     if min is None and max is None:
-        magnitude = lambda d: (s*d)**pow
+        magnitude = lambda d: (d/s)**pow
     else:
         if max is None: max = np.inf
         if min is None: min = 0.0
@@ -166,3 +203,39 @@ def get_cosine_func(radius_in: float = 0.2, radius_out: float = 0.3) -> NDArray:
 # assign the fields to the EEF point
 # in the loop: for each EEF point, get the fields' effects and sum them
 # in the loop: compute the velocity values in joint space
+
+# TODO: add viscosity (proportional to velocity affect) term to existing fields OR
+# create a new field type that is purely directional and proportional to the velocity of the end effector
+# (note: velocity is both translational and rotational)
+# it's not an FField as it doesn't have a center, but takes as input the frame, computes its velocity (HOW?) and returns the value
+
+class VField(XField):
+    """This calss represents a vectorial field that is proportional to the velocity of the end effector.
+
+    It simulates viscosity or friction in the end effector's movement, and acts similarly to the Derivative
+    part in a PID controller.
+    """
+
+    def __init__(self, k: NDArray | List | float = 1.0):
+        """
+        k: 
+        - float: same coefficient for all axes
+        - sizeof(k) == 2: [translational, rotational]
+        - sizeof(k) == 6: [vx, vy, vz, wx, wy, wx]
+        """
+
+        if isinstance(k, (int, float)):
+            self.k = np.ones(6) * k
+        elif len(k) == 2:
+            self.k = np.array([k[0], k[0], k[0], k[1], k[1], k[1]])
+        elif len(k) != 6:
+            raise ValueError("k must be a float, a list of 2 elements or a list of 6 elements.")
+        
+    def __call__(self, point: Frame, qvel: NDArray) -> NDArray:
+        """Compute the effect of the field at the specified SE(3) position."""
+
+        v = point.jac @ qvel # [6,] velocity in Cartesian space
+
+        return - self.k * v
+    
+ViscosityField = VField

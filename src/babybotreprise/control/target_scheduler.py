@@ -1,4 +1,6 @@
-import mujoco
+import numpy as np
+from numpy.typing import NDArray
+
 # V1SH
 import torch
 from mimoEnv.envs.mimo_env import DEFAULT_VISION_PARAMS
@@ -145,7 +147,7 @@ class RandomTargetScheduler(TargetScheduler):
 	def __init__(self, env: MIMoCustomEnv, period: float,
 			  center: NDArray,
 			  polar_aperture: float, azimuth_aperture: float, radius: float,
-			  min_radius: float = 0.2, num_points: int = 1):
+			  min_radius: float = 0.2, num_points: int = 1, seed: int | None = None):
 		super().__init__(env, period)
 
 		self.center = center
@@ -154,6 +156,7 @@ class RandomTargetScheduler(TargetScheduler):
 		self.r 		= radius
 		self.MIN_RADIUS = min_radius
 		self.N = num_points
+		self.rng = np.random.default_rng(seed)
 
 	
 	def _exec(self, obs) -> NDArray:
@@ -169,9 +172,9 @@ class RandomTargetScheduler(TargetScheduler):
 		point = np.zeros((self.N, 3), dtype=np.float64)
 
 		# Generate random target
-		polar = np.random.uniform(-self.poap, self.poap, self.N)
-		azimuth = np.random.uniform(-self.azap+np.pi/2, self.azap+np.pi/2, self.N)
-		radius = np.random.uniform(self.MIN_RADIUS, self.r, self.N)
+		polar = self.rng.uniform(-self.poap, self.poap, self.N)
+		azimuth = self.rng.uniform(-self.azap+np.pi/2, self.azap+np.pi/2, self.N)
+		radius = self.rng.uniform(self.MIN_RADIUS, self.r, self.N)
 
 		print(f"polar: {polar}, azimuth: {azimuth}, radius: {radius}") # DEBUG
 

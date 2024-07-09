@@ -67,6 +67,11 @@ class Frame:
 			_get_xpos  = lambda name : env.data.geom(name).xpos
 			_get_xmat  = lambda name : env.data.geom(name).xmat
 			_get_jac   = partial(mujoco.mj_jacGeom, m=env.model, d=env.data, geom=int(env.model.geom(self.name).id))
+		elif ftype == 'worldbody':
+			_get_xpos  = lambda name : env.data.body(name).xpos
+			_get_xmat  = lambda name : env.data.body(name).xmat
+			_get_jac   = lambda *args, **kwargs: None # TODO: check if this works
+		
 
 		return _get_xpos, _get_xmat, _get_jac
 
