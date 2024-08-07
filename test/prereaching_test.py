@@ -22,7 +22,7 @@ np.set_printoptions(precision=3, threshold=10000, linewidth=1000, suppress=False
 # Simulation timestep in seconds.
 dt: float = 0.002
 
-IS_LOGPOLAR = False
+IS_LOGPOLAR = True
 
 if IS_LOGPOLAR:
 	from babybotreprise.vision.utils import LOGPOLAR_VISION_PARAMS as VISION_PARAMS
@@ -44,9 +44,9 @@ def main():
 	env.model.opt.timestep = dt
 	
 	prereach_reflex = PrereachingReflex(env, 10.0, 'head_target', 'hand_target', 'hand_target_1', 
-						handedness='left', dominant_eye='left', scheduler_type='complex',
+						handedness='both', dominant_eye='left', scheduler_type='complex',
 						hand_obstacle_names=['left_upper_leg', 'right_upper_leg', 'left_lower_leg', 'right_lower_leg'],
-						complex_sched_weights=np.array([3, 8, 2, 0]),
+						complex_sched_weights=np.array([3, 8, 2, 1]),
 						fixed_target_pos=np.array([0.3, 0.0, 0.5])
 	)
 	
