@@ -79,11 +79,11 @@ class FField(XField):
         """Get the orientation erro bewteen the end effector and a vector expressed in world coordinates."""
 
         xmat    = point.xmat.reshape(3, 3)
-        k       = point.k
+        k       = self.center.k # NOTE: assume the same axes is to align, NOT the k of the point
 
-        w_k_eef = xmat @ k
+        w_k_eef = xmat @ k 
 
-        w_k_center = self.center.xmat @ self.center.k
+        w_k_center = self.center.xmat.reshape(3,3) @ k
 
         cp = np.cross(w_k_eef, w_k_center)
         cp_norm = np.linalg.norm(cp)

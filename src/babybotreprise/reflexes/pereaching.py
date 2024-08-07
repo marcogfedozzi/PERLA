@@ -51,7 +51,7 @@ from numpy.typing import NDArray
 
 class PrereachingReflex:
 
-    SCHEDULER_TYPES = ['attention', 'random', 'random_separate', 'complex']
+    SCHEDULER_TYPES = ['attention', 'random', 'random_separate', 'complex', 'fixed']
     HANDEDNESS      = ['left', 'right', 'both']
     EYE_DOMINANCE   = ['left', 'right']
     DEFAULT_COMPLEX_SCHEDULER_WEIGHTS = np.array([0.5, 0.2, 0.1, 0.2])
@@ -64,7 +64,8 @@ class PrereachingReflex:
                 left_hand_target_name: str | None = None, right_hand_target_name: str | None = None,
                 handedness: str = 'left', dominant_eye: str = 'left',
                 scheduler_type: str = 'attention', complex_sched_weights: NDArray = DEFAULT_COMPLEX_SCHEDULER_WEIGHTS,
-                hand_obstacle_names: List[str] = []):
+                hand_obstacle_names: List[str] = [],
+                fixed_target_pos: NDArray | None = None):
         
         assert scheduler_type in self.SCHEDULER_TYPES, f"Invalid scheduler type: {scheduler_type}; expected one of {self.SCHEDULER_TYPES}"
         assert handedness in self.HANDEDNESS, f"Invalid handedness: {handedness}; expected one of {self.HANDEDNESS}"
@@ -75,6 +76,7 @@ class PrereachingReflex:
         self.period = period
 
         self.HEAD_SUBSET = ['head', 'left_eye', 'right_eye']
+        #self.HEAD_SUBSET = ['left_eye', 'right_eye']
         #self.HEAD_SUBSET = ['head']
         self.HAND_SUBSET = []
 
@@ -115,14 +117,13 @@ class PrereachingReflex:
                     self.num_controllers = 3
 
         self.targets: Dict[str, ControllableFrame] = {}
-        self.targets['world'] = Frame(env, "worldbody", "body", np.array([0,0,1]))
 
         self.targets['head'] = ControllableFrame(env, head_target_name, "body")
         if handedness == 'right' or handedness == 'both':
             self.targets['right_hand'] = ControllableFrame(env, self.right_hand_target_name, "body")
         if handedness == 'left' or handedness == 'both':
             self.targets['left_hand'] = ControllableFrame(env, self.left_hand_target_name, "body")
-        
+
         # ----- Obstacles ----- #
         self.hand_obstacles = [Frame(env, name, "body") for name in hand_obstacle_names]
 
@@ -130,18 +131,24 @@ class PrereachingReflex:
         attn_params = dict(dominant_eye=dominant_eye+'_eye')
         self.complex_sched_weights = complex_sched_weights
 
-        if scheduler_type == 'attention':
-            self.complex_sched_weights = [1, 0, 0, 0]
-        elif scheduler_type == 'random':
-            self.complex_sched_weights = [0, 1, 0, 0]
-        elif scheduler_type == 'random_separate':
-            self.complex_sched_weights = [0, 0, 1, 0]
-        
-        self._scheduler = ComplexTargetScheduler(env=env, period=period, 
-                                                weights=self.complex_sched_weights, 
-                                                num_controllers=self.num_controllers, 
-                                                rand_params=self._default_rand_sched_params,
-                                                attn_params=attn_params)
+        if scheduler_type == 'fixed':
+            self.complex_sched_weights = [0, 0, 0, 0]
+            _f = np.ones((self.num_controllers, 3))
+            _f[:] = fixed_target_pos
+            self._scheduler = lambda obs: _f
+        else:
+            if scheduler_type == 'attention':
+                self.complex_sched_weights = [1, 0, 0, 0]
+            elif scheduler_type == 'random':
+                self.complex_sched_weights = [0, 1, 0, 0]
+            elif scheduler_type == 'random_separate':
+                self.complex_sched_weights = [0, 0, 1, 0]
+            
+            self._scheduler = ComplexTargetScheduler(env=env, period=period, 
+                                                    weights=self.complex_sched_weights, 
+                                                    num_controllers=self.num_controllers, 
+                                                    rand_params=self._default_rand_sched_params,
+                                                    attn_params=attn_params)
 
         # ----- EEFs ----- #
         self.eefs = {h: Frame(env, f"eef:{h}", "site", heading=np.asarray([1, 0, 0])) for h in self.HEAD_SUBSET}
@@ -151,21 +158,19 @@ class PrereachingReflex:
         self.fields = {}
         # Eyes + Head
 
-        # TODO: Add head misalignment with vertical axis (purely directional field)
-        # TODO: add viscosity (proportional to velocity affect)
-        
         self.fields.update({"head": 
             [   
-                ff.OrientationField(self.targets['world'], al_func=ff.get_quadratic_func(k=100, s=1)),
-                ff.MisalignmentField(self.targets['head'], al_func=ff.get_quadratic_func(k=100, s=0.5)),
-                ff.ViscosityField(k=[0,10]),
+                ff.MisalignmentField(self.targets['head'], al_func=ff.get_quadratic_func(k=200, s=0.5)),
+                ff.OrientationField(Frame(env, "world", "worldbody", np.array([0,0,1])), al_func=ff.get_quadratic_func(k=10, s=0.3)),
+                #ff.MisalignmentField(self.targets['head'], al_func=ff.get_inverse_func(k=1, s=10)),
+                #ff.ViscosityField(k=[0,10]),
             ]}
         )
 
         self.fields.update({h:
             [
-                ff.MisalignmentField(self.targets['head'], al_func=ff.get_quadratic_func(k=10, s=1)),
-                ff.ViscosityField(k=[0,10]),
+                ff.MisalignmentField(self.targets['head'], al_func=ff.get_linear_func(k=800, s=1)),
+                ff.ViscosityField(k=[0,20]),
             ]
             for h in ('left_eye','right_eye')
             }
@@ -177,7 +182,7 @@ class PrereachingReflex:
                 #vf.TranslationalField(self.targets[h], tr_func=vf.get_linear_func(k=100, min=2)), 
                 ff.TranslationalField(self.targets[h], tr_func=ff.get_quadratic_func(k=100, s=0.1)), 
                 ff.MisalignmentField(self.targets[h],  al_func=ff.get_quadratic_func(k=10, s=1), radii=[0.1, 0.3]),
-                *[ff.TranslationalField(o, is_repulsive=True, tr_func=ff.get_inverse_func(k=1, s=0.5), radii=[0.05, 0.2]) for o in self.hand_obstacles],
+                *[ff.TranslationalField(o, is_repulsive=True, tr_func=ff.get_inverse_func(k=1, s=0.5), radii=[0.05, 0.5]) for o in self.hand_obstacles],
                 ff.ViscosityField(k=10),
             ]
             for h in self.HAND_SUBSET
@@ -190,14 +195,15 @@ class PrereachingReflex:
         for h in self.HEAD_SUBSET:
             self.controller.add_controller(frame=self.eefs[h], subtree_type=h, fields=self.fields[h])
         
-        """
         for h in self.HAND_SUBSET:
             self.controller.add_controller(frame=self.eefs[h], subtree_type=h.replace('hand', 'arm'), fields=self.fields[h])
-        """
 
 
 
     def step(self, obs: NDArray) -> NDArray:
+        
+        # TODO: keep one or more targets static
+        # HOW: given 
 
         sampled_tgt = self._scheduler(obs)
         if sampled_tgt is not None:

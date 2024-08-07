@@ -182,19 +182,16 @@ class MultiController:
 		did in the meantime, effectively lagging behind). 
 		"""
 		
-		qact = self.env.data.qfrc_bias / self.gears
-		#qact = np.zeros_like(self.env.data.qfrc_bias)
+		#qact = self.env.data.qfrc_bias / self.gears
+		qact = np.zeros_like(self.env.data.qfrc_bias)
 
 		ctrl = np.zeros((self.env.model.nu), dtype=np.float64)
 
-		#print(f"DEBUG: Multi controller")
-		#print("#################################")
 		for i, cntrlr in enumerate(self.controllers):
 			newctrl = cntrlr.step(qact)
-			#print(f"CNTRL[{i}]: {newctrl}")
 
 			ctrl += newctrl
 
 			qact[self._indexes['dof_ids']] = np.clip(ctrl[self._indexes['actuator_ids']], self.ranges[:,0], self.ranges[:,1])
-		#print("#################################")
+
 		return ctrl

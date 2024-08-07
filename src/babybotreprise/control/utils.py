@@ -19,6 +19,8 @@ class Frame:
 		self.k = heading
 		self._get_xpos, self._get_xmat, self._get_jac = self.frame_getter()
 		self._jac = np.empty((6,self.env.model.nv), dtype=np.float64)
+
+		self.is_static = True
 	
 	@property
 	def xpos(self) -> NDArray:
@@ -83,6 +85,7 @@ class ControllableFrame(Frame):
 		assert self.mocap_id >= 0, f"Body <{name}> is not a mocap body"
 
 		super().__init__(env, name, ftype, heading)
+		self.is_static = False
 
 	@property
 	def xpos(self) -> NDArray:
