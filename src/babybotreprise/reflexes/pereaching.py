@@ -60,8 +60,9 @@ class PrereachingReflex:
 			polar_aperture=np.pi/3, azimuth_aperture=np.pi/8, radius=0.3, 
 			num_points=-1, seed=42)
 
-    def __init__(self, env: MIMoCustomEnv, period: float, head_target_name: str,
+    def __init__(self, env: MIMoCustomEnv, head_target_name: str,
                 left_hand_target_name: str | None = None, right_hand_target_name: str | None = None,
+                period = None, dist_args = None,
                 handedness: str = 'left', dominant_eye: str = 'left',
                 scheduler_type: str = 'attention', complex_sched_weights: NDArray = DEFAULT_COMPLEX_SCHEDULER_WEIGHTS,
                 hand_obstacle_names: List[str] = [],
@@ -73,7 +74,6 @@ class PrereachingReflex:
         assert complex_sched_weights.shape == (4,), f"Invalid complex scheduler weights shape: {complex_sched_weights.shape}; expected (4,)"
         
         self.env = env
-        self.period = period
 
         self.HEAD_SUBSET = ['head', 'left_eye', 'right_eye']
         #self.HEAD_SUBSET = ['left_eye', 'right_eye']
@@ -144,7 +144,7 @@ class PrereachingReflex:
             elif scheduler_type == 'random_separate':
                 self.complex_sched_weights = [0, 0, 1, 0]
             
-            self._scheduler = ComplexTargetScheduler(env=env, period=period, 
+            self._scheduler = ComplexTargetScheduler(env=env, period=period, dist_args=dist_args,
                                                     weights=self.complex_sched_weights, 
                                                     num_controllers=self.num_controllers, 
                                                     rand_params=self._default_rand_sched_params,
@@ -199,11 +199,7 @@ class PrereachingReflex:
             self.controller.add_controller(frame=self.eefs[h], subtree_type=h.replace('hand', 'arm'), fields=self.fields[h])
 
 
-
     def step(self, obs: NDArray) -> NDArray:
-        
-        # TODO: keep one or more targets static
-        # HOW: given 
 
         sampled_tgt = self._scheduler(obs)
         if sampled_tgt is not None:
@@ -211,3 +207,4 @@ class PrereachingReflex:
                 target.xpos = s_tgt
 
         return self.controller.step()
+    

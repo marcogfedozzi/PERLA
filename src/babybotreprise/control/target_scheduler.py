@@ -20,35 +20,78 @@ import numpy as np
 from numpy.typing import NDArray
 import time
 
-from abc import ABC, abstractmethod
-
-class TargetScheduler:
-	class Timer:
+class cTimer:
 		def __init__(self, period: float):
 			self.period = period
+			self.T = period
 			self.time = 0
 
 		# Init the time the first time it is called
-		def reset_timer(self):
+		def reset(self):
 			self.time = time.time()
-
-		def __call__(self):
-			return time.time() - self.time > self.period
+			
+		def __call__(self) -> bool:
+			return time.time() - self.time > self.T
 		
-	def __init__(self, env: MIMoCustomEnv, period: float):
-		self.env = env
-		self.period = period
+class cRandomTimer(cTimer):
+	def __init__(self, period, pdf):
+		self.pdf = pdf
 
-		self._timer = self.Timer(period)
+		super().__init__(period)
+
+	def reset(self):
+		self.time = time.time()
+		self.T = self.pdf()
 	
+
+class GeneratorTimer:
+	def __call__(self, period, dist_args):
+
+		assert period is not None or dist_args is not None, "At least one between period and prob must be set."
+
+		if dist_args is None or dist_args == {}:
+			return cTimer(period)
+		
+		rng = np.random.default_rng()
+	
+		if 'lambda' in dist_args:
+			pdf = lambda : rng.exponential(scale=dist_args['lambda'])
+		
+		else:
+			assert period is not None, "a period is required"
+		
+			if 'a' in dist_args and 'b' in dist_args:
+				pdf = lambda: period*rng.beta(a=dist_args['a'], b=dist_args['b'])
+
+			elif 'a' in dist_args:
+				pdf = lambda: period*rng.power(a=dist_args['a'])
+			
+			else:
+				raise AttributeError(f"unknown distribution with parameters {dist_args}")
+		
+		return cRandomTimer(period=period, pdf=pdf)
+
+
+class TargetScheduler:
+	
+	def __init__(self, env: MIMoCustomEnv,
+			period=None, dist_args=None):
+
+		self._caller = GeneratorTimer()(period, dist_args)
+
+		self.env = env
+
+	def reset(self):
+		self._caller.reset()
+
 	def __call__(self, obs) -> NDArray | None:
 
-		if not self._timer():
+		if not self._caller():
 			self._update(obs)
 			return None
 		
 		out = self._exec(obs)
-		self._timer.reset_timer()
+		self._caller.reset()
 		return out
 	
 	def _exec(self, obs) -> NDArray: 
@@ -57,16 +100,18 @@ class TargetScheduler:
 	def _update(self, obs):
 		pass
 
+
 class AttentionTargetScheduler(TargetScheduler):
 	def __init__(self, 
 			env: MIMoCustomEnv, 
-			period: float,
+			period: float = None, dist_args: float = None,
 			dominant_eye: str = "eye_left", 
 			default_target: NDArray = np.array([0.2, 0.0, 0.25]),
 			min_distance: float = 0.1,
 			max_distance: float = 0.8,):
-
-		super().__init__(env, period)
+		
+		super().__init__(env, period=period, dist_args=dist_args)
+ 
 
 		device = "cuda" if torch.cuda.is_available() else "cpu"
 		self.is_logpolar = env.VisionClass == LogPolarVision
@@ -144,11 +189,14 @@ class AttentionTargetScheduler(TargetScheduler):
 		self.v1hs.set_previous_image(img)
 	
 class RandomTargetScheduler(TargetScheduler):
-	def __init__(self, env: MIMoCustomEnv, period: float,
-			  center: NDArray,
-			  polar_aperture: float, azimuth_aperture: float, radius: float,
-			  min_radius: float = 0.2, num_points: int = 1, seed: int | None = None):
-		super().__init__(env, period)
+	def __init__(self, env: MIMoCustomEnv,
+			center: NDArray,
+			polar_aperture: float, azimuth_aperture: float, radius: float,
+			min_radius: float = 0.2, num_points: int = 1, seed: int | None = None,
+			period: float = None, dist_args: float = None
+			):		
+		
+		super().__init__(env, period=period, dist_args=dist_args)
 
 		self.center = center
 		self.poap 	= polar_aperture
@@ -189,18 +237,21 @@ class RandomTargetScheduler(TargetScheduler):
 
 
 class RandAttnTargetScheduler(TargetScheduler):
-	def __init__(self, env: MIMoCustomEnv, period: float, p: float,
-			rand_params: Dict, attn_params: Dict):
+	def __init__(self, env: MIMoCustomEnv, p: float,
+			rand_params: Dict, attn_params: Dict,
+			period: float = None, dist_args: float = None,
+			):
 		"""
 		p: chance of generating a random target [0,1];
 		"""
 
 		assert 0 <= p <= 1, f"Invalid probability: {p}"
 
-		super().__init__(env, period)
+		super().__init__(env, period=period, dist_args=dist_args)
+
 		self.p = p
-		self.rand = RandomTargetScheduler(env, period=period, **rand_params)
-		self.attn = AttentionTargetScheduler(env, period=period, **attn_params)
+		self.rand = RandomTargetScheduler(env, period=period, dist_args=dist_args, **rand_params)
+		self.attn = AttentionTargetScheduler(env, period=period, dist_args=dist_args, **attn_params)
 
 	def _exec(self, obs) -> NDArray:
 		"""Return a random target within the workspace with probability p, otherwise return the most salient point.
@@ -226,19 +277,21 @@ class ComplexTargetScheduler(TargetScheduler):
 	- the first target from the attention system and the rest from the random system.
 	"""
 
-	def __init__(self, env: MIMoCustomEnv, period: float, weights: NDArray | None, num_controllers: int,
-			rand_params: Dict, attn_params: Dict):
+	def __init__(self, env: MIMoCustomEnv, weights: NDArray | None, num_controllers: int,
+			rand_params: Dict, attn_params: Dict,
+			period: float = None, dist_args: float = None,
+			):
 		
-		super().__init__(env, period)
+		super().__init__(env, period=period, dist_args=dist_args)
 
 		assert weights is None or len(weights) == 4, "Invalid number of weights"
 		self.weights = weights / np.sum(weights)
 		self.num_controllers = num_controllers
 		
 		rand_params['num_points'] = num_controllers
-		self.rand = RandomTargetScheduler(env, period=period, **rand_params)
+		self.rand = RandomTargetScheduler(env, period=period, dist_args=dist_args, **rand_params)
 
-		self.attn = AttentionTargetScheduler(env, period=period, **attn_params)
+		self.attn = AttentionTargetScheduler(env, period=period, dist_args=dist_args, **attn_params)
 		self._foos = [
 			self._get_single_attention_target, 
 			self._get_single_random_target, 
