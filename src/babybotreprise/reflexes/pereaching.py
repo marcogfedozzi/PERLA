@@ -198,7 +198,6 @@ class PrereachingReflex:
         for h in self.HAND_SUBSET:
             self.controller.add_controller(frame=self.eefs[h], subtree_type=h.replace('hand', 'arm'), fields=self.fields[h])
 
-
     def step(self, obs: NDArray) -> NDArray:
 
         sampled_tgt = self._scheduler(obs)
@@ -208,3 +207,4 @@ class PrereachingReflex:
 
         return self.controller.step()
     
+# TODO: add Grasp reflex
