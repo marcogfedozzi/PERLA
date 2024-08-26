@@ -37,6 +37,7 @@
 # 	- the head EEF gets a target defined by the 'vision.V1SH' system, while the hands get random targets
 
 from mimoEnv.envs import MIMoCustomEnv
+import mimoEnv.utils as me_utils
 
 import babybotreprise as bbr
 from babybotreprise.control.target_scheduler import ComplexTargetScheduler
@@ -58,8 +59,8 @@ class PrereachingReflex:
     EYE_DOMINANCE   = ['left', 'right']
     DEFAULT_COMPLEX_SCHEDULER_WEIGHTS = np.array([0.5, 0.2, 0.1, 0.2])
 
-    _default_rand_sched_params = dict(center=np.array([0.0, 0.0, 0.2]),
-			polar_aperture=np.pi/3, azimuth_aperture=np.pi/8, radius=0.3, 
+    _default_rand_sched_params = dict(offset=np.array([0.0, 0.0, 0.1]),
+			polar_aperture=np.pi/3, azimuth_aperture=np.pi/8, radius=0.5, 
 			num_points=-1, seed=42)
 
     def __init__(self, env: MIMoCustomEnv, head_target_name: str,
@@ -69,7 +70,8 @@ class PrereachingReflex:
                 scheduler_type: str = 'attention', complex_sched_weights: NDArray = DEFAULT_COMPLEX_SCHEDULER_WEIGHTS,
                 hand_obstacle_names: List[str] = [],
                 fixed_target_pos: NDArray | None = None,
-                mimo_pos = np.zeros(3), mimo_angle=0):
+                attn_default_target: NDArray = np.array([0.2, 0.0, 0.1]),
+                head_noise_var: float = 0.0, hand_noise_var: float = 0.0):
         
         assert scheduler_type in self.SCHEDULER_TYPES, f"Invalid scheduler type: {scheduler_type}; expected one of {self.SCHEDULER_TYPES}"
         assert handedness in self.HANDEDNESS, f"Invalid handedness: {handedness}; expected one of {self.HANDEDNESS}"
@@ -80,6 +82,7 @@ class PrereachingReflex:
         self.HEAD_SUBSET = ['head', 'left_eye', 'right_eye']
         #self.HEAD_SUBSET = ['left_eye', 'right_eye']
         #self.HEAD_SUBSET = ['head']
+        
         self.HAND_SUBSET = []
 
         
@@ -130,13 +133,10 @@ class PrereachingReflex:
         self.hand_obstacles = [Frame(env, name, "body") for name in hand_obstacle_names]
 
         # ----- Scheduler ----- #
-        _x, _y, _z = [0.2, 0.0, 0.25] # _orig_default_attn_target
-        _rot_default_attn_target = np.array([math.cos(mimo_angle)*_x - math.sin(mimo_angle)*_y, 
-                                             math.sin(mimo_angle)*_x + math.cos(mimo_angle)*_y, 
-                                             _z]) + mimo_pos
-
+   
         attn_params = dict(dominant_eye=dominant_eye+'_eye', min_distance=0.1, max_distance=1.2,
-                           default_target=_rot_default_attn_target)
+                           default_target=attn_default_target)
+        
         self.complex_sched_weights = complex_sched_weights
 
         if scheduler_type == 'attention':
@@ -166,12 +166,12 @@ class PrereachingReflex:
         self.fields.update({"head": 
             [   
                 ff.MisalignmentField(self.targets['head'], al_func=ff.get_quadratic_func(k=200, s=0.5)),
-                ff.OrientationField(Frame(env, "world", "worldbody", np.array([0,0,1])), al_func=ff.get_quadratic_func(k=10, s=0.3)),
+                ff.OrientationField(Frame(env, "world", "worldbody", np.array([0,0,1])), al_func=ff.get_quadratic_func(k=20, s=0.3)),
+
                 #ff.MisalignmentField(self.targets['head'], al_func=ff.get_inverse_func(k=1, s=10)),
                 #ff.ViscosityField(k=[0,10]),
             ]}
         )
-
         self.fields.update({h:
             [
                 ff.MisalignmentField(self.targets['head'], al_func=ff.get_linear_func(k=800, s=1)),
@@ -198,10 +198,11 @@ class PrereachingReflex:
         self.controller = bbr.control.ik_control.MultiController(env)
 
         for h in self.HEAD_SUBSET:
-            self.controller.add_controller(frame=self.eefs[h], subtree_type=h, fields=self.fields[h])
+            nv = head_noise_var if h == 'head' else 0 # do not add noise to eyes or we lose coordination
+            self.controller.add_controller(frame=self.eefs[h], subtree_type=h, fields=self.fields[h], controller_kwargs=dict(noise_var=nv))
         
         for h in self.HAND_SUBSET:
-            self.controller.add_controller(frame=self.eefs[h], subtree_type=h.replace('hand', 'arm'), fields=self.fields[h])
+            self.controller.add_controller(frame=self.eefs[h], subtree_type=h.replace('hand', 'arm'), fields=self.fields[h], controller_kwargs=dict(noise_var=hand_noise_var))
 
     def step(self, obs: NDArray) -> NDArray:
 

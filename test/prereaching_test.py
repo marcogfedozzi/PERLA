@@ -1,9 +1,12 @@
 import gymnasium as gym
 import numpy as np
 import os
+from scipy.spatial.transform import Rotation as R
+
 
 from mimoEnv.envs.mimo_env import SCENE_DIRECTORY
 from mimoEnv.envs.custom import MIMoCustomEnv
+import mimoEnv.utils as me_utils
 
 import babybotreprise as bbr
 from babybotreprise.reflexes.pereaching import PrereachingReflex
@@ -46,7 +49,7 @@ np.set_printoptions(precision=3, threshold=10000, linewidth=1000, suppress=False
 # Simulation timestep in seconds.
 dt: float = 0.002
 
-IS_LOGPOLAR = False
+IS_LOGPOLAR = True
 
 if IS_LOGPOLAR:
 	from babybotreprise.vision.utils import LOGPOLAR_VISION_PARAMS as VISION_PARAMS
@@ -60,7 +63,7 @@ rand_gen = True
 def main():
 
 	scene_composer = SceneComposer(mimo_version=MIMo_VERSION, room_size_min=[1, 1, 0.7], room_size_max=[2, 2, 1.5], 
-								toys_num_range=[20,20], toy_area_frustum_deg=10, toy_distance_range=[0.5, 0.51])
+								toys_num_range=[5, 10], toy_area_frustum_deg=40, toy_distance_range=[0.2, 0.6], toy_z_max=0.3)
 	if rand_gen:
 		mimo_dict = scene_composer.make_scene()
 		scene_composer.write_scene_file()
@@ -77,22 +80,16 @@ def main():
 	_ = env.reset()
 
 	env.model.opt.timestep = dt
-
-	# [x] confirm that the 2D attention correctly translated to 3D
-	# [ ] make the attention more robust by combining indexes on a window of fixed len
-	#     NOTE: do not use avg as it might differ from the actual points. Use median instead after sorting.
-	# [ ] fix target scheduler adding MIMo rotation and translation
 	
 	prereach_reflex = PrereachingReflex(env, 
 						head_target_name='head_target',
 						left_hand_target_name='hand_target',
 						right_hand_target_name='hand_target_1', 
-						handedness='none', dominant_eye='left', scheduler_type='complex',
+						handedness='both', dominant_eye='left', scheduler_type='complex',
 						hand_obstacle_names=['left_upper_leg', 'right_upper_leg', 'left_lower_leg', 'right_lower_leg'],
-						complex_sched_weights=np.array([1,0,0,0,0]),
-						fixed_target_pos=np.array([0.2, 0.1, 0.1]),
-						period=10.0, dist_args=dict(a=3, b=3),
-						mimo_pos=mimo_dict['mimo_pos'], mimo_angle=mimo_dict['mimo_angle']
+						complex_sched_weights=np.array([0.8,0.1,0.1,0,0]),
+						period=10, dist_args=dict(a=3, b=3),
+						head_noise_var=0.2, hand_noise_var=0.5
 	)
 
 
@@ -129,9 +126,9 @@ def main():
 	idxs = IndexGetter(env.model)(subtree_type=_t)
 
 
-
 	from babybotreprise.visualizers.attention_vis import AttentionVisualizer
 	visualizer = AttentionVisualizer(IS_LOGPOLAR, prereach_reflex._scheduler.attn.v1hs)
+
 
 	for i in range(N_STEPS):
 
@@ -145,17 +142,15 @@ def main():
 		indexes = env.vision.get_2d_from_3d(prereach_reflex.targets['head'].xpos, 'eye_left')
 
 		# DEBUG
-		out = prereach_reflex._scheduler.attn.v1hs(obs['eye_left'])
-		if out is not None:
-			_, indexes, superimg = out
+		if len(prereach_reflex._scheduler.attn.attn_win) > 0:
+			indexes = np.median(prereach_reflex._scheduler.attn.attn_win, axis=0).astype(int)
+			#indexes = prereach_reflex._scheduler.attn.attn_win[-1]
+			superimg = prereach_reflex._scheduler.attn.superimg
 			visualizer.show(obs, superimg, 'eye_left', indexes, vis_type="rect")
-		
+			
 		cv.waitKey(1)
 
 		env.render()
 
 if __name__ == "__main__":
 	main()
-
-# TODO: FIX 2D to 3D attention projection: it should lie on objects or the floor, why does it float?
-# TODO: move eye cameras backwards to avoid clipping

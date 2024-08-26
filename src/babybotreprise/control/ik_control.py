@@ -32,7 +32,7 @@ dynamically_consistent_generalized_inverse = crux
 
 class IKController:
 
-	def __init__(self, env: me.MIMoEnv, eef: EEFPoint, subtree_type: str):
+	def __init__(self, env: me.MIMoEnv, eef: EEFPoint, subtree_type: str, *args, **kwargs):
 		
 		self.data = env.data
 		self.model = env.model
@@ -138,17 +138,21 @@ class IKController:
 
 class NoisyIKController(IKController):
 
-	def __init__(self, env: me.MIMoEnv, eef: EEFPoint, subtree_type: str, noise_var: float):
+	def __init__(self, env: me.MIMoEnv, eef: EEFPoint, subtree_type: str, noise_var: float, *args, **kwargs):
 		super().__init__(env, eef, subtree_type)
 		self.nv = noise_var
 
-		ranges = self.model.jnt_range[self._indexes['joint_ids']]
+		#ranges = self.model.jnt_range[self._indexes['joint_ids']]
+		ranges = self.model.actuator_ctrlrange[self._indexes['actuator_ids']]
 		self.stds = (ranges[:,1] - ranges[:,0]) / 6 # assume gaussian with limits = 3*std
 		self.mus = (ranges[:,1] + ranges[:,0]) / 2
 
-	def step(self):
-		ctrl = super().step()
-		ctrl[self._indexes['actuator_ids']] += self.nv * self.stds * np.random.randn(len(self._indexes['actuator_ids']))
+	def step(self, qact = None):
+		ctrl = super().step(qact)
+		#print("C ", ctrl)
+		noise = self.nv * self.stds * np.random.randn(len(self._indexes['actuator_ids'])) + self.mus
+		#print("N ", noise)
+		ctrl[self._indexes['actuator_ids']] += noise
 		return ctrl
 	
 class MultiController:

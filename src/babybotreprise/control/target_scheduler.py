@@ -5,6 +5,7 @@ from numpy.typing import NDArray
 import torch
 from mimoEnv.envs.mimo_env import DEFAULT_VISION_PARAMS
 from mimoEnv.envs import MIMoCustomEnv
+import mimoEnv.utils as me_utils
 from mimoVision.vision import LogPolarVision, SimpleVision
 
 import babybotreprise as bbr
@@ -13,6 +14,8 @@ from babybotreprise.vision.utils import (
 		MOTION_PARAMS, REC_SUPP_PARAMS, SALIENCY_SUPPRESSION_PARAMS,
 		show_rectangles
 )
+
+from collections import deque
 
 from typing import Dict
 
@@ -89,12 +92,13 @@ class TargetScheduler:
 
 	def __call__(self, obs) -> NDArray | None:
 
-		if not self._caller():
-			self._update(obs)
-			return None
-		
-		out = self._exec(obs)
-		self._caller.reset()
+		out = None
+
+		if self._caller():
+			out = self._exec(obs)
+			self._caller.reset()
+
+		self._update(obs)
 		return out
 	
 	def _exec(self, obs) -> NDArray: 
@@ -111,7 +115,8 @@ class AttentionTargetScheduler(TargetScheduler):
 			dominant_eye: str = "eye_left", 
 			default_target: NDArray = np.array([0.2, 0.0, 0.25]),
 			min_distance: float = 0.1,
-			max_distance: float = 0.8,):
+			max_distance: float = 0.8,
+			window_len: int = 10):
 		
 		super().__init__(env, period=period, dist_args=dist_args)
  
@@ -119,10 +124,11 @@ class AttentionTargetScheduler(TargetScheduler):
 		device = "cuda" if torch.cuda.is_available() else "cpu"
 		self.is_logpolar = env.VisionClass == LogPolarVision
 		self.vision_params = env.vision_params
-		self.default_target = default_target
+		self.default_target = me_utils.body_pos_to_world(self.env.data, default_target, self.env.model.body('upper_body').id)
 
 		self.min_distance = min_distance
 		self.max_distance = max_distance
+
 
 		assert dominant_eye in ["eye_left", "eye_right", "left", "right", "left_eye", "right_eye"], f"Invalid dominant eye: {dominant_eye}"
 
@@ -145,6 +151,10 @@ class AttentionTargetScheduler(TargetScheduler):
 						device=device,
 						dtype=torch.half if device == "cuda" else torch.float32
 		)
+		# Attention Window
+
+		self.attn_win = deque(maxlen=window_len)
+		self.superimg = None
 
 	
 	def _exec(self, obs) -> NDArray:
@@ -153,6 +163,7 @@ class AttentionTargetScheduler(TargetScheduler):
 		This function returns a valid result only every 'period' seconds; otherwise returns None.
 		"""
 
+		"""
 		img  = obs[self.dominant_eye]
 
 		out = self.v1hs(img)
@@ -163,8 +174,18 @@ class AttentionTargetScheduler(TargetScheduler):
 
 		if indexes.shape[0] == 0:
 			return self.default_target
+		"""
 
-		_, point = self.env.vision.get_3D_point(indexes[0,0], indexes[0,1], self.dominant_eye)
+		# get the median value from the window
+		if len(self.attn_win) == 0:
+			return self.default_target
+		else:
+			indexes = np.median(self.attn_win, axis=0).astype(int)
+
+		# empty the window
+		self.attn_win.clear()
+
+		_, point = self.env.vision.get_3D_point(indexes[0], indexes[1], self.dominant_eye)
 
 		# point = self._bind_point(point) # !DEBUG!
 
@@ -186,16 +207,22 @@ class AttentionTargetScheduler(TargetScheduler):
 		
 		return point
 
-	
 	def _update(self, obs):
 		"""Set te current observation as the previous image in the V1HS system."""
 
 		img = obs[self.dominant_eye]
+		out = self.v1hs(img)
+		if out is not None:
+			_, indexes, self.superimg = out
+			if indexes.shape[0] > 0:
+				self.attn_win.append(indexes[0])
+
 		self.v1hs.set_previous_image(img)
+
 	
 class RandomTargetScheduler(TargetScheduler):
 	def __init__(self, env: MIMoCustomEnv,
-			center: NDArray,
+			offset: NDArray,
 			polar_aperture: float, azimuth_aperture: float, radius: float,
 			min_radius: float = 0.2, num_points: int = 1, seed: int | None = None,
 			period: float = None, dist_args: float = None
@@ -203,7 +230,7 @@ class RandomTargetScheduler(TargetScheduler):
 		
 		super().__init__(env, period=period, dist_args=dist_args)
 
-		self.center = center
+		self.offset = offset
 		self.poap 	= polar_aperture
 		self.azap 	= azimuth_aperture
 		self.r 		= radius
@@ -229,14 +256,13 @@ class RandomTargetScheduler(TargetScheduler):
 		azimuth = self.rng.uniform(-self.azap+np.pi/2, self.azap+np.pi/2, self.N)
 		radius = self.rng.uniform(self.MIN_RADIUS, self.r, self.N)
 
-		print(f"polar: {polar}, azimuth: {azimuth}, radius: {radius}") # DEBUG
 
 		# Convert to cartesian
 		point[:, 0] = radius * np.sin(azimuth) * np.cos(polar)
 		point[:, 1] = radius * np.sin(azimuth) * np.sin(polar)
 		point[:, 2] = radius * np.cos(azimuth)
 
-		point += self.center
+		point = me_utils.body_pos_to_world(self.env.data, point+self.offset, self.env.model.body('upper_body').id)
 
 		return point
 
