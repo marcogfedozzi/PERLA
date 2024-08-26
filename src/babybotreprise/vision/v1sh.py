@@ -15,7 +15,6 @@ from typing import Dict, Tuple
 from babybotreprise.vision.types import GaussParams, DoGParams, GaborParams, GaussParams
 from .filters import ChromaFilter, OrientationFilter, MotionFilter, RecurrentSuppressionFilter, SoftmaxSaliencyFilter
 
-
 class V1HS():
     def __init__(self,
                 chroma_params:      Dict[str, float | DoGParams],
@@ -138,7 +137,7 @@ class V1HS():
 
         grayscale_img = rgb_to_grayscale(img) # [1, h, w]
         
-        orientation_img = self.orientation_filter(grayscale_img) # [h, w, n_theta*n_sigma] (e.g. 8: directions of angles, 3: sigmas = 24 maps)
+        orientation_img = self.orientation_filter(grayscale_img) # [n_theta*n_sigma, h, w] (e.g. 8: directions of angles, 3: sigmas = 24 maps)
 
         # Motion filtering
 
@@ -283,3 +282,5 @@ class V1HS():
             (2, 0, 1)) # [c, h, w]
         
         self.previous_image = img.clone()
+
+

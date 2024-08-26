@@ -20,6 +20,9 @@ import numpy as np
 from numpy.typing import NDArray
 import time
 
+#DEBUG
+import cv2 as cv
+
 class cTimer:
 		def __init__(self, period: float):
 			self.period = period
@@ -142,6 +145,7 @@ class AttentionTargetScheduler(TargetScheduler):
 						device=device,
 						dtype=torch.half if device == "cuda" else torch.float32
 		)
+
 	
 	def _exec(self, obs) -> NDArray:
 		"""Use V1SH to find the most salient point in the dominant eye's view, then return its 3D position.
@@ -155,14 +159,15 @@ class AttentionTargetScheduler(TargetScheduler):
 		if out is None:
 			return self.default_target
 		
-		_, indexes, __ = out
+		_, indexes, superimg = out
 
 		if indexes.shape[0] == 0:
 			return self.default_target
 
 		_, point = self.env.vision.get_3D_point(indexes[0,0], indexes[0,1], self.dominant_eye)
 
-		point = self._bind_point(point)
+		# point = self._bind_point(point) # !DEBUG!
+
 
 		return point # [3,]
 
@@ -278,13 +283,22 @@ class ComplexTargetScheduler(TargetScheduler):
 	"""
 
 	def __init__(self, env: MIMoCustomEnv, weights: NDArray | None, num_controllers: int,
-			rand_params: Dict, attn_params: Dict,
+			rand_params: Dict, attn_params: Dict, fixed_tgt = np.array([0.3, 0.0, 0.5]),
 			period: float = None, dist_args: float = None,
 			):
 		
 		super().__init__(env, period=period, dist_args=dist_args)
 
-		assert weights is None or len(weights) == 4, "Invalid number of weights"
+		self.fixed_tgt_pos = fixed_tgt
+		self._foos = [
+			self._get_single_attention_target, 
+			self._get_single_random_target, 
+			self._get_multiple_random_targets, 
+			self._get_first_attn_then_rand,
+			self._get_fixed_target
+		]
+
+		assert weights is None or len(weights) == len(self._foos), "Invalid number of weights"
 		self.weights = weights / np.sum(weights)
 		self.num_controllers = num_controllers
 		
@@ -292,15 +306,10 @@ class ComplexTargetScheduler(TargetScheduler):
 		self.rand = RandomTargetScheduler(env, period=period, dist_args=dist_args, **rand_params)
 
 		self.attn = AttentionTargetScheduler(env, period=period, dist_args=dist_args, **attn_params)
-		self._foos = [
-			self._get_single_attention_target, 
-			self._get_single_random_target, 
-			self._get_mulitple_random_targets, 
-			self._get_first_attn_then_rand
-		]
+
 
 	def _exec(self, obs) -> NDArray:
-		c = np.random.choice(4, p=self.weights)
+		c = np.random.choice(len(self._foos), p=self.weights)
 		foo = self._foos[c]
 
 		return foo(obs)
@@ -321,7 +330,7 @@ class ComplexTargetScheduler(TargetScheduler):
 		print("Random") # DEBUG
 		return np.tile(self.rand._exec(obs)[0], (self.num_controllers, 1)) # get only one point from the N generated
 	
-	def _get_mulitple_random_targets(self, obs) -> NDArray:
+	def _get_multiple_random_targets(self, obs) -> NDArray:
 		"""Get N random targets from the random system."""
 
 		print("Multiple Random") # DEBUG
@@ -336,3 +345,10 @@ class ComplexTargetScheduler(TargetScheduler):
 		out[1:] = self.rand._exec(obs)[1:]
 		
 		return out
+	
+	def _get_fixed_target(self, obs) -> NDArray:
+		"""Get a fixed target."""
+
+		print("Fixed")
+		return np.tile(self.fixed_tgt_pos, (self.num_controllers, 1))
+	

@@ -48,11 +48,13 @@ from typing import Dict, List
 import numpy as np
 from numpy.typing import NDArray
 
+import math
+
 
 class PrereachingReflex:
 
     SCHEDULER_TYPES = ['attention', 'random', 'random_separate', 'complex', 'fixed']
-    HANDEDNESS      = ['left', 'right', 'both']
+    HANDEDNESS      = ['left', 'right', 'both', 'none']
     EYE_DOMINANCE   = ['left', 'right']
     DEFAULT_COMPLEX_SCHEDULER_WEIGHTS = np.array([0.5, 0.2, 0.1, 0.2])
 
@@ -66,12 +68,12 @@ class PrereachingReflex:
                 handedness: str = 'left', dominant_eye: str = 'left',
                 scheduler_type: str = 'attention', complex_sched_weights: NDArray = DEFAULT_COMPLEX_SCHEDULER_WEIGHTS,
                 hand_obstacle_names: List[str] = [],
-                fixed_target_pos: NDArray | None = None):
+                fixed_target_pos: NDArray | None = None,
+                mimo_pos = np.zeros(3), mimo_angle=0):
         
         assert scheduler_type in self.SCHEDULER_TYPES, f"Invalid scheduler type: {scheduler_type}; expected one of {self.SCHEDULER_TYPES}"
         assert handedness in self.HANDEDNESS, f"Invalid handedness: {handedness}; expected one of {self.HANDEDNESS}"
         assert dominant_eye in self.EYE_DOMINANCE, f"Invalid dominant eye: {dominant_eye}; expected one of {self.EYE_DOMINANCE}"
-        assert complex_sched_weights.shape == (4,), f"Invalid complex scheduler weights shape: {complex_sched_weights.shape}; expected (4,)"
         
         self.env = env
 
@@ -128,27 +130,30 @@ class PrereachingReflex:
         self.hand_obstacles = [Frame(env, name, "body") for name in hand_obstacle_names]
 
         # ----- Scheduler ----- #
-        attn_params = dict(dominant_eye=dominant_eye+'_eye')
+        _x, _y, _z = [0.2, 0.0, 0.25] # _orig_default_attn_target
+        _rot_default_attn_target = np.array([math.cos(mimo_angle)*_x - math.sin(mimo_angle)*_y, 
+                                             math.sin(mimo_angle)*_x + math.cos(mimo_angle)*_y, 
+                                             _z]) + mimo_pos
+
+        attn_params = dict(dominant_eye=dominant_eye+'_eye', min_distance=0.1, max_distance=1.2,
+                           default_target=_rot_default_attn_target)
         self.complex_sched_weights = complex_sched_weights
 
-        if scheduler_type == 'fixed':
-            self.complex_sched_weights = [0, 0, 0, 0]
-            _f = np.ones((self.num_controllers, 3))
-            _f[:] = fixed_target_pos
-            self._scheduler = lambda obs: _f
-        else:
-            if scheduler_type == 'attention':
-                self.complex_sched_weights = [1, 0, 0, 0]
-            elif scheduler_type == 'random':
-                self.complex_sched_weights = [0, 1, 0, 0]
-            elif scheduler_type == 'random_separate':
-                self.complex_sched_weights = [0, 0, 1, 0]
+        if scheduler_type == 'attention':
+            self.complex_sched_weights = [1, 0, 0, 0, 0]
+        elif scheduler_type == 'random':
+            self.complex_sched_weights = [0, 1, 0, 0, 0]
+        elif scheduler_type == 'random_separate':
+            self.complex_sched_weights = [0, 0, 1, 0, 0]
+        elif scheduler_type == 'fixed':
+            self.complex_sched_weights = [0, 0, 0, 0, 1]
             
-            self._scheduler = ComplexTargetScheduler(env=env, period=period, dist_args=dist_args,
-                                                    weights=self.complex_sched_weights, 
-                                                    num_controllers=self.num_controllers, 
-                                                    rand_params=self._default_rand_sched_params,
-                                                    attn_params=attn_params)
+        self._scheduler = ComplexTargetScheduler(env=env, period=period, dist_args=dist_args,
+                                                weights=self.complex_sched_weights, 
+                                                fixed_tgt=fixed_target_pos,
+                                                num_controllers=self.num_controllers, 
+                                                rand_params=self._default_rand_sched_params,
+                                                attn_params=attn_params)
 
         # ----- EEFs ----- #
         self.eefs = {h: Frame(env, f"eef:{h}", "site", heading=np.asarray([1, 0, 0])) for h in self.HEAD_SUBSET}
