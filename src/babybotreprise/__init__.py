@@ -7,3 +7,4 @@ from .vision import *
 from .control import *
 from .visualizers import *
 from .reflexes import *
+from .utils import *

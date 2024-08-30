@@ -41,7 +41,7 @@ import mimoEnv.utils as me_utils
 
 import babybotreprise as bbr
 from babybotreprise.control.target_scheduler import ComplexTargetScheduler
-from babybotreprise.control.utils import Frame, ControllableFrame
+from babybotreprise.control.frames import Frame, ControllableFrame
 import babybotreprise.control.forcefield as ff
 
 from typing import Dict, List

@@ -6,7 +6,7 @@ from numpy.typing import NDArray
 from typing import List
 
 from functools import partial
-from babybotreprise.control.utils import Frame, ControllableFrame
+from babybotreprise.control.frames import Frame, ControllableFrame
 from abc import ABC, abstractmethod 
 
 class XField(ABC):
@@ -78,12 +78,12 @@ class FField(XField):
     def _get_vector_misalignment_error(self, point: Frame):
         """Get the orientation erro bewteen the end effector and a vector expressed in world coordinates."""
 
-        xmat    = point.xmat.reshape(3, 3)
+        xmat    = point.xmat
         k       = self.center.k # NOTE: assume the same axes is to align, NOT the k of the point
 
         w_k_eef = xmat @ k 
 
-        w_k_center = self.center.xmat.reshape(3,3) @ k
+        w_k_center = self.center.xmat @ k
 
         cp = np.cross(w_k_eef, w_k_center)
         cp_norm = np.linalg.norm(cp)
@@ -102,7 +102,7 @@ class FField(XField):
         """
 
         xpos    = point.xpos
-        xmat    = point.xmat.reshape(3, 3)
+        xmat    = point.xmat
         k       = point.k
 
         w_k_eef = xmat @ k

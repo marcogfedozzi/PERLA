@@ -6,7 +6,7 @@ from typing import List
 from functools import partial
 
 from babybotreprise.control import TranslationalField, MisalignmentField, TMField, XField
-from babybotreprise.control.utils import Frame
+from babybotreprise.control.frames import Frame
 
 
 class EEFPoint():

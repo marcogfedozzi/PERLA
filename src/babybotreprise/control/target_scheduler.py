@@ -14,6 +14,7 @@ from babybotreprise.vision.utils import (
 		MOTION_PARAMS, REC_SUPP_PARAMS, SALIENCY_SUPPRESSION_PARAMS,
 		show_rectangles
 )
+from babybotreprise.control.timers import GeneratorTimer
 
 from collections import deque
 
@@ -25,58 +26,6 @@ import time
 
 #DEBUG
 import cv2 as cv
-
-class cTimer:
-		def __init__(self, period: float):
-			self.period = period
-			self.T = period
-			self.time = 0
-
-		# Init the time the first time it is called
-		def reset(self):
-			self.time = time.time()
-			
-		def __call__(self) -> bool:
-			return time.time() - self.time > self.T
-		
-class cRandomTimer(cTimer):
-	def __init__(self, period, pdf):
-		self.pdf = pdf
-
-		super().__init__(period)
-
-	def reset(self):
-		self.time = time.time()
-		self.T = self.pdf()
-	
-
-class GeneratorTimer:
-	def __call__(self, period, dist_args):
-
-		assert period is not None or dist_args is not None, "At least one between period and prob must be set."
-
-		if dist_args is None or dist_args == {}:
-			return cTimer(period)
-		
-		rng = np.random.default_rng()
-	
-		if 'lambda' in dist_args:
-			pdf = lambda : rng.exponential(scale=dist_args['lambda'])
-		
-		else:
-			assert period is not None, "a period is required"
-		
-			if 'a' in dist_args and 'b' in dist_args:
-				pdf = lambda: period*rng.beta(a=dist_args['a'], b=dist_args['b'])
-
-			elif 'a' in dist_args:
-				pdf = lambda: period*rng.power(a=dist_args['a'])
-			
-			else:
-				raise AttributeError(f"unknown distribution with parameters {dist_args}")
-		
-		return cRandomTimer(period=period, pdf=pdf)
-
 
 class TargetScheduler:
 	

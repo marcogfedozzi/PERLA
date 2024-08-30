@@ -1,4 +1,4 @@
-__all__ = ['Frame']
+__all__ = ['IndexGetter']
 
 import numpy as np
 import mujoco
@@ -6,103 +6,9 @@ import mujoco
 from typing import List, Tuple, Dict
 from numpy.typing import NDArray
 
-import mimoEnv.envs.mimo_env as me
 import mimoEnv.utils as me_utils
 
 from functools import partial
-
-class Frame:
-	def __init__(self, env: me.MIMoEnv, name: str, ftype: str, heading: NDArray = np.asarray([1, 0, 0])):
-		self.env = env
-		self.name = name
-		self.ftype = ftype
-		self.k = heading
-		self._get_xpos, self._get_xmat, self._get_jac = self.frame_getter()
-		self._jac = np.empty((6,self.env.model.nv), dtype=np.float64)
-
-		self.is_static = True
-	
-	@property
-	def xpos(self) -> NDArray:
-		return self._get_xpos(self.name)
-	@property
-	def xmat(self) -> NDArray:
-		return self._get_xmat(self.name)
-	
-	@property
-	def jac(self) -> NDArray:
-		self._get_jac(jacp=self._jac[:3], jacr=self._jac[3:])
-		return self._jac
-	
-	@xpos.setter
-	def xpos(self, value: NDArray):
-		raise AttributeError("xpos is read-only")
-	@xmat.setter
-	def xmat(self, value: NDArray):
-		raise AttributeError("xmat is read-only")
-	@jac.setter
-	def jac(self, value: NDArray):
-		raise AttributeError("jac is read-only")
-	
-	def frame_getter(self):
-		"""Returns a function that retrieves the frame of the given type and name from the environment.
-		
-		The function can be used to get the xpos, xmat, ... of the frame.
-		"""
-
-		env = self.env
-		ftype = self.ftype
-
-		if ftype == 'site':
-			_get_xpos  = lambda name : env.data.site(name).xpos
-			_get_xmat  = lambda name : env.data.site(name).xmat
-			_get_jac   = partial(mujoco.mj_jacSite,  m=env.model, d=env.data, site=int(env.model.site(self.name).id))
-		elif ftype == 'body':
-			_get_xpos  = lambda name : env.data.body(name).xpos
-			_get_xmat  = lambda name : env.data.body(name).xmat
-			_get_jac   = partial(mujoco.mj_jacBody, m=env.model, d=env.data, body=int(env.model.body(self.name).id))
-		elif ftype == 'ibody':
-			_get_xpos  = lambda name : env.data.body(name).xipos
-			_get_xmat  = lambda name : env.data.body(name).ximat
-			_get_jac   = partial(mujoco.mj_jacBodyCom, m=env.model, d=env.data, body=int(env.model.body(self.name).id))
-		elif ftype == 'geom':
-			_get_xpos  = lambda name : env.data.geom(name).xpos
-			_get_xmat  = lambda name : env.data.geom(name).xmat
-			_get_jac   = partial(mujoco.mj_jacGeom, m=env.model, d=env.data, geom=int(env.model.geom(self.name).id))
-		elif ftype == 'worldbody':
-			_get_xpos  = lambda name : env.data.body(name).xpos
-			_get_xmat  = lambda name : env.data.body(name).xmat
-			_get_jac   = lambda *args, **kwargs: None # TODO: check if this works
-		
-
-		return _get_xpos, _get_xmat, _get_jac
-
-class ControllableFrame(Frame):
-	def __init__(self, env: me.MIMoEnv, name: str, ftype: str, heading: NDArray = np.asarray([1, 0, 0])):
-		self.body_id = env.model.body(name).id
-		self.mocap_id = env.model.body_mocapid[self.body_id]
-
-		assert self.mocap_id >= 0, f"Body <{name}> is not a mocap body"
-
-		super().__init__(env, name, ftype, heading)
-		self.is_static = False
-
-	@property
-	def xpos(self) -> NDArray:
-		return self.env.data.xpos[self.body_id]
-
-	@xpos.setter
-	def xpos(self, xpos: NDArray):
-		self.env.data.mocap_pos[self.mocap_id] = xpos
-
-	@property
-	def xmat(self) -> NDArray:
-		return self.env.data.xmat[self.body_id]
-	
-	@xmat.setter
-	def xmat(self, xmat: NDArray):
-		self.env.data.mocap_quat[self.mocap_id] = xmat
-
 
 class IndexGetter:
 	SUBTREE_TYPES = ["arm", "arm_left", "left_arm", "arm_right", "right_arm", "eye", "eye_left", "left_eye", "eye_right", "right_eye", "head", "anything", "nothing"] # TODO: add others
