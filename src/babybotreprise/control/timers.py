@@ -12,9 +12,18 @@ class cTimer:
 		# Init the time the first time it is called
 		def reset(self):
 			self.time = time.time()
+
+		def time_passed(self):
+			return time.time() - self.time
+		
+		def time_passed_frac(self):
+			return self.time_passed() / self.T
 			
 		def time_left(self):
 			return self.T - (time.time() - self.time)
+		
+		def time_left_frac(self):
+			return self.time_left() / self.T
 			
 		def __call__(self) -> bool:
 			return self.time_left() <= 0
@@ -28,6 +37,21 @@ class cRandomTimer(cTimer):
 	def reset(self):
 		self.time = time.time()
 		self.T = self.pdf()
+
+class flagTimer(cTimer):
+	def __init__(self, period):
+		super().__init__(period)
+		self.flag = False
+
+	def __call__(self) -> bool:
+		return self.flag and self.time_left() <= 0
+	
+	def on(self):
+		self.flag = True
+		self.reset()
+
+	def off(self):
+		self.flag = False
 	
 
 class GeneratorTimer:

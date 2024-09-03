@@ -3,7 +3,6 @@ from numpy.typing import NDArray
 
 # V1SH
 import torch
-from mimoEnv.envs.mimo_env import DEFAULT_VISION_PARAMS
 from mimoEnv.envs import MIMoCustomEnv
 import mimoEnv.utils as me_utils
 from mimoVision.vision import LogPolarVision, SimpleVision
@@ -12,7 +11,6 @@ import babybotreprise as bbr
 from babybotreprise.vision.utils import (
 		LOGPOLAR_VISION_PARAMS, CHROMA_PARAMS, ORIENTATION_PARAMS, 
 		MOTION_PARAMS, REC_SUPP_PARAMS, SALIENCY_SUPPRESSION_PARAMS,
-		show_rectangles
 )
 from babybotreprise.control.timers import GeneratorTimer
 
@@ -22,7 +20,7 @@ from typing import Dict
 
 import numpy as np
 from numpy.typing import NDArray
-import time
+import logging
 
 #DEBUG
 import cv2 as cv
@@ -296,25 +294,25 @@ class ComplexTargetScheduler(TargetScheduler):
 	def _get_single_attention_target(self, obs) -> NDArray:
 		"""Get a single target from the attention system and tile it to match the number of controllers."""
 
-		print("Attention") # DEBUG
+		logging.debug("Attention") # DEBUG
 		return np.tile(self.attn._exec(obs), (self.num_controllers, 1))
 	
 	def _get_single_random_target(self, obs) -> NDArray:
 		"""Get a single target from the random system and tile it to match the number of controllers."""
 
-		print("Random") # DEBUG
+		logging.debug("Random") # DEBUG
 		return np.tile(self.rand._exec(obs)[0], (self.num_controllers, 1)) # get only one point from the N generated
 	
 	def _get_multiple_random_targets(self, obs) -> NDArray:
 		"""Get N random targets from the random system."""
 
-		print("Multiple Random") # DEBUG
+		logging.debug("Multiple Random") # DEBUG
 		return self.rand._exec(obs)
 	
 	def _get_first_attn_then_rand(self, obs) -> NDArray:
 		"""Get the first target from the attention system and the rest from the random system."""
 
-		print("Attn+Rand") # DEBUG
+		logging.debug("Attn+Rand") # DEBUG
 		out = np.zeros((self.num_controllers, 3), dtype=np.float64)
 		out[0] = self.attn._exec(obs)
 		out[1:] = self.rand._exec(obs)[1:]
@@ -324,6 +322,6 @@ class ComplexTargetScheduler(TargetScheduler):
 	def _get_fixed_target(self, obs) -> NDArray:
 		"""Get a fixed target."""
 
-		print("Fixed")
+		logging.debug("Fixed")
 		return np.tile(self.fixed_tgt_pos, (self.num_controllers, 1))
 	
