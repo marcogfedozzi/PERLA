@@ -1,19 +1,14 @@
 import gymnasium as gym
 import numpy as np
-from scipy.spatial.transform import Rotation as R
-import logging
 
 from mimoEnv.envs.mimo_env import SCENE_DIRECTORY
 from mimoEnv.envs.custom import MIMoCustomEnv
-import mimoEnv.utils as me_utils
 
 import babybotreprise as bbr
 from babybotreprise.reflexes.pereaching import PrereachingReflex
 from babybotreprise.reflexes.grasp import GraspReflex
 
 from babybotreprise.visualizers.attention_vis import AttentionVisualizer
-
-import babybotreprise.control.frames as bf
 
 from mimoEnv.scene_composition import SceneComposer
 
@@ -65,6 +60,10 @@ rand_gen = True
 def main():
 
 	bbr.utils.set_logging()
+	# DEBUG
+
+
+	#/ DEBUG
 
 	scene_composer = SceneComposer(mimo_version=MIMo_VERSION, room_size_min=[1, 1, 0.7], room_size_max=[2, 2, 1.5], 
 								toys_num_range=[5, 10], toy_area_frustum_deg=40, toy_distance_range=[0.2, 0.6], 
@@ -88,9 +87,8 @@ def main():
 				touch_params=TOUCH_PARAMS,
 				render_mode="human")
 
-	_ = env.reset()
-
 	env.model.opt.timestep = dt
+	_ = env.reset()
 	
 	prereach_reflex = PrereachingReflex(env, 
 						head_target_name='head_target',
@@ -124,19 +122,6 @@ def main():
 
 	visualizer = AttentionVisualizer(IS_LOGPOLAR, prereach_reflex._scheduler.attn.v1hs)
 
-	"""
-	moved_toy = "toy" + str(np.random.randint(0, num_toys))
-	head_front_frame = bf.OffsetFrame(env, "head", "body", offset=np.array([0.2, 0.0, 0.1]))
-	inter_point_frame = bf.StaticFrame(
-		frame=bf.OffsetFrame(env, moved_toy, "body", 
-					   		offset=np.array([0.0, 0.0, 0.05]), offset_in_world_coords=True)
-	)
-
-	_, oy, _ = me_utils.world_pos_to_body(env.data, inter_point_frame.xpos, env.data.body("upper_body").id)
-
-	head_approach_frame = bf.OffsetFrame(env, "upper_body", "body", offset=np.array([0.4, 0.15 * np.sign(oy), 0.1]))
-
-	"""
 	N_STEPS = 10000
 
 	# Get simulation to stable point
@@ -148,32 +133,9 @@ def main():
 	toy_ctrl = bbr.control.AutonomousMocapControl(env, "toy_mocap", "toy_ctrl", 
 											   num_toys=num_toys, time_between_motions=5)
 
-	"""
-	toy_ctrl = bbr.control.MocapControl(env, "toy_mocap", "toy_ctrl")
-	# TODO: FIX targets as they appear to be moving!
-	toy_ctrl.set_controlled_object(moved_toy)
-	toy_ctrl.add_target(inter_point_frame, 3.0)
-	toy_ctrl.add_target(head_approach_frame, 7.0, 0.2)
-	toy_ctrl.add_target(head_front_frame, 5.0, 0.2)
-	#toy_ctrl.add_oscillation(0.1, 3, 10, xz_vel_noise=(0.1, 0.1))
-	#toy_ctrl.add_shaking(np.pi/3, 3, 10)
-	toy_ctrl.add_shaking_oscillation(-np.pi/4, 4, 0.1, 4, 10)
-	toy_ctrl.add_target(head_approach_frame, 5.0, 0.5)
-	toy_ctrl.add_target(inter_point_frame, 5.0)
-
-	toy_motion_start = 200
-	"""
-
 	toy_ctrl.start()
 
 	for i in range(N_STEPS):
-		"""
-		if i == toy_motion_start:
-			toy_ctrl.init_motion()
-
-		if i > toy_motion_start:
-			toy_ctrl.move()
-		"""
 
 		toy_ctrl.step()
 

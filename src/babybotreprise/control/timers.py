@@ -3,6 +3,8 @@ import time
 import numpy as np
 from collections import deque
 
+# TODO: substitute all calls to time with env.data.time
+
 class cTimer:
 		def __init__(self, period: float):
 			self.period = period

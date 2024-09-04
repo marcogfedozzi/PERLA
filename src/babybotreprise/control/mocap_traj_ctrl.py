@@ -22,6 +22,8 @@ import logging
 
 from functools import partial
 
+import mujoco
+
 
 class MocapControl:
     class StackEntry:
@@ -30,7 +32,8 @@ class MocapControl:
             self.timer  = GeneratorTimer()(time)
             self.func   = partial(func, self.target, self.timer)
 
-    def __init__(self, env: me.MIMoEnv, mocap_name: str, equality_name: str):
+    def __init__(self, env: me.MIMoEnv, mocap_name: str, equality_name: str,
+                 MIMo_body_collision: str = "hip"):
         """
         Initialize the MocapControl class.
 
@@ -42,6 +45,7 @@ class MocapControl:
         self.env = env
         self.mocap = ControllableFrame(env, mocap_name)
         self.ctrl_obj_id = None
+        self.ctrl_obj_geoms_idrange = None
         self.timer = None
         self.wait_timer = None
 
@@ -63,16 +67,26 @@ class MocapControl:
         self.stack = deque()
         self.current_op: self.StackEntry = None
 
+        # Collision
+        if MIMo_body_collision is not None:
+            self.body_collision_geoms_idrange = me_utils.get_geoms_for_body_tree(self.env.model, self.env.model.body(MIMo_body_collision).id)
+            if self.body_collision_geoms_idrange is None:
+                logging.error(f"Could not find body {MIMo_body_collision} for collision detection")
+        else:
+            self.body_collision_geoms_idrange = None
+
     def set_controlled_object(self, name: str):
 
         self.ctrl_obj_id = self.env.model.body(name).id
+        self.ctrl_obj_geoms_idrange = me_utils.get_geoms_for_body_tree(self.env.model, self.ctrl_obj_id)
 
+        logging.debug(f"Setting controlled object to {name} [{self.ctrl_obj_id}]")
 
         # Modify equality constraint setting this body as the controlled one
         self.env.model.eq_obj2id[self.eq_id] = self.ctrl_obj_id
 
 
-    def add_target(self, target: iFrame, time: float, wait: float = 0):
+    def add_target(self, target: iFrame, time: float, wait: float = 0, check_collision: bool = False):
         """
         Set the target frame and time for the motion.
 
@@ -81,9 +95,11 @@ class MocapControl:
             time (float): The time for the motion.
         """
 
-        self.stack.append(self.StackEntry(target, time, self._reach_point))
+        func = self.check_collision if check_collision else lambda x: x
+
+        self.stack.append(self.StackEntry(target, time, func(self._reach_point)))
         if wait > 0:
-            self.stack.append(self.StackEntry(target, wait, self._wait))
+            self.stack.append(self.StackEntry(target, wait, func(self._wait)))
 
     def return_to_init(self, time: float):
         self.return_to_init_time = time
@@ -93,7 +109,7 @@ class MocapControl:
 
         # Move the mocap to the controlled body
         self.mocap.xpos = self.env.data.xpos[self.ctrl_obj_id]
-        self.mocap.xmat = self.env.data.xmat[self.ctrl_obj_id]\
+        self.mocap.xmat = self.env.data.xmat[self.ctrl_obj_id]
 
         if self.return_to_init_time > 0:
             self.stack.append(
@@ -120,6 +136,10 @@ class MocapControl:
         """Move the mocap body."""
         self.dt_timer.step()
 
+        # WARN: if the object passes too close to the body we switch to the next target
+        # this is a very naive way to detect collisions and mostly results in skipping all steps until
+        # the object is dropped. This obj collision does not check whether the object is moving towards or
+        # away from the body. To be improved.
         done = self.current_op.func()
 
         if done:
@@ -131,6 +151,9 @@ class MocapControl:
 
     def _deactivate_constraint(self, *args, **kwargs):
         self.env.model.eq_active[self.eq_id] = 0
+        self.ctrl_obj_id = None
+        self.ctrl_obj_geoms_idrange = None
+
         return True
     
     def _no_motion(self, *args, **kwargs):
@@ -231,14 +254,48 @@ class MocapControl:
     def add_oscillation(self, 
                         rotation_amp: float, rotation_freq: float, 
                         linear_amp: float, linear_freq: float, 
-                        time: float):
+                        time: float, check_collision: bool = False):
+        
         
         rot_func = self._oscillate_rotation(rotation_amp, rotation_freq)
         lin_func = self._oscillate_linear(linear_amp, linear_freq)
 
         lin_rot_oscillate = lambda f, t: (lin_func(f, t) or rot_func(f, t))
+
+        oscillate = self.check_collision(lin_rot_oscillate) if check_collision else lin_rot_oscillate
         
-        self.stack.append(self.StackEntry(self.stack[-1].target, time, lin_rot_oscillate))
+        self.stack.append(self.StackEntry(self.stack[-1].target, time, oscillate))
+
+    def _detect_obj_collision(self):
+        """Detect whether there is a collision between the controlled object and the body.
+        
+        This is far from the most efficient way to do this, but it is the most straightforward.
+        """
+
+        if self.ctrl_obj_geoms_idrange is None:
+            return False
+
+        for c in self.env.data.contact: # (ncon, 1)
+
+            if self.ctrl_obj_geoms_idrange.start <= c.geom1 < self.ctrl_obj_geoms_idrange.stop and\
+                self.body_collision_geoms_idrange.start <= c.geom2 < self.body_collision_geoms_idrange.stop:
+                    
+                    logging.warn(f"Collision detected between controlled object [{mujoco.mj_id2name(self.env.model, mujoco.mjtObj.mjOBJ_GEOM, c.geom1)}] and body [{mujoco.mj_id2name(self.env.model, mujoco.mjtObj.mjOBJ_GEOM, c.geom2)}]")
+                    return True
+            
+            elif self.ctrl_obj_geoms_idrange.start <= c.geom2 < self.ctrl_obj_geoms_idrange.stop and\
+                self.body_collision_geoms_idrange.start <= c.geom1 < self.body_collision_geoms_idrange.stop:
+
+                    logging.warn(f"Collision detected between controlled object [{mujoco.mj_id2name(self.env.model, mujoco.mjtObj.mjOBJ_GEOM, c.geom2)}] and body [{mujoco.mj_id2name(self.env.model, mujoco.mjtObj.mjOBJ_GEOM, c.geom1)}]")
+                    return True
+            
+    def check_collision(self, func):
+        def wrapper(*args, **kwargs):
+            result = func(*args, **kwargs)
+            if self._detect_obj_collision():
+                return True
+            return result
+        return wrapper
 
 class AutonomousMocapControl(MocapControl):
     """
@@ -257,18 +314,18 @@ class AutonomousMocapControl(MocapControl):
         self.num_toys = num_toys
 
         self.params_limits = {
-            "raise": {"time": (3, 10), "wait": (0, 5)},
-            "approach": {"time": (3, 10), "wait": (0, 5)},
-            "front": {"time": (3, 10), "wait": (0, 5)},
+            "raise": {"time": (3, 10), "wait": (0, 3), "offset": {"min" :(-0.1,-0.1,0.1), "max": (0.1,0.1,0.5)}},
+            "approach": {"time": (3, 10), "wait": (0, 3), "offset": {"min": (0.3,0.1,0.0), "max":(0.5,0.3,0.2)}},
+            "front": {"time": (3, 10), "wait": (0, 3), "offset": {"min": (0.2,-0.1,0.0), "max": (0.3,-0.1,0.2)}},
             "oscillation": {
                 "rotation": {
                     "amplitude": (0, np.pi/3),
-                    "frequency": (1, 5),
+                    "frequency": (1, 3),
                     "time": (3, 10),
                 },  
                 "linear": {
                     "amplitude": (0.05, 0.15),
-                    "frequency": (1, 5),
+                    "frequency": (1, 3),
                     "time": (3, 10),
                     "xz_vel_noise": (0, 0.2)
                 },
@@ -282,7 +339,7 @@ class AutonomousMocapControl(MocapControl):
 
     def step(self):
         if self.sched_timer():
-            logging.info("Picking new item")
+            logging.debug("Picking new item")
             self.sched_timer.off()
             self._reset_stack()
             self._sample_motion()
@@ -304,7 +361,7 @@ class AutonomousMocapControl(MocapControl):
         return self._no_motion(*args, **kwargs)
     
     def _activate_timer(self, *args, **kwargs):
-        logging.info("Reactivating timer")
+        logging.debug("Reactivating timer")
         self.sched_timer.on()
         return True
     
@@ -317,28 +374,45 @@ class AutonomousMocapControl(MocapControl):
         # TODO: randomize the motion distance parameters
 
         moved_toy = "toy" + str(np.random.randint(0, self.num_toys))
-        head_front_frame = bf.OffsetFrame(self.env, "head", "body", offset=np.array([0.2, 0.0, 0.0]))
-        inter_point_frame = bf.StaticFrame(
+        raised_frame = bf.StaticFrame(
             frame=bf.OffsetFrame(self.env, moved_toy, "body", 
-                                offset=np.array([0.0, 0.0, 0.05]), offset_in_world_coords=True)
+                                offset=np.random.uniform(self.params_limits["raise"]["offset"]["min"], self.params_limits["raise"]["offset"]["max"]),
+                                #offset=np.array([0.0, 0.0, 0.05]), 
+                                offset_in_world_coords=True)
         )
 
-        _, oy, _ = me_utils.world_pos_to_body(self.env.data, inter_point_frame.xpos, self.env.data.body("upper_body").id)
+        _, oy, _ = me_utils.world_pos_to_body(self.env.data, raised_frame.xpos, self.env.data.body("upper_body").id)
 
-        head_approach_frame = bf.OffsetFrame(self.env, "upper_body", "body", offset=np.array([0.4, 0.15 * np.sign(oy), 0.1]))
-
-        
-        # TODO: add randomized return to init
+        head_approach_frame = bf.OffsetFrame(self.env, "upper_body", "body", 
+                            offset=np.array([1,np.sign(oy),1]) * np.random.uniform(self.params_limits["approach"]["offset"]["min"], self.params_limits["approach"]["offset"]["max"]),
+                            #offset=np.array([0.4, 0.25 * np.sign(oy), 0.1])
+        )
+        head_front_frame = bf.OffsetFrame(self.env, "upper_body", "body", 
+                                        offset=np.random.uniform(self.params_limits["front"]["offset"]["min"], self.params_limits["front"]["offset"]["max"]),
+                                        #offset=np.array([0.2, 0.0, 0.1])
+        )
 
         self.set_controlled_object(moved_toy)
-        self.add_target(inter_point_frame, np.random.uniform(*self.params_limits["raise"]["time"]))
-        self.add_target(head_approach_frame, np.random.uniform(*self.params_limits["approach"]["time"]), np.random.uniform(*self.params_limits["approach"]["wait"]))
-        self.add_target(head_front_frame, np.random.uniform(*self.params_limits["front"]["time"]), np.random.uniform(*self.params_limits["front"]["wait"]))
+        self.add_target(raised_frame, np.random.uniform(*self.params_limits["raise"]["time"]))
+        self.add_target(head_approach_frame, 
+                        np.random.uniform(*self.params_limits["approach"]["time"]), 
+                        np.random.uniform(*self.params_limits["approach"]["wait"]),
+                        check_collision=True)
+        self.add_target(head_front_frame, 
+                        np.random.uniform(*self.params_limits["front"]["time"]), 
+                        np.random.uniform(*self.params_limits["front"]["wait"]),
+                        check_collision=True)
         
         self.add_oscillation(
             np.random.uniform(*self.params_limits["oscillation"]["rotation"]["amplitude"]), np.random.uniform(*self.params_limits["oscillation"]["rotation"]["frequency"]), 
             np.random.uniform(*self.params_limits["oscillation"]["linear"]["amplitude"]), np.random.uniform(*self.params_limits["oscillation"]["linear"]["frequency"]), 
-            np.random.uniform(*self.params_limits["oscillation"]["rotation"]["time"]))
+            np.random.uniform(*self.params_limits["oscillation"]["rotation"]["time"]),
+            check_collision=True)
         
-        self.add_target(head_approach_frame, np.random.uniform(*self.params_limits["approach"]["time"]), np.random.uniform(*self.params_limits["approach"]["wait"]))
-        self.add_target(inter_point_frame, np.random.uniform(*self.params_limits["raise"]["time"]))
+        self.add_target(head_approach_frame, 
+                        np.random.uniform(*self.params_limits["approach"]["time"]), 
+                        np.random.uniform(*self.params_limits["approach"]["wait"]),
+                        check_collision=True)
+        self.add_target(raised_frame,
+                        np.random.uniform(*self.params_limits["raise"]["time"]),
+                        check_collision=True)
