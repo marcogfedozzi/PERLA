@@ -2,27 +2,27 @@
 import time
 import numpy as np
 from collections import deque
-
-# TODO: substitute all calls to time with env.data.time
+from mujoco import MjData
 
 class cTimer:
-		def __init__(self, period: float):
+		def __init__(self, sim_data: MjData, period: float):
+			self.sim_data = sim_data
 			self.period = period
 			self.T = period
 			self.time = 0
 
 		# Init the time the first time it is called
 		def reset(self):
-			self.time = time.time()
+			self.time = self.sim_data.time
 
 		def time_passed(self):
-			return time.time() - self.time
+			return self.sim_data.time - self.time
 		
 		def time_passed_frac(self):
 			return self.time_passed() / self.T
 			
 		def time_left(self):
-			return self.T - (time.time() - self.time)
+			return self.T - (self.sim_data.time - self.time)
 		
 		def time_left_frac(self):
 			return self.time_left() / self.T
@@ -31,18 +31,19 @@ class cTimer:
 			return self.time_left() <= 0
 		
 class cRandomTimer(cTimer):
-	def __init__(self, period, pdf):
+	def __init__(self, sim_data: MjData, period, pdf):
+		self.sim_data = sim_data
 		self.pdf = pdf
 
-		super().__init__(period)
+		super().__init__(sim_data, period)
 
 	def reset(self):
-		self.time = time.time()
+		self.time = self.sim_data.time
 		self.T = self.pdf()
 
 class flagTimer(cTimer):
-	def __init__(self, period):
-		super().__init__(period)
+	def __init__(self, sim_data: MjData, period):
+		super().__init__(sim_data, period)
 		self.flag = False
 
 	def __call__(self) -> bool:
@@ -57,12 +58,12 @@ class flagTimer(cTimer):
 	
 
 class GeneratorTimer:
-	def __call__(self, period=None, dist_args=None):
+	def __call__(self, sim_data: MjData, period=None, dist_args=None):
 
 		assert period is not None or dist_args is not None, "At least one between period and prob must be set."
 
 		if dist_args is None or dist_args == {}:
-			return cTimer(period)
+			return cTimer(sim_data, period)
 		
 		rng = np.random.default_rng()
 	
@@ -81,19 +82,20 @@ class GeneratorTimer:
 			else:
 				raise AttributeError(f"unknown distribution with parameters {dist_args}")
 		
-		return cRandomTimer(period=period, pdf=pdf)
+		return cRandomTimer(sim_data=sim_data, period=period, pdf=pdf)
 	
 class DeltaTimer:
-	def __init__(self, maxlen=100):
+	def __init__(self, sim_data: MjData, maxlen=100):
+		self.sim_data = sim_data
 		self.dt_win = deque(maxlen=maxlen)
 		self.trigger_time = 0
 	
 	def reset(self):
-		self.trigger_time = time.time()
+		self.trigger_time = self.sim_data.time
 	
 	def step(self):
-		self.dt_win.append(time.time() - self.trigger_time)
-		self.trigger_time = time.time()
+		self.dt_win.append(self.sim_data.time - self.trigger_time)
+		self.trigger_time = self.sim_data.time
 	
 	@property
 	def dt(self):

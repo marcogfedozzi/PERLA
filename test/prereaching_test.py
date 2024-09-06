@@ -60,10 +60,7 @@ rand_gen = True
 def main():
 
 	bbr.utils.set_logging()
-	# DEBUG
 
-
-	#/ DEBUG
 
 	scene_composer = SceneComposer(mimo_version=MIMo_VERSION, room_size_min=[1, 1, 0.7], room_size_max=[2, 2, 1.5], 
 								toys_num_range=[5, 10], toy_area_frustum_deg=40, toy_distance_range=[0.2, 0.6], 
@@ -87,7 +84,6 @@ def main():
 				touch_params=TOUCH_PARAMS,
 				render_mode="human")
 
-	env.model.opt.timestep = dt
 	_ = env.reset()
 	
 	prereach_reflex = PrereachingReflex(env, 
@@ -118,16 +114,27 @@ def main():
 	grasp_reflex_r.store_open_pose(R_OPEN_HAND)
 	grasp_reflex_r.store_close_pose(R_CLOSED_HAND)
 	
-	N_STEPS = 10000
+	N_PRE_STEPS = 1000
 
 	visualizer = AttentionVisualizer(IS_LOGPOLAR, prereach_reflex._scheduler.attn.v1hs)
 
-	N_STEPS = 10000
+	N_STEPS = 1000
+
+	import time
 
 	# Get simulation to stable point
-	for i in range(200):
-		env.step(np.zeros(env.action_space.shape))
 
+	start = time.time()
+	start_env = env.data.time
+	for i in range(N_PRE_STEPS):
+		env.step(np.zeros(env.action_space.shape))
+	
+	t = time.time() - start
+	t_env = env.data.time - start_env
+
+	print(f"[EMPTY] Time frac = {t_env/t}")
+	
+	
 	obs, reward, done, trunc, info = env.step(np.zeros(env.action_space.shape))
 
 	toy_ctrl = bbr.control.AutonomousMocapControl(env, "toy_mocap", "toy_ctrl", 
@@ -146,9 +153,12 @@ def main():
 
 		obs, reward, done, trunc, info = env.step(ctrl)
 
-		indexes = env.vision.get_2d_from_3d(prereach_reflex.targets['head'].xpos, 'eye_left')
+
+		#print(f"{env.data.time} ")
 
 		# DEBUG
+		"""
+		indexes = env.vision.get_2d_from_3d(prereach_reflex.targets['head'].xpos, 'eye_left')
 		if len(prereach_reflex._scheduler.attn.attn_win) > 0:
 			indexes = np.median(prereach_reflex._scheduler.attn.attn_win, axis=0).astype(int)
 			#indexes = prereach_reflex._scheduler.attn.attn_win[-1]
@@ -156,8 +166,10 @@ def main():
 			visualizer.show(obs, superimg, 'eye_left', indexes, vis_type="rect")
 			
 		cv.waitKey(1)
+		"""
 
 		env.render()
+	
 
 
 if __name__ == "__main__":

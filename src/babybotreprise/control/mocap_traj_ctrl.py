@@ -27,9 +27,9 @@ import mujoco
 
 class MocapControl:
     class StackEntry:
-        def __init__(self, target: iFrame, time: float, func: Callable):
+        def __init__(self, sim_data: mujoco.MjData, target: iFrame, time: float, func: Callable):
             self.target = target
-            self.timer  = GeneratorTimer()(time)
+            self.timer  = GeneratorTimer()(sim_data,time)
             self.func   = partial(func, self.target, self.timer)
 
     def __init__(self, env: me.MIMoEnv, mocap_name: str, equality_name: str,
@@ -54,7 +54,7 @@ class MocapControl:
         self.init_frame = None
         self.return_to_init_time = -1
 
-        self.dt_timer = DeltaTimer(maxlen=100)
+        self.dt_timer = DeltaTimer(self.env.data, maxlen=100)
 
         self.v = 0
 
@@ -97,9 +97,9 @@ class MocapControl:
 
         func = self.check_collision if check_collision else lambda x: x
 
-        self.stack.append(self.StackEntry(target, time, func(self._reach_point)))
+        self.stack.append(self.StackEntry(self.env.data, target, time, func(self._reach_point)))
         if wait > 0:
-            self.stack.append(self.StackEntry(target, wait, func(self._wait)))
+            self.stack.append(self.StackEntry(self.env.data, target, wait, func(self._wait)))
 
     def return_to_init(self, time: float):
         self.return_to_init_time = time
@@ -114,13 +114,14 @@ class MocapControl:
         if self.return_to_init_time > 0:
             self.stack.append(
                 self.StackEntry(
+                    self.env.data, 
                     StaticFrame(frame=self.mocap), self.return_to_init_time, self._reach_point)
                 )
             
             self.return_to_init_time = -1 # reset for future calls
 
-        self.stack.insert(0, self.StackEntry(None, 0, self._activate_constraint))
-        self.stack.insert(0, self.StackEntry(None, self.wait_before_eq_toggle, self._wait))
+        self.stack.insert(0, self.StackEntry(self.env.data, None, 0, self._activate_constraint))
+        self.stack.insert(0, self.StackEntry(self.env.data, None, self.wait_before_eq_toggle, self._wait))
         self._close_stack()
 
 
@@ -129,8 +130,8 @@ class MocapControl:
         self._next_target()
 
     def _close_stack(self):
-        self.stack.append(self.StackEntry(None, 0, self._deactivate_constraint))
-        self.stack.append(self.StackEntry(None, 0, self._no_motion))
+        self.stack.append(self.StackEntry(self.env.data, None, 0, self._deactivate_constraint))
+        self.stack.append(self.StackEntry(self.env.data, None, 0, self._no_motion))
 
     def move(self):
         """Move the mocap body."""
@@ -205,7 +206,7 @@ class MocapControl:
         return False
     
     def add_linear_oscillation(self, amplitude: float, frequency: float, time: float, xz_vel_noise: Tuple[float, float] = (0, 0)):
-        self.stack.append(self.StackEntry(self.stack[-1].target, time, self._oscillate_linear(amplitude, frequency, xz_vel_noise)))
+        self.stack.append(self.StackEntry(self.env.data, self.stack[-1].target, time, self._oscillate_linear(amplitude, frequency, xz_vel_noise)))
 
     def _oscillate_linear(self, amplitude: float, frequency: float, xz_vel_noise: Tuple[float, float] = (0, 0)):
         def foo(f: iFrame, t: cTimer):
@@ -229,7 +230,7 @@ class MocapControl:
         return foo
     
     def add_rotation_oscillation(self, amplitude: float, frequency: float, time: float):
-        self.stack.append(self.StackEntry(self.stack[-1].target, time, self._oscillate_rotation(amplitude, frequency)))
+        self.stack.append(self.StackEntry(self.env.data, self.stack[-1].target, time, self._oscillate_rotation(amplitude, frequency)))
 
     def _oscillate_rotation(self, amplitude: float, frequency: float):
         def foo(f: iFrame, t: cTimer):
@@ -264,7 +265,7 @@ class MocapControl:
 
         oscillate = self.check_collision(lin_rot_oscillate) if check_collision else lin_rot_oscillate
         
-        self.stack.append(self.StackEntry(self.stack[-1].target, time, oscillate))
+        self.stack.append(self.StackEntry(self.env.data, self.stack[-1].target, time, oscillate))
 
     def _detect_obj_collision(self):
         """Detect whether there is a collision between the controlled object and the body.
@@ -309,7 +310,7 @@ class AutonomousMocapControl(MocapControl):
                  ):
         super().__init__(env, mocap_name, equality_name)
 
-        self.sched_timer = flagTimer(time_between_motions*0.9)
+        self.sched_timer = flagTimer(env.data, time_between_motions*0.9)
         self.wait_before_eq_toggle = time_between_motions*0.1
         self.num_toys = num_toys
 
@@ -354,9 +355,9 @@ class AutonomousMocapControl(MocapControl):
     def _close_stack(self, *args, **kwargs):
         """Activate the timer for the next motion"""
 
-        self.stack.append(self.StackEntry(None, 0, self._deactivate_constraint))
-        self.stack.append(self.StackEntry(None, 0, self._activate_timer))
-        self.stack.append(self.StackEntry(None, 0, self._no_motion))
+        self.stack.append(self.StackEntry(self.env.data, None, 0, self._deactivate_constraint))
+        self.stack.append(self.StackEntry(self.env.data, None, 0, self._activate_timer))
+        self.stack.append(self.StackEntry(self.env.data, None, 0, self._no_motion))
 
         return self._no_motion(*args, **kwargs)
     

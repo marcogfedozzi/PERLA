@@ -40,7 +40,7 @@ from mimoEnv.envs import MIMoCustomEnv
 import mimoEnv.utils as me_utils
 
 import babybotreprise as bbr
-from babybotreprise.control.target_scheduler import ComplexTargetScheduler
+from babybotreprise.control.target_scheduler import ComplexTargetScheduler, RandomTargetScheduler
 from babybotreprise.control.frames import Frame, ControllableFrame
 import babybotreprise.control.forcefield as ff
 
@@ -79,8 +79,8 @@ class PrereachingReflex:
         
         self.env = env
 
-        self.HEAD_SUBSET = ['head', 'left_eye', 'right_eye']
-        #self.HEAD_SUBSET = ['left_eye', 'right_eye']
+        #self.HEAD_SUBSET = ['head', 'left_eye', 'right_eye']
+        self.HEAD_SUBSET = ['left_eye', 'right_eye']
         #self.HEAD_SUBSET = ['head']
         
         self.HAND_SUBSET = []
@@ -147,7 +147,15 @@ class PrereachingReflex:
             self.complex_sched_weights = [0, 0, 1, 0, 0]
         elif scheduler_type == 'fixed':
             self.complex_sched_weights = [0, 0, 0, 0, 1]
-            
+
+        # DEBUG
+        """    
+        self._default_rand_sched_params["num_points"] = self.num_controllers
+
+        self._scheduler = RandomTargetScheduler(env, period=period, **self._default_rand_sched_params, dist_args=dist_args)
+        """
+        #
+        
         self._scheduler = ComplexTargetScheduler(env=env, period=period, dist_args=dist_args,
                                                 weights=self.complex_sched_weights, 
                                                 fixed_tgt=fixed_target_pos,
@@ -212,5 +220,3 @@ class PrereachingReflex:
                 target.xpos = s_tgt
 
         return self.controller.step()
-    
-# TODO: add Grasp reflex

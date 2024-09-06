@@ -30,7 +30,7 @@ class TargetScheduler:
 	def __init__(self, env: MIMoCustomEnv,
 			period=None, dist_args=None):
 
-		self._caller = GeneratorTimer()(period, dist_args)
+		self._caller = GeneratorTimer()(env.data, period, dist_args)
 
 		self.env = env
 
