@@ -147,12 +147,12 @@ class V1HS():
         motion_img = self.motion_filter(grayscale_img, rgb_to_grayscale(self.previous_image), h, w) # [1, h, w]
 
         # Sum of color and orientation
-        ...
-        chroma_orientation_img = ... # [h, w, 3*8]
+        #...
+        #chroma_orientation_img = ... # [h, w, 3*8]
 
         # Sum of orientation and motion
-        ...
-        orientation_motion_img = ... # [h, w, 8*1]
+        #...
+        #orientation_motion_img = ... # [h, w, 8*1]
 
         # DoG all images
         # img_stack = np.concatenate([
