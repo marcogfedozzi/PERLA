@@ -21,9 +21,8 @@ from typing import Dict
 import numpy as np
 from numpy.typing import NDArray
 import logging
+import random
 
-#DEBUG
-import cv2 as cv
 
 class TargetScheduler:
 	
@@ -63,6 +62,7 @@ class AttentionTargetScheduler(TargetScheduler):
 			default_target: NDArray = np.array([0.2, 0.0, 0.25]),
 			min_distance: float = 0.1,
 			max_distance: float = 0.8,
+			update_every_n_steps: int = 1,
 			window_len: int = 10):
 		
 		super().__init__(env, period=period, dist_args=dist_args)
@@ -75,6 +75,9 @@ class AttentionTargetScheduler(TargetScheduler):
 
 		self.min_distance = min_distance
 		self.max_distance = max_distance
+
+		self.uens = update_every_n_steps
+		self.n_steps = 0
 
 
 		assert dominant_eye in ["eye_left", "eye_right", "left", "right", "left_eye", "right_eye"], f"Invalid dominant eye: {dominant_eye}"
@@ -127,12 +130,12 @@ class AttentionTargetScheduler(TargetScheduler):
 		if len(self.attn_win) == 0:
 			return self.default_target
 		else:
-			indexes = np.median(self.attn_win, axis=0).astype(int)
+			point = np.median(self.attn_win, axis=0) # median point along y axis
 
 		# empty the window
-		self.attn_win.clear()
+		#self.attn_win.clear()
 
-		_, point = self.env.vision.get_3D_point(indexes[0], indexes[1], self.dominant_eye)
+		#_, point = self.env.vision.get_3D_point(indexes[0], indexes[1], self.dominant_eye)
 
 		# point = self._bind_point(point) # !DEBUG!
 
@@ -156,17 +159,23 @@ class AttentionTargetScheduler(TargetScheduler):
 
 	def _update(self, obs):
 		"""Set te current observation as the previous image in the V1HS system."""
-
+		
 		img = obs[self.dominant_eye]
+		self.v1hs.set_previous_image(img)
+
+		if self.n_steps % self.uens != 0:
+			self.n_steps += 1
+			return
+
 		out = self.v1hs(img)
 		if out is not None:
 			_, indexes, self.superimg = out
 			if indexes.shape[0] > 0:
-				self.attn_win.append(indexes[0])
+				_, point = self.env.vision.get_3D_point(indexes[0,0], indexes[0,1], self.dominant_eye)
+				self.attn_win.append(point)
 
-		self.v1hs.set_previous_image(img)
+		self.n_steps = 1
 
-	
 class RandomTargetScheduler(TargetScheduler):
 	def __init__(self, env: MIMoCustomEnv,
 			offset: NDArray,
@@ -282,9 +291,8 @@ class ComplexTargetScheduler(TargetScheduler):
 
 
 	def _exec(self, obs) -> NDArray:
-		c = np.random.choice(len(self._foos), p=self.weights)
-		foo = self._foos[c]
 
+		foo = random.choices(self._foos, weights=self.weights)[0]
 		return foo(obs)
 
 	def _update(self, obs):
@@ -295,6 +303,7 @@ class ComplexTargetScheduler(TargetScheduler):
 		"""Get a single target from the attention system and tile it to match the number of controllers."""
 
 		logging.debug("Attention") # DEBUG
+
 		return np.tile(self.attn._exec(obs), (self.num_controllers, 1))
 	
 	def _get_single_random_target(self, obs) -> NDArray:
