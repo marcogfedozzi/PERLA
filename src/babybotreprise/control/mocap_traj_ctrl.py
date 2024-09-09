@@ -315,19 +315,19 @@ class AutonomousMocapControl(MocapControl):
         self.num_toys = num_toys
 
         self.params_limits = {
-            "raise": {"time": (3, 10), "wait": (0, 3), "offset": {"min" :(-0.1,-0.1,0.1), "max": (0.1,0.1,0.5)}},
-            "approach": {"time": (3, 10), "wait": (0, 3), "offset": {"min": (0.3,0.1,0.0), "max":(0.5,0.3,0.2)}},
-            "front": {"time": (3, 10), "wait": (0, 3), "offset": {"min": (0.2,-0.1,0.0), "max": (0.3,-0.1,0.2)}},
+            "raise": {"time": (1, 5), "wait": (0, 1), "offset": {"min" :(-0.1,-0.1,0.1), "max": (0.1,0.1,0.5)}},
+            "approach": {"time": (1, 5), "wait": (0, 1), "offset": {"min": (0.3,0.1,0.0), "max":(0.5,0.3,0.2)}},
+            "front": {"time": (1, 5), "wait": (0, 1), "offset": {"min": (0.2,-0.1,0.0), "max": (0.3,-0.1,0.2)}},
             "oscillation": {
                 "rotation": {
                     "amplitude": (0, np.pi/3),
                     "frequency": (1, 3),
-                    "time": (3, 10),
+                    "time": (2, 5),
                 },  
                 "linear": {
                     "amplitude": (0.05, 0.15),
                     "frequency": (1, 3),
-                    "time": (3, 10),
+                    "time": (2, 5),
                     "xz_vel_noise": (0, 0.2)
                 },
             } 

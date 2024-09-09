@@ -1,4 +1,3 @@
-
 ## Saved Models ##
 models
 
@@ -23,3 +22,4 @@ __pycache__
 
 # Large Files
 *.pickle
+output.mp4

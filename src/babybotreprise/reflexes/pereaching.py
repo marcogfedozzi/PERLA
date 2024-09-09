@@ -49,8 +49,6 @@ from typing import Dict, List
 import numpy as np
 from numpy.typing import NDArray
 
-import math
-
 
 class PrereachingReflex:
 
@@ -62,6 +60,8 @@ class PrereachingReflex:
     _default_rand_sched_params = dict(offset=np.array([0.0, 0.0, 0.1]),
 			polar_aperture=np.pi/3, azimuth_aperture=np.pi/8, radius=0.5, 
 			num_points=-1, seed=42)
+    _default_attn_sched_params = dict(dominant_eye=None, min_distance=0.1, max_distance=1.2,
+                           default_target=None, update_every_n_steps=20)
 
     def __init__(self, env: MIMoCustomEnv, head_target_name: str,
                 left_hand_target_name: str | None = None, right_hand_target_name: str | None = None,
@@ -79,8 +79,8 @@ class PrereachingReflex:
         
         self.env = env
 
-        #self.HEAD_SUBSET = ['head', 'left_eye', 'right_eye']
-        self.HEAD_SUBSET = ['left_eye', 'right_eye']
+        self.HEAD_SUBSET = ['head', 'left_eye', 'right_eye']
+        #self.HEAD_SUBSET = ['left_eye', 'right_eye']
         #self.HEAD_SUBSET = ['head']
         
         self.HAND_SUBSET = []
@@ -134,8 +134,9 @@ class PrereachingReflex:
 
         # ----- Scheduler ----- #
    
-        attn_params = dict(dominant_eye=dominant_eye+'_eye', min_distance=0.1, max_distance=1.2,
-                           default_target=attn_default_target)
+        attn_params = self._default_attn_sched_params
+        attn_params['dominant_eye'] = dominant_eye+'_eye'
+        attn_params['default_target'] = attn_default_target
         
         self.complex_sched_weights = complex_sched_weights
 
@@ -148,18 +149,10 @@ class PrereachingReflex:
         elif scheduler_type == 'fixed':
             self.complex_sched_weights = [0, 0, 0, 0, 1]
 
-        # DEBUG
-        """    
-        self._default_rand_sched_params["num_points"] = self.num_controllers
-
-        self._scheduler = RandomTargetScheduler(env, period=period, **self._default_rand_sched_params, dist_args=dist_args)
-        """
-        #
-        
         self._scheduler = ComplexTargetScheduler(env=env, period=period, dist_args=dist_args,
                                                 weights=self.complex_sched_weights, 
                                                 fixed_tgt=fixed_target_pos,
-                                                num_controllers=self.num_controllers, 
+                                                num_controllers=1, #self.num_controllers, 
                                                 rand_params=self._default_rand_sched_params,
                                                 attn_params=attn_params)
 
@@ -216,6 +209,10 @@ class PrereachingReflex:
 
         sampled_tgt = self._scheduler(obs)
         if sampled_tgt is not None:
+            #if len(sampled_tgt.shape) == 1 or sampled_tgt.shape[0] == 1:
+            #    for target in self.targets.values():
+            #        target.xpos = sampled_tgt
+
             for (target, s_tgt) in zip(self.targets.values(), sampled_tgt):
                 target.xpos = s_tgt
 

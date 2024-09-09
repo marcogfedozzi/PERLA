@@ -1,7 +1,6 @@
 import gymnasium as gym
 import numpy as np
 
-from mimoEnv.envs.mimo_env import SCENE_DIRECTORY
 from mimoEnv.envs.custom import MIMoCustomEnv
 
 import babybotreprise as bbr
@@ -43,10 +42,11 @@ else:
 
 np.set_printoptions(precision=3, threshold=10000, linewidth=1000, suppress=False)
 
-# Simulation timestep in seconds.
-dt: float = 0.002
-
-IS_LOGPOLAR = True
+IS_LOGPOLAR 	= False
+SHOW_ATTENTION 	= False
+RECORD_VIDEO 	= False
+if RECORD_VIDEO:
+	import cv2
 
 if IS_LOGPOLAR:
 	from babybotreprise.vision.utils import LOGPOLAR_VISION_PARAMS as VISION_PARAMS
@@ -82,7 +82,9 @@ def main():
 				vision_params=VISION_PARAMS, vision_class=VisionClass, 
 				proprio_params={'components': ['torque',]}, 
 				touch_params=TOUCH_PARAMS,
-				render_mode="human")
+				render_mode="rgb_array" if RECORD_VIDEO else "human",
+				initial_qpos={},
+				)
 
 	_ = env.reset()
 	
@@ -95,7 +97,7 @@ def main():
 						complex_sched_weights=np.array([0.8,0.2,0,0,0]),
 						#complex_sched_weights=np.array([0.8,0.1,0.1,0,0]),
 						period=1, dist_args=dict(a=3, b=3),
-						head_noise_var=0.2, hand_noise_var=0.5
+						head_noise_var=0.1, hand_noise_var=0.4
 	)
 
 	grasp_reflex_l = GraspReflex(env, "left_hand", 
@@ -114,33 +116,26 @@ def main():
 	grasp_reflex_r.store_open_pose(R_OPEN_HAND)
 	grasp_reflex_r.store_close_pose(R_CLOSED_HAND)
 	
-	N_PRE_STEPS = 1000
+	N_PRE_STEPS = 200
 
 	visualizer = AttentionVisualizer(IS_LOGPOLAR, prereach_reflex._scheduler.attn.v1hs)
 
-	N_STEPS = 1000
+	N_STEPS = 5000
 
-	import time
 
 	# Get simulation to stable point
-
-	start = time.time()
-	start_env = env.data.time
 	for i in range(N_PRE_STEPS):
 		env.step(np.zeros(env.action_space.shape))
-	
-	t = time.time() - start
-	t_env = env.data.time - start_env
-
-	print(f"[EMPTY] Time frac = {t_env/t}")
 	
 	
 	obs, reward, done, trunc, info = env.step(np.zeros(env.action_space.shape))
 
 	toy_ctrl = bbr.control.AutonomousMocapControl(env, "toy_mocap", "toy_ctrl", 
-											   num_toys=num_toys, time_between_motions=5)
+											   num_toys=num_toys, time_between_motions=3)
 
 	toy_ctrl.start()
+
+	imgs = []
 
 	for i in range(N_STEPS):
 
@@ -152,24 +147,37 @@ def main():
 		ctrl += grasp_reflex_r.step()
 
 		obs, reward, done, trunc, info = env.step(ctrl)
-
-
-		#print(f"{env.data.time} ")
-
-		# DEBUG
-		"""
-		indexes = env.vision.get_2d_from_3d(prereach_reflex.targets['head'].xpos, 'eye_left')
-		if len(prereach_reflex._scheduler.attn.attn_win) > 0:
-			indexes = np.median(prereach_reflex._scheduler.attn.attn_win, axis=0).astype(int)
-			#indexes = prereach_reflex._scheduler.attn.attn_win[-1]
+		
+		if SHOW_ATTENTION and len(prereach_reflex._scheduler.attn.attn_win) > 0:
+			point = np.median(prereach_reflex._scheduler.attn.attn_win, axis=0)
+			print(point)
+			print(prereach_reflex._scheduler.attn.attn_win)
+			indexes = env.vision.get_2d_from_3d(point, 'eye_left')
 			superimg = prereach_reflex._scheduler.attn.superimg
 			visualizer.show(obs, superimg, 'eye_left', indexes, vis_type="rect")
 			
-		cv.waitKey(1)
-		"""
+			cv.waitKey(1)
 
-		env.render()
-	
+
+		if RECORD_VIDEO:
+			img = env.render()
+			img_bgr = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
+			imgs.append(img_bgr)
+		
+		else:
+			env.render()
+		
+	if RECORD_VIDEO:
+		# Define the codec and create a VideoWriter object
+		fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+		out = cv2.VideoWriter('output.mp4', fourcc, 60.0, (imgs[0].shape[1], imgs[0].shape[0]))
+
+		# Write the frames to the video file
+		for img in imgs:
+			out.write(img)
+
+		# Release the VideoWriter object
+		out.release()
 
 
 if __name__ == "__main__":
