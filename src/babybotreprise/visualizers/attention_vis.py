@@ -1,15 +1,16 @@
 import cv2 as cv
 import numpy as np
+from numpy.typing import NDArray
+from babybotreprise.vision.v1sh import V1SH
 
 from math import ceil
 
-import babybotreprise as bbr
-
 class AttentionVisualizer:
 
-    def __init__(self, is_logpolar, v1hs):
+    def __init__(self, is_logpolar, v1sh, shape=(256, 256)):
         self.is_logpolar = is_logpolar
-        self.v1hs = v1hs
+        self.v1sh: V1SH = v1sh
+        self.shape = shape
 
 
         if self.is_logpolar:
@@ -22,24 +23,32 @@ class AttentionVisualizer:
             padding_mode = "replicate"
     
     def show(self, obs, superimg, dominant_eye, indexes, vis_type="all"):
+        # img       [ np.uint8 ]
+        # superimg  [np.float32]
 
-        img = obs[dominant_eye]
+        _h, _w = obs[dominant_eye].shape[:2]
+        sh = self.shape[0] / _h
+        sw = self.shape[1] / _w 
+
+        img = cv.resize(obs[dominant_eye], self.shape, interpolation=cv.INTER_NEAREST)
+        superimg = cv.resize(superimg.astype(np.float32), self.shape, interpolation=cv.INTER_LINEAR)
 
         if vis_type in ["all", "rect", "rectangles"]:
-            bbr.vision.utils.show_rectangles(img, indexes, border_len=11)
+            self._show_rectangles(img, indexes, border_len=11, sh=sh, sw=sw)
 
         if vis_type in ["all", "chroma"]:
-            self._show_chroma(self.v1hs.get_chroma(superimg), text='(super) Chroma', num=-1)
+            self._show_chroma(self.v1sh.get_chroma(superimg), text='(super) Chroma', num=-1)
 
         if vis_type in ["all", "orientation"]:
-            self._show_orientation(self.v1hs.get_orientation(superimg), text='(super) Orientation', num=-1)
+            self._show_orientation(self.v1sh.get_orientation(superimg), text='(super) Orientation', num=-1)
         
         if vis_type in ["all", "motion"]:
-            self._show_motion(self.v1hs.get_motion(superimg), text='(super) Motion', num=-1)
+            self._show_motion(self.v1sh.get_motion(superimg), text='(super) Motion', num=-1)
 
 
     def _show_img(self, img, num=0, text="img"):
-        cv.imshow(f'{text}-{num}', cv.cvtColor((img*255).astype(np.uint8), cv.COLOR_RGB2BGR))
+        img = img
+        cv.imshow(f'{text}-{num}', cv.resize(cv.cvtColor((img*255).astype(np.uint8)), cv.COLOR_RGB2BGR))
 
     def _show_eye(self, obs, left=True):
         eye = 'left' if left else 'right'
@@ -48,15 +57,12 @@ class AttentionVisualizer:
                         cv.WARP_INVERSE_MAP+cv.WARP_POLAR_LOG+cv.WARP_FILL_OUTLIERS+cv.INTER_NEAREST)
 
         cv.imshow(f'eye_{eye}_lp', cv.cvtColor(obs[f'eye_{eye}'], cv.COLOR_RGB2BGR))
-        cv.imshow(f'eye_{eye}_cart', 
-            cv.cvtColor(lpcart, cv.COLOR_RGB2BGR)
-        )
+        cv.imshow(f'eye_{eye}_cart', cv.cvtColor(lpcart, cv.COLOR_RGB2BGR))
 
         return lpcart
 
     def _show_chroma(self, img, num = 0, text="chroma"):
         h, w, c = img.shape
-
         img = (img + 1) / 2  # normalize from [-1, 1] to [0, 1]
 
         n_rows = 2
@@ -99,3 +105,30 @@ class AttentionVisualizer:
         img = (img + 1)/2
         cv.imshow(f'{text}-{num}', cv.cvtColor((img*255).astype(np.uint8), cv.COLOR_RGB2BGR))
 
+    def _show_rectangles(self, img: NDArray, indexes: NDArray, border_len=3 , sh=1, sw=1):
+
+        # remember OpenCV defines points in the format [cols, rows], [x,y]
+        # but images are accessed [row, col], [y, x]
+
+        img = img.copy()
+        indexes = (np.atleast_2d(indexes)*np.array([sh, sw])).astype(np.uint8)
+        w, h = img.shape[:2]
+
+        for idx in indexes:
+            x, y = idx
+
+            if y < -2 or y > img.shape[1] + 2 or x < -2 or x > img.shape[0] + 2:
+                continue
+
+            cv.rectangle(img, (max(0, x-border_len), max(0, y-border_len)), (min(x+border_len, img.shape[0]), min(y+border_len, img.shape[1])), (255,255,255), 1)
+            
+            img[max(y-2, 0):min(y+2, img.shape[0]), max(x-1, 0):min(x+1, img.shape[1])] = [200,200,200]
+            img[max(y-1, 0):min(y+1, img.shape[0]), max(x-2, 0):min(x+2, img.shape[1])] = [200,200,200]
+            cv.rectangle(img, (max(0, x-1), max(0, y-1)), (min(x+1, img.shape[1]), min(y+1, img.shape[0])), (255,255,255), 2)
+        
+        # draw a cross in the center of the image
+        cv.line(img, (img.shape[1]//2, img.shape[0]//2-10), (img.shape[1]//2, img.shape[0]//2+10), (255,255,255), 2)
+        cv.line(img, (img.shape[1]//2-10, img.shape[0]//2), (img.shape[1]//2+10, img.shape[0]//2), (255,255,255), 2)
+
+
+        cv.imshow("rectangles", cv.cvtColor(img, cv.COLOR_RGB2BGR))

@@ -10,6 +10,21 @@ import mimoEnv.utils as me_utils
 
 from functools import partial
 
+def argmedian(x):
+  # WARN: only returns item the true median if x has odd len
+  return np.argpartition(x, len(x) // 2)[len(x) // 2]
+
+def median_distanced(x: NDArray, point: NDArray) -> float:
+  """
+  Return the "median-distanced" element of a list of point form a target point.
+
+  The "median-distanced" element is the element whose distance to the target point 
+  is the median of the distances of all elements to the target point.
+  """
+
+  dists = np.linalg.norm(x - point, axis=1)
+  return x[argmedian(dists)]
+
 class IndexGetter:
 	SUBTREE_TYPES = ["arm", "arm_left", "left_arm", "arm_right", "right_arm", "eye", "eye_left", "left_eye", "eye_right", "right_eye", "head", "anything", "nothing"] # TODO: add others
 	

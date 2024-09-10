@@ -171,7 +171,7 @@ def main():
 	
 	torch.autograd.set_grad_enabled(False)
 	
-	v1hs = bbr.vision.V1HS(padding_mode=padding_mode,
+	v1hs = bbr.vision.V1SH(padding_mode=padding_mode,
 						chroma_params=CHROMA_PARAMS,
 						orientation_params=ORIENTATION_PARAMS,
 						motion_params=MOTION_PARAMS,

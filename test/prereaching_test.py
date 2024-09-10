@@ -43,19 +43,28 @@ else:
 np.set_printoptions(precision=3, threshold=10000, linewidth=1000, suppress=False)
 
 IS_LOGPOLAR 	= False
-SHOW_ATTENTION 	= False
+IS_LOWRES 		= False
+SHOW_ATTENTION 	= True
 RECORD_VIDEO 	= False
 if RECORD_VIDEO:
 	import cv2
 
 if IS_LOGPOLAR:
-	from babybotreprise.vision.utils import LOGPOLAR_VISION_PARAMS as VISION_PARAMS
-	from mimoVision.vision import LogPolarVision as VisionClass
+	if IS_LOWRES:
+		from babybotreprise.vision.utils import LOWRES_LOGPOLAR_VISION_PARAMS as VISION_PARAMS
+		from mimoVision.vision import LogPolarVision as VisionClass
+	else:
+		from babybotreprise.vision.utils import LOGPOLAR_VISION_PARAMS as VISION_PARAMS
+		from mimoVision.vision import LogPolarVision as VisionClass
 else:
-	from mimoEnv.envs.mimo_env import DEFAULT_VISION_PARAMS as VISION_PARAMS
-	from mimoVision.vision import SimpleVision as VisionClass
+	if IS_LOWRES:
+		from babybotreprise.vision.utils import LOWRES_VISION_PARAMS as VISION_PARAMS
+		from mimoVision.vision import SimpleVision as VisionClass
+	else:
+		from mimoEnv.envs.mimo_env import DEFAULT_VISION_PARAMS as VISION_PARAMS
+		from mimoVision.vision import SimpleVision as VisionClass
 
-rand_gen = True
+rand_gen = False
 
 def main():
 
@@ -92,12 +101,11 @@ def main():
 						head_target_name='head_target',
 						left_hand_target_name='hand_target',
 						right_hand_target_name='hand_target_1', 
-						handedness='left', dominant_eye='left', scheduler_type='complex',
+						handedness='both', dominant_eye='left', scheduler_type='complex',
 						hand_obstacle_names=['left_upper_leg', 'right_upper_leg', 'left_lower_leg', 'right_lower_leg'],
 						complex_sched_weights=np.array([0.8,0.2,0,0,0]),
 						#complex_sched_weights=np.array([0.8,0.1,0.1,0,0]),
 						period=1, dist_args=dict(a=3, b=3),
-						head_noise_var=0.1, hand_noise_var=0.4
 	)
 
 	grasp_reflex_l = GraspReflex(env, "left_hand", 
@@ -120,7 +128,7 @@ def main():
 
 	visualizer = AttentionVisualizer(IS_LOGPOLAR, prereach_reflex._scheduler.attn.v1hs)
 
-	N_STEPS = 5000
+	N_STEPS = 10000
 
 
 	# Get simulation to stable point
@@ -130,8 +138,18 @@ def main():
 	
 	obs, reward, done, trunc, info = env.step(np.zeros(env.action_space.shape))
 
+	front_params = bbr.control.AutonomousMocapControl.DEFAULT_PATH_PARAMS["front"]
+	front_params["check_collision"] = True
+	front_params["time"] = (1, 3)
+	front_params["offset"] = {"min": (0.2,-0.1,-0.1), "max": (0.3,0.1,0.1)}
+
+	osc_params = bbr.control.AutonomousMocapControl.DEFAULT_PATH_PARAMS["oscillation"]
+	osc_params["check_collision"] = True
+
 	toy_ctrl = bbr.control.AutonomousMocapControl(env, "toy_mocap", "toy_ctrl", 
-											   num_toys=num_toys, time_between_motions=3)
+											   num_toys=num_toys, time_between_motions=3,
+											   offset_body="head", path_params={"front": front_params, "oscillation": osc_params}
+											)
 
 	toy_ctrl.start()
 
@@ -150,8 +168,6 @@ def main():
 		
 		if SHOW_ATTENTION and len(prereach_reflex._scheduler.attn.attn_win) > 0:
 			point = np.median(prereach_reflex._scheduler.attn.attn_win, axis=0)
-			print(point)
-			print(prereach_reflex._scheduler.attn.attn_win)
 			indexes = env.vision.get_2d_from_3d(point, 'eye_left')
 			superimg = prereach_reflex._scheduler.attn.superimg
 			visualizer.show(obs, superimg, 'eye_left', indexes, vis_type="rect")
@@ -168,6 +184,7 @@ def main():
 			env.render()
 		
 	if RECORD_VIDEO:
+		print("Saving video recording...")
 		# Define the codec and create a VideoWriter object
 		fourcc = cv2.VideoWriter_fourcc(*'mp4v')
 		out = cv2.VideoWriter('output.mp4', fourcc, 60.0, (imgs[0].shape[1], imgs[0].shape[0]))

@@ -13,6 +13,7 @@ from babybotreprise.vision.utils import (
 		MOTION_PARAMS, REC_SUPP_PARAMS, SALIENCY_SUPPRESSION_PARAMS,
 )
 from babybotreprise.control.timers import GeneratorTimer
+from babybotreprise.control.utils import median_distanced
 
 from collections import deque
 
@@ -63,7 +64,14 @@ class AttentionTargetScheduler(TargetScheduler):
 			min_distance: float = 0.1,
 			max_distance: float = 0.8,
 			update_every_n_steps: int = 1,
-			window_len: int = 10):
+			window_len: int = 10,
+			window_persist: bool = False,
+			head_eef_site_name: str = 'eef:head',
+			chroma_params=CHROMA_PARAMS,
+			orientation_params=ORIENTATION_PARAMS,
+			motion_params=MOTION_PARAMS,
+			recurrent_suppression_params=REC_SUPP_PARAMS,
+			saliency_suppression_params=SALIENCY_SUPPRESSION_PARAMS,):
 		
 		super().__init__(env, period=period, dist_args=dist_args)
  
@@ -79,6 +87,8 @@ class AttentionTargetScheduler(TargetScheduler):
 		self.uens = update_every_n_steps
 		self.n_steps = 0
 
+		self.head_eef = head_eef_site_name
+
 
 		assert dominant_eye in ["eye_left", "eye_right", "left", "right", "left_eye", "right_eye"], f"Invalid dominant eye: {dominant_eye}"
 
@@ -92,18 +102,19 @@ class AttentionTargetScheduler(TargetScheduler):
 		# WARN: remember this is active when you'll start the learning process!
 		torch.autograd.set_grad_enabled(False)
 		
-		self.v1hs = bbr.vision.V1HS(padding_mode=padding_mode,
-						chroma_params=CHROMA_PARAMS,
-						orientation_params=ORIENTATION_PARAMS,
-						motion_params=MOTION_PARAMS,
-						recurrent_suppression_params=REC_SUPP_PARAMS,
-						saliency_suppression_params=SALIENCY_SUPPRESSION_PARAMS,
+		self.v1hs = bbr.vision.V1SH(padding_mode=padding_mode,
+						chroma_params=chroma_params,
+						orientation_params=orientation_params,
+						motion_params=motion_params,
+						recurrent_suppression_params=recurrent_suppression_params,
+						saliency_suppression_params=saliency_suppression_params,
 						device=device,
 						dtype=torch.half if device == "cuda" else torch.float32
 		)
 		# Attention Window
 
 		self.attn_win = deque(maxlen=window_len)
+		self.attn_win_persist = window_persist
 		self.superimg = None
 
 	
@@ -113,32 +124,16 @@ class AttentionTargetScheduler(TargetScheduler):
 		This function returns a valid result only every 'period' seconds; otherwise returns None.
 		"""
 
-		"""
-		img  = obs[self.dominant_eye]
-
-		out = self.v1hs(img)
-		if out is None:
-			return self.default_target
-		
-		_, indexes, superimg = out
-
-		if indexes.shape[0] == 0:
-			return self.default_target
-		"""
-
 		# get the median value from the window
 		if len(self.attn_win) == 0:
 			return self.default_target
 		else:
-			point = np.median(self.attn_win, axis=0) # median point along y axis
+			point = median_distanced(np.array(self.attn_win), self.env.data.site(self.head_eef).xpos)
+			#point = np.median(self.attn_win, axis=0) # median point along y axis
 
-		# empty the window
-		#self.attn_win.clear()
-
-		#_, point = self.env.vision.get_3D_point(indexes[0], indexes[1], self.dominant_eye)
-
-		# point = self._bind_point(point) # !DEBUG!
-
+		if not self.attn_win_persist:
+			# empty the window
+			self.attn_win.clear()
 
 		return point # [3,]
 
@@ -146,14 +141,14 @@ class AttentionTargetScheduler(TargetScheduler):
 		"""If the point is too close or too far from the head, return the closest valid point."""
 
 		# Distance from target to between the eyes
-		d = point - self.env.data.site('eef:head').xpos
+		d = point - self.env.data.site(self.head_eef).xpos
 		d_norm = np.linalg.norm(d)
 
 		if d_norm < self.min_distance:
-			return d / d_norm * self.min_distance + self.env.data.site('eef:head').xpos
+			return d / d_norm * self.min_distance + self.env.data.site(self.head_eef).xpos
 	
 		if d_norm > self.max_distance:
-			return d / d_norm * self.max_distance + self.env.data.site('eef:head').xpos
+			return d / d_norm * self.max_distance + self.env.data.site(self.head_eef).xpos
 		
 		return point
 
@@ -161,9 +156,9 @@ class AttentionTargetScheduler(TargetScheduler):
 		"""Set te current observation as the previous image in the V1HS system."""
 		
 		img = obs[self.dominant_eye]
-		self.v1hs.set_previous_image(img)
 
 		if self.n_steps % self.uens != 0:
+			self.v1hs.set_previous_image(img)
 			self.n_steps += 1
 			return
 
@@ -173,6 +168,9 @@ class AttentionTargetScheduler(TargetScheduler):
 			if indexes.shape[0] > 0:
 				_, point = self.env.vision.get_3D_point(indexes[0,0], indexes[0,1], self.dominant_eye)
 				self.attn_win.append(point)
+			
+		self.v1hs.set_previous_image(img)
+		
 
 		self.n_steps = 1
 

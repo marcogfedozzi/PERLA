@@ -303,37 +303,40 @@ class AutonomousMocapControl(MocapControl):
     A meta-controller that randomly selects the target to move around,
     as well as the parameters of its motion and the time between motions.
     """
+    DEFAULT_PATH_PARAMS = {
+        "raise": {"time": (1, 5), "wait": (0, 1), "offset": {"min" :(-0.1,-0.1,0.1), "max": (0.1,0.1,0.5)}, "check_collision": False},
+        "approach": {"time": (1, 5), "wait": (0, 1), "offset": {"min": (0.3,0.1,0.0), "max":(0.5,0.3,0.2)}, "check_collision": False},
+        "front": {"time": (1, 5), "wait": (0, 1), "offset": {"min": (0.2,-0.1,0.0), "max": (0.3,0.1,0.2)}, "check_collision": False},
+        "oscillation": {
+            "check_collision": False,
+            "rotation": {
+                "amplitude": (0, np.pi/3),
+                "frequency": (1, 3),
+                "time": (2, 5),
+            },  
+            "linear": {
+                "amplitude": (0.05, 0.15),
+                "frequency": (1, 3),
+                "time": (2, 5),
+                "xz_vel_noise": (0, 0.2)
+            },
+        } 
+    }
 
     def __init__(self, env: me.MIMoEnv, mocap_name: str, equality_name: str, 
                  time_between_motions: float, num_toys: int,
-                 params_limits: dict = {}
+                 path_params: dict = {}, offset_body: str = "upper_body"
                  ):
         super().__init__(env, mocap_name, equality_name)
 
         self.sched_timer = flagTimer(env.data, time_between_motions*0.9)
         self.wait_before_eq_toggle = time_between_motions*0.1
         self.num_toys = num_toys
+        self.offset_body = offset_body
 
-        self.params_limits = {
-            "raise": {"time": (1, 5), "wait": (0, 1), "offset": {"min" :(-0.1,-0.1,0.1), "max": (0.1,0.1,0.5)}},
-            "approach": {"time": (1, 5), "wait": (0, 1), "offset": {"min": (0.3,0.1,0.0), "max":(0.5,0.3,0.2)}},
-            "front": {"time": (1, 5), "wait": (0, 1), "offset": {"min": (0.2,-0.1,0.0), "max": (0.3,-0.1,0.2)}},
-            "oscillation": {
-                "rotation": {
-                    "amplitude": (0, np.pi/3),
-                    "frequency": (1, 3),
-                    "time": (2, 5),
-                },  
-                "linear": {
-                    "amplitude": (0.05, 0.15),
-                    "frequency": (1, 3),
-                    "time": (2, 5),
-                    "xz_vel_noise": (0, 0.2)
-                },
-            } 
-        }
+        self.path_params = self.DEFAULT_PATH_PARAMS
 
-        self.params_limits.update(params_limits) # NO check here
+        self.path_params.update(path_params) # NO check here
 
     def start(self):
         self.sched_timer.on()
@@ -372,48 +375,43 @@ class AutonomousMocapControl(MocapControl):
     
     def _sample_motion(self):
 
-        # TODO: randomize the motion distance parameters
-
         moved_toy = "toy" + str(np.random.randint(0, self.num_toys))
         raised_frame = bf.StaticFrame(
             frame=bf.OffsetFrame(self.env, moved_toy, "body", 
-                                offset=np.random.uniform(self.params_limits["raise"]["offset"]["min"], self.params_limits["raise"]["offset"]["max"]),
-                                #offset=np.array([0.0, 0.0, 0.05]), 
+                                offset=np.random.uniform(self.path_params["raise"]["offset"]["min"], self.path_params["raise"]["offset"]["max"]),
                                 offset_in_world_coords=True)
         )
 
         _, oy, _ = me_utils.world_pos_to_body(self.env.data, raised_frame.xpos, self.env.data.body("upper_body").id)
 
-        head_approach_frame = bf.OffsetFrame(self.env, "upper_body", "body", 
-                            offset=np.array([1,np.sign(oy),1]) * np.random.uniform(self.params_limits["approach"]["offset"]["min"], self.params_limits["approach"]["offset"]["max"]),
-                            #offset=np.array([0.4, 0.25 * np.sign(oy), 0.1])
+        head_approach_frame = bf.OffsetFrame(self.env, self.offset_body, "body", 
+                            offset=np.array([1,np.sign(oy),1]) * np.random.uniform(self.path_params["approach"]["offset"]["min"], self.path_params["approach"]["offset"]["max"]),
         )
-        head_front_frame = bf.OffsetFrame(self.env, "upper_body", "body", 
-                                        offset=np.random.uniform(self.params_limits["front"]["offset"]["min"], self.params_limits["front"]["offset"]["max"]),
-                                        #offset=np.array([0.2, 0.0, 0.1])
+        head_front_frame = bf.OffsetFrame(self.env, self.offset_body, "body", 
+                                        offset=np.random.uniform(self.path_params["front"]["offset"]["min"], self.path_params["front"]["offset"]["max"]),
         )
 
         self.set_controlled_object(moved_toy)
-        self.add_target(raised_frame, np.random.uniform(*self.params_limits["raise"]["time"]))
+        self.add_target(raised_frame, np.random.uniform(*self.path_params["raise"]["time"]))
         self.add_target(head_approach_frame, 
-                        np.random.uniform(*self.params_limits["approach"]["time"]), 
-                        np.random.uniform(*self.params_limits["approach"]["wait"]),
-                        check_collision=True)
+                        np.random.uniform(*self.path_params["approach"]["time"]), 
+                        np.random.uniform(*self.path_params["approach"]["wait"]),
+                        check_collision=self.path_params["approach"]["check_collision"])
         self.add_target(head_front_frame, 
-                        np.random.uniform(*self.params_limits["front"]["time"]), 
-                        np.random.uniform(*self.params_limits["front"]["wait"]),
-                        check_collision=True)
+                        np.random.uniform(*self.path_params["front"]["time"]), 
+                        np.random.uniform(*self.path_params["front"]["wait"]),
+                        check_collision=self.path_params["front"]["check_collision"])
         
         self.add_oscillation(
-            np.random.uniform(*self.params_limits["oscillation"]["rotation"]["amplitude"]), np.random.uniform(*self.params_limits["oscillation"]["rotation"]["frequency"]), 
-            np.random.uniform(*self.params_limits["oscillation"]["linear"]["amplitude"]), np.random.uniform(*self.params_limits["oscillation"]["linear"]["frequency"]), 
-            np.random.uniform(*self.params_limits["oscillation"]["rotation"]["time"]),
-            check_collision=True)
+            np.random.uniform(*self.path_params["oscillation"]["rotation"]["amplitude"]), np.random.uniform(*self.path_params["oscillation"]["rotation"]["frequency"]), 
+            np.random.uniform(*self.path_params["oscillation"]["linear"]["amplitude"]), np.random.uniform(*self.path_params["oscillation"]["linear"]["frequency"]), 
+            np.random.uniform(*self.path_params["oscillation"]["rotation"]["time"]),
+            check_collision=self.path_params["oscillation"]["check_collision"])
         
         self.add_target(head_approach_frame, 
-                        np.random.uniform(*self.params_limits["approach"]["time"]), 
-                        np.random.uniform(*self.params_limits["approach"]["wait"]),
-                        check_collision=True)
+                        np.random.uniform(*self.path_params["approach"]["time"]), 
+                        np.random.uniform(*self.path_params["approach"]["wait"]),
+                        check_collision=self.path_params["approach"]["check_collision"])
         self.add_target(raised_frame,
-                        np.random.uniform(*self.params_limits["raise"]["time"]),
-                        check_collision=True)
+                        np.random.uniform(*self.path_params["raise"]["time"]),
+                        check_collision=self.path_params["raise"]["check_collision"])

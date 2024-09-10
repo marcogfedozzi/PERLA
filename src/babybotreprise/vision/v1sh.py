@@ -1,5 +1,5 @@
 
-__all__ = ["V1HS"]
+__all__ = ["V1SH"]
 
 from typing import Any
 
@@ -15,7 +15,7 @@ from typing import Dict, Tuple
 from babybotreprise.vision.types import GaussParams, DoGParams, GaborParams, GaussParams
 from .filters import ChromaFilter, OrientationFilter, MotionFilter, RecurrentSuppressionFilter, SoftmaxSaliencyFilter
 
-class V1HS():
+class V1SH():
     def __init__(self,
                 chroma_params:      Dict[str, float | DoGParams],
                 orientation_params: Dict[str, float | GaborParams],
@@ -57,6 +57,14 @@ class V1HS():
                 mode=self.padding_mode,
                 value=0
             )
+        
+        tot_w = 0
+
+        for params in (chroma_params, orientation_params, motion_params):
+            tot_w += params['weight'] 
+        
+        for params in (chroma_params, orientation_params, motion_params):
+            params['weight'] /= tot_w
         
         ## Chroma filter ##
         self.chroma_filter = ChromaFilter(**chroma_params, device=self.device, dtype=self.dtype)

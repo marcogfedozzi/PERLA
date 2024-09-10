@@ -1,46 +1,7 @@
-# class
-# step
-#    if single_tgt
-#       sampled_tgt = self.scheduler(obs)
-#       if sampled_tgt is not None
-#          for controller in self.controllers   
-#             controller.set_target(sampled_tgt)
-#    ...
-#   for sched in schedulers:
-#      sched.update(obs) # values to be updated at each step, not only if new target was found (e.g. previous img in V1HS)
-
-# The prereach uses a 'ik_control.MultiController' to move the head and arms
-# An external scheduler sets the targets for head, left hand, right hand
-# The scheduler also decided when a new target should be issued
-
-# NOTE: V1SH keeps track of the current and previous frames to compute motions, hence I need to update it at every step
-# oth
-
-# Scheduler 1:
-# - a target is determied using the 'vision.V1SH' (bottom-up) attentive system
-# - the same target is used for the head and both hands
-# - a new target is issued every N steps
-
-# Scheduler 2:
-# as Scheduler 1 except:
-# - every time a new target is issued there is a chance that a random one will be issued instead
-# NOTE: the random target is always within the limits of the workspace, but it might not be reachable by the arms
-# (found with random sampling in polar coordinates rougly centered on the torso)
-
-# Scheduler 3:
-# as Scheduler 2 except:
-# - targets might differ across EEFs
-# - every time a new target is issue, one of 4 scenarios might happen:
-# 	- all EEFs get the same target, defined by the 'vision.V1SH' system
-# 	- all EEFs get the same random target
-# 	- each EEF gets a different random target
-# 	- the head EEF gets a target defined by the 'vision.V1SH' system, while the hands get random targets
-
 from mimoEnv.envs import MIMoCustomEnv
-import mimoEnv.utils as me_utils
 
 import babybotreprise as bbr
-from babybotreprise.control.target_scheduler import ComplexTargetScheduler, RandomTargetScheduler
+from babybotreprise.control.target_scheduler import ComplexTargetScheduler
 from babybotreprise.control.frames import Frame, ControllableFrame
 import babybotreprise.control.forcefield as ff
 
@@ -48,6 +9,11 @@ from typing import Dict, List
 
 import numpy as np
 from numpy.typing import NDArray
+
+from babybotreprise.vision.utils import (
+		LOGPOLAR_VISION_PARAMS, CHROMA_PARAMS, ORIENTATION_PARAMS, 
+		MOTION_PARAMS, REC_SUPP_PARAMS, SALIENCY_SUPPRESSION_PARAMS,
+)
 
 
 class PrereachingReflex:
@@ -137,7 +103,10 @@ class PrereachingReflex:
         attn_params = self._default_attn_sched_params
         attn_params['dominant_eye'] = dominant_eye+'_eye'
         attn_params['default_target'] = attn_default_target
-        
+        motion_params = MOTION_PARAMS
+        motion_params['weight'] = 2.0
+        attn_params['motion_params'] = motion_params
+
         self.complex_sched_weights = complex_sched_weights
 
         if scheduler_type == 'attention':
@@ -152,7 +121,7 @@ class PrereachingReflex:
         self._scheduler = ComplexTargetScheduler(env=env, period=period, dist_args=dist_args,
                                                 weights=self.complex_sched_weights, 
                                                 fixed_tgt=fixed_target_pos,
-                                                num_controllers=1, #self.num_controllers, 
+                                                num_controllers=self.num_controllers, #self.num_controllers, 
                                                 rand_params=self._default_rand_sched_params,
                                                 attn_params=attn_params)
 
