@@ -304,20 +304,20 @@ class AutonomousMocapControl(MocapControl):
     as well as the parameters of its motion and the time between motions.
     """
     DEFAULT_PATH_PARAMS = {
-        "raise": {"time": (1, 5), "wait": (0, 1), "offset": {"min" :(-0.1,-0.1,0.1), "max": (0.1,0.1,0.5)}, "check_collision": False},
-        "approach": {"time": (1, 5), "wait": (0, 1), "offset": {"min": (0.3,0.1,0.0), "max":(0.5,0.3,0.2)}, "check_collision": False},
-        "front": {"time": (1, 5), "wait": (0, 1), "offset": {"min": (0.2,-0.1,0.0), "max": (0.3,0.1,0.2)}, "check_collision": False},
+        "raise": {"time": (1, 3), "wait": (0, 1), "offset": {"min" :(-0.1,-0.1,0.1), "max": (0.1,0.1,0.5)}, "check_collision": False},
+        "approach": {"time": (1, 3), "wait": (0, 1), "offset": {"min": (0.3,0.1,0.0), "max":(0.5,0.3,0.2)}, "check_collision": False},
+        "front": {"time": (1, 3), "wait": (0, 1), "offset": {"min": (0.2,-0.1,0.0), "max": (0.3,0.1,0.2)}, "check_collision": False},
         "oscillation": {
             "check_collision": False,
             "rotation": {
                 "amplitude": (0, np.pi/3),
-                "frequency": (1, 3),
-                "time": (2, 5),
+                "frequency": (1, 6),
+                "time": (2, 3),
             },  
             "linear": {
                 "amplitude": (0.05, 0.15),
                 "frequency": (1, 3),
-                "time": (2, 5),
+                "time": (2, 3),
                 "xz_vel_noise": (0, 0.2)
             },
         } 

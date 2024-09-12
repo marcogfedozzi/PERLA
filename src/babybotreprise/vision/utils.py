@@ -5,16 +5,19 @@ from numpy.typing import NDArray
 import cv2 as cv
 
 LOGPOLAR_VISION_PARAMS = {
-	"eye_left":     {"width": 256, "height": 256, 'maxRadius': 128}, #, 'logFraction': 0.125},
+	"eye_left":     {"width": 256, "height": 256, 'maxRadius': 128},
 	"eye_right":    {"width": 256, "height": 256, 'maxRadius': 128},
 }
 
+#LOWRES_LOGPOLAR_VISION_PARAMS = {
+#	"eye_left":     {"width": 64, "height": 64, 'maxRadius': 32},
+#	"eye_right":    {"width": 64, "height": 64, 'maxRadius': 32},
+#}
 
 LOWRES_LOGPOLAR_VISION_PARAMS = {
-	"eye_left":     {"width": 64, "height": 64, 'maxRadius': 32}, #, 'logFraction': 0.125},
-	"eye_right":    {"width": 64, "height": 64, 'maxRadius': 32},
+	"eye_left":     {"width": 256, "height": 256, 'maxRadius': 128, 'logFraction': 0.125},
+	"eye_right":    {"width": 256, "height": 256, 'maxRadius': 128, 'logFraction': 0.125},
 }
-
 
 LOWRES_VISION_PARAMS = {
 	"eye_left":     {"width": 64, "height": 64},

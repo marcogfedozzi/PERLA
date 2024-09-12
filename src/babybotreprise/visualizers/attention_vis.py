@@ -33,17 +33,25 @@ class AttentionVisualizer:
         img = cv.resize(obs[dominant_eye], self.shape, interpolation=cv.INTER_NEAREST)
         superimg = cv.resize(superimg.astype(np.float32), self.shape, interpolation=cv.INTER_LINEAR)
 
+        _f = False
+
         if vis_type in ["all", "rect", "rectangles"]:
             self._show_rectangles(img, indexes, border_len=11, sh=sh, sw=sw)
+            _f = True
 
         if vis_type in ["all", "chroma"]:
             self._show_chroma(self.v1sh.get_chroma(superimg), text='(super) Chroma', num=-1)
+            _f = True
 
         if vis_type in ["all", "orientation"]:
             self._show_orientation(self.v1sh.get_orientation(superimg), text='(super) Orientation', num=-1)
+            _f = True
         
         if vis_type in ["all", "motion"]:
             self._show_motion(self.v1sh.get_motion(superimg), text='(super) Motion', num=-1)
+            _f = True
+
+        assert _f, f"Visualization unknown for type: {vis_type}"
 
 
     def _show_img(self, img, num=0, text="img"):
@@ -60,10 +68,21 @@ class AttentionVisualizer:
         cv.imshow(f'eye_{eye}_cart', cv.cvtColor(lpcart, cv.COLOR_RGB2BGR))
 
         return lpcart
+    
+    def _normalize(self, img):
+        _m, _M = img.min(), img.max()
+        #if _M - _m < 1e-2:
+        #    return np.zeros_like(img)
+        
+        return (img - _m) / (_M - _m)
 
     def _show_chroma(self, img, num = 0, text="chroma"):
         h, w, c = img.shape
-        img = (img + 1) / 2  # normalize from [-1, 1] to [0, 1]
+        #img = (img + 1) / 2  # normalize from [-1, 1] to [0, 1]
+        img = self._normalize(img)
+
+        _m, _M = img.min(), img.max()
+        img = (img - _m) / (_M - _m)
 
         n_rows = 2
         n_cols = 4
@@ -80,7 +99,9 @@ class AttentionVisualizer:
     def _show_orientation(self, img, num = 0, text='orientation'):
 
         h, w, c = img.shape
-        img = (img + 1) / 2  # normalize from [-1, 1] to [0, 1]
+        # img = (img + 1) / 2  # normalize from [-1, 1] to [0, 1]
+        img = self._normalize(img)
+
 
         if c == 1:
             cv.imshow(f'orientation-{num}', (img[:, :, 0]*255).astype(np.uint8))
@@ -102,7 +123,9 @@ class AttentionVisualizer:
         cv.imshow(f'{text}-{num}', new_img)
 
     def _show_motion(self, img, num=0, text='motion'):
-        img = (img + 1)/2
+        #img = (img + 1)/2
+        img = self._normalize(img)
+
         cv.imshow(f'{text}-{num}', cv.cvtColor((img*255).astype(np.uint8), cv.COLOR_RGB2BGR))
 
     def _show_rectangles(self, img: NDArray, indexes: NDArray, border_len=3 , sh=1, sw=1):

@@ -1,11 +1,12 @@
-_all_ = ['TranslationalField', 'MisalignmentField', 'OrientationField', 'TMField', 'ViscosityField']
+_all_ = ['TranslationalField', 'MisalignmentField', 'OrientationField', 'TMField', 'ViscosityField', 'get_field']
 
 import numpy as np
 
 from numpy.typing import NDArray
-from typing import List
+from typing import List, Dict
 
 from functools import partial
+
 from babybotreprise.control.frames import Frame, ControllableFrame
 from abc import ABC, abstractmethod 
 
@@ -25,7 +26,8 @@ class FField(XField):
                 is_orientation: bool = False, # orient as vector
                 is_repulsive: bool = False,
                 tr_func = None, al_func = None,
-                radii: NDArray = np.array([0.0])):
+                radii: NDArray = np.array([0.0]),
+                *args, **kwargs):
         
         self.center = center
 
@@ -140,6 +142,25 @@ class FField(XField):
         self.a = self.activation_func(np.linalg.norm(self.center.xpos - point.xpos))
         
         return self.c * self.a * self._get_error(point)
+    
+    def __repr__(self):
+        """Return a string representation of the field with its parameters."""
+
+        s = f"FField(pos:{self.center.xpos} quat:{self.center.xquat}"
+
+        if self.is_repulsive:
+            s += " rep"
+        if self.is_translational:
+            s += " trn"
+        if self.is_alignment:
+            s += " alg"
+        if self.is_orientation:
+            s += " ori"
+        
+        s += f" radii:{self.radii} a:{self.a}"
+        s += ")"
+
+        return s
 
 
 TranslationalField  = partial(FField, is_translational=True, is_alignment=False)
@@ -160,7 +181,7 @@ def get_proportional_func(k: float = 1.0, pow: float = 1.0, s: float = 1.0, min:
         if max is None: max = np.inf
         if min is None: min = 0.0
 
-        magnitude = lambda d: np.clip((s*d)**pow, min, max)
+        magnitude = lambda d: np.clip((d/s)**pow, min, max)
 
     def func(x: NDArray) -> NDArray:
         d = np.linalg.norm(x)
@@ -204,11 +225,6 @@ def get_cosine_func(radius_in: float = 0.2, radius_out: float = 0.3) -> NDArray:
 # in the loop: for each EEF point, get the fields' effects and sum them
 # in the loop: compute the velocity values in joint space
 
-# TODO: add viscosity (proportional to velocity affect) term to existing fields OR
-# create a new field type that is purely directional and proportional to the velocity of the end effector
-# (note: velocity is both translational and rotational)
-# it's not an FField as it doesn't have a center, but takes as input the frame, computes its velocity (HOW?) and returns the value
-
 class VField(XField):
     """This calss represents a vectorial field that is proportional to the velocity of the end effector.
 
@@ -216,7 +232,7 @@ class VField(XField):
     part in a PID controller.
     """
 
-    def __init__(self, k: NDArray | List | float = 1.0):
+    def __init__(self, k: NDArray | List | float = 1.0, *args, **kwargs):
         """
         k: 
         - float: same coefficient for all axes
@@ -239,3 +255,40 @@ class VField(XField):
         return - self.k * v
     
 ViscosityField = VField
+
+def get_field(func_name: str, params: Dict) -> XField:
+    """Get a field object based on the name and the parameters."""
+    field = None
+    is_repulsive = params.pop("is_repulsive", False) # in case it's already expressed
+
+    if func_name == "viscosity": return partial(ViscosityField, k=params["k"])
+
+    if 'repulsive' in func_name: is_repulsive = True
+
+    radii = params.pop("radii", np.array([0.0]))
+    foo = get_proportional_func(**params)
+
+    tr_func = None
+    al_func = None
+
+    if "translation"  in func_name: 
+        field = TranslationalField
+        tr_func = foo
+    elif "misalignment" in func_name: 
+        field = MisalignmentField
+        al_func = foo
+    elif "orientation"  in func_name:
+        field = OrientationField
+        al_func = foo
+    elif "tm" in func_name: 
+        field = TMField
+        tr_func = foo
+        al_func = foo
+    else:
+        raise ValueError("The field function name is not valid.")
+
+
+
+    field = partial(field, tr_func=tr_func, al_func=al_func, radii=radii, is_repulsive=is_repulsive)
+
+    return field

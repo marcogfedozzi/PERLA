@@ -42,8 +42,8 @@ else:
 
 np.set_printoptions(precision=3, threshold=10000, linewidth=1000, suppress=False)
 
-IS_LOGPOLAR 	= False
-IS_LOWRES 		= False
+IS_LOGPOLAR 	= True
+IS_LOWRES 		= True
 SHOW_ATTENTION 	= True
 RECORD_VIDEO 	= False
 if RECORD_VIDEO:
@@ -65,6 +65,10 @@ else:
 		from mimoVision.vision import SimpleVision as VisionClass
 
 rand_gen = False
+
+# TODO:
+# [x] add a threshold to the force dependant on the distance from the target (to avoid control values exploding)
+# [ ] add a controller in joint space to steer towards prefererre joint angles (technically not a reflex)
 
 def main():
 
@@ -103,9 +107,9 @@ def main():
 						right_hand_target_name='hand_target_1', 
 						handedness='both', dominant_eye='left', scheduler_type='complex',
 						hand_obstacle_names=['left_upper_leg', 'right_upper_leg', 'left_lower_leg', 'right_lower_leg'],
-						complex_sched_weights=np.array([0.8,0.2,0,0,0]),
-						#complex_sched_weights=np.array([0.8,0.1,0.1,0,0]),
-						period=1, dist_args=dict(a=3, b=3),
+						#complex_sched_weights=np.array([0.0,1.0,0,0,0]),
+						complex_sched_weights=np.array([0.8,0.2,0.0,0,0]),
+						period=3, dist_args=dict(a=3, b=3),
 	)
 
 	grasp_reflex_l = GraspReflex(env, "left_hand", 
@@ -141,7 +145,7 @@ def main():
 	front_params = bbr.control.AutonomousMocapControl.DEFAULT_PATH_PARAMS["front"]
 	front_params["check_collision"] = True
 	front_params["time"] = (1, 3)
-	front_params["offset"] = {"min": (0.2,-0.1,-0.1), "max": (0.3,0.1,0.1)}
+	front_params["offset"] = {"min": (0.2,-0.1,-0.05), "max": (0.3,0.1,0.05)}
 
 	osc_params = bbr.control.AutonomousMocapControl.DEFAULT_PATH_PARAMS["oscillation"]
 	osc_params["check_collision"] = True
@@ -165,7 +169,7 @@ def main():
 		ctrl += grasp_reflex_r.step()
 
 		obs, reward, done, trunc, info = env.step(ctrl)
-		
+
 		if SHOW_ATTENTION and len(prereach_reflex._scheduler.attn.attn_win) > 0:
 			point = np.median(prereach_reflex._scheduler.attn.attn_win, axis=0)
 			indexes = env.vision.get_2d_from_3d(point, 'eye_left')

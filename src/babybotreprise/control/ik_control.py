@@ -81,13 +81,9 @@ class IKController:
 		qact = self.data.qfrc_bias / self.gears if qact is None else qact
 
 		y, Q = self.underactuation(qact)
-		#print(f"DEBUG: Applied forces {qact}")
-		#print(f"DEBUG: Underactuation {self.UA.diagonal()}")
-		#print(f"DEBUG: Underactuation {y=} {Q.diagonal()=}")
 
 		## ---- Field effects ---- ##
 		y, Q = self.field_effects(y, Q)
-		#print(f"DEBUG: Field Effect {y=} {Q.diagonal()=}")
 
 		ctrl = np.zeros((self.model.nu), dtype=np.float64) # control signal without uncontrolled joints
 		ctrl[self._indexes['actuator_ids']] = y[self._indexes['dof_ids']] # control signal
@@ -107,8 +103,6 @@ class IKController:
 	def field_effects(self, y, Q):
 		xdot = self.eef.compute_effect(self.data.qvel)  # get velocity in SE(3) space
 		J = self.eef.point.jac
-		#print(f"DEBUG: {xdot=}")
-		#print(f"DEBUG: {(J @ y)=}")
 
 		J_s = J @ Q.T
 
@@ -149,9 +143,7 @@ class NoisyIKController(IKController):
 
 	def step(self, qact = None):
 		ctrl = super().step(qact)
-		#print("C ", ctrl)
 		noise = self.nv * self.stds * np.random.randn(len(self._indexes['actuator_ids'])) + self.mus
-		#print("N ", noise)
 		ctrl[self._indexes['actuator_ids']] += noise
 		return ctrl
 	
