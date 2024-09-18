@@ -11,6 +11,8 @@ from babybotreprise.visualizers.attention_vis import AttentionVisualizer
 
 from mimoEnv.scene_composition import SceneComposer
 
+from babybotreprise.control.poses import SITTING_POSITION
+
 
 import cv2 as cv
 
@@ -64,22 +66,26 @@ else:
 		from mimoEnv.envs.mimo_env import DEFAULT_VISION_PARAMS as VISION_PARAMS
 		from mimoVision.vision import SimpleVision as VisionClass
 
-rand_gen = False
+rand_gen = True
 
 # TODO:
 # [x] add a threshold to the force dependant on the distance from the target (to avoid control values exploding)
-# [ ] add a controller in joint space to steer towards prefererre joint angles (technically not a reflex)
+# [x] add a controller in joint space to steer towards prefererre joint angles (technically not a reflex)
 
 def main():
 
+	np.random.seed(0)
+
 	bbr.utils.set_logging()
 
+	MIMo_POSE = bbr.control.poses.get_pose("sitting")
 
 	scene_composer = SceneComposer(mimo_version=MIMo_VERSION, room_size_min=[1, 1, 0.7], room_size_max=[2, 2, 1.5], 
 								toys_num_range=[5, 10], toy_area_frustum_deg=40, toy_distance_range=[0.2, 0.6], 
-								toy_z_max=0.3, toy_scale_range=[0.015, 0.03])
+								toy_z_max=0.3, toy_scale_range=[0.015, 0.03],
+								init_mimo_pos=MIMo_POSE.init_xpos, init_mimo_quat=MIMo_POSE.init_xquat,
+								locked_position=MIMo_POSE.locked)
 	
-	np.random.seed(0)
 	
 	if rand_gen:
 		scene_composer.make_scene()
@@ -96,7 +102,7 @@ def main():
 				proprio_params={'components': ['torque',]}, 
 				touch_params=TOUCH_PARAMS,
 				render_mode="rgb_array" if RECORD_VIDEO else "human",
-				initial_qpos={},
+				initial_qpos=MIMo_POSE.fixed_joint_posture,
 				)
 
 	_ = env.reset()
@@ -106,11 +112,19 @@ def main():
 						left_hand_target_name='hand_target',
 						right_hand_target_name='hand_target_1', 
 						handedness='both', dominant_eye='left', scheduler_type='complex',
-						hand_obstacle_names=['left_upper_leg', 'right_upper_leg', 'left_lower_leg', 'right_lower_leg'],
+						#hand_obstacle_names=['left_upper_leg', 'right_upper_leg', 'left_lower_leg', 'right_lower_leg'],
 						#complex_sched_weights=np.array([0.0,1.0,0,0,0]),
-						complex_sched_weights=np.array([0.8,0.2,0.0,0,0]),
-						period=3, dist_args=dict(a=3, b=3),
-	)
+						complex_sched_weights=np.array([0.95,0.05,0.0,0,0]),
+						period=0.01, dist_args=dict(a=3, b=3),
+						#period=3, dist_args=dict(a=3, b=3),
+						reference_qpos=MIMo_POSE.target_joint_posture,
+						noise_params=dict(
+							legs=dict(noise_var=0.0, noise_lambda=0.1),
+							eyes=dict(noise_var=0.01, noise_lambda=0.1),
+							head=dict(noise_var=0.3, noise_lambda=0.01),
+							arms=dict(noise_var=0.2, noise_lambda=0.01),
+						),
+					)
 
 	grasp_reflex_l = GraspReflex(env, "left_hand", 
 					contact_force_threshold=0.1, contact_disp_threshold=0.003,
@@ -128,10 +142,10 @@ def main():
 	grasp_reflex_r.store_open_pose(R_OPEN_HAND)
 	grasp_reflex_r.store_close_pose(R_CLOSED_HAND)
 	
-	N_PRE_STEPS = 200
 
 	visualizer = AttentionVisualizer(IS_LOGPOLAR, prereach_reflex._scheduler.attn.v1hs)
 
+	N_PRE_STEPS = 0 #200
 	N_STEPS = 10000
 
 
@@ -145,7 +159,7 @@ def main():
 	front_params = bbr.control.AutonomousMocapControl.DEFAULT_PATH_PARAMS["front"]
 	front_params["check_collision"] = True
 	front_params["time"] = (1, 3)
-	front_params["offset"] = {"min": (0.2,-0.1,-0.05), "max": (0.3,0.1,0.05)}
+	front_params["offset"] = {"min": (0.2,-0.1,0), "max": (0.3,0.1,0)}
 
 	osc_params = bbr.control.AutonomousMocapControl.DEFAULT_PATH_PARAMS["oscillation"]
 	osc_params["check_collision"] = True
@@ -177,7 +191,6 @@ def main():
 			visualizer.show(obs, superimg, 'eye_left', indexes, vis_type="rect")
 			
 			cv.waitKey(1)
-
 
 		if RECORD_VIDEO:
 			img = env.render()

@@ -4,8 +4,10 @@ import mujoco
 import mimoEnv.envs.mimo_env as me
 from babybotreprise.control.eef_point import EEFPoint
 from babybotreprise.control.utils import IndexGetter
+from babybotreprise.control.jnt_control import JointController
 
-from typing import Dict
+from typing import Dict, List
+from numpy.typing import NDArray
 
 
 def crux(J, M_x, M_inv):
@@ -29,20 +31,29 @@ def crux(J, M_x, M_inv):
 
 dynamically_consistent_generalized_inverse = crux
 
+class Controller:
+	
+	def __init__(self, env: me.MIMoEnv, subtree_type: str, *args, **kwargs):
 
-class IKController:
-
-	def __init__(self, env: me.MIMoEnv, eef: EEFPoint, subtree_type: str, *args, **kwargs):
-		
 		self.data = env.data
 		self.model = env.model
-		self.eef = eef
 
 		self.actuators = env.mimo_actuators
 
-
 		self.subtree_type = subtree_type
 		self._indexes = IndexGetter(self.model)(subtree_type=self.subtree_type)
+
+	def step(self, qact = None):
+		raise NotImplementedError
+
+
+class IKController(Controller):
+
+	def __init__(self, env: me.MIMoEnv, eef: EEFPoint, subtree_type: str, *args, **kwargs):
+
+		super().__init__(env, subtree_type)
+		
+		self.eef = eef
 
 		self.err = np.empty((0))
 		self.task_jac = np.empty((0))
@@ -127,24 +138,44 @@ class IKController:
 			self.M_inv = np.linalg.inv(self.M)
 		else:
 			self.M_inv = np.linalg.pinv(self.M, rcond=1e-6)
+	
+	def __repr__(self):
+		return f"IKController({self.eef}) || subtree: {self.subtree_type}"
 
+class NoiseGenerator:
+	def __init__(self, ranges: NDArray,  noise_var: float, noise_lambda: float = 1.0) -> None:
+		self.nv = noise_var
 
+		self.stds = (ranges[:,1] - ranges[:,0]) / 6 # assume gaussian with limits = 3*std
+		self.mus = (ranges[:,1] + ranges[:,0]) / 2
+		self.prev_noise = np.zeros_like(self.mus)
+		self._lambda = noise_lambda
+	def __call__(self):
+		noise = self._lambda * (self.nv * self.stds * np.random.randn(len(self.mus)) + self.mus) + (1-self._lambda)*self.prev_noise
+		self.prev_noise = noise
+		return noise
 
 class NoisyIKController(IKController):
 
-	def __init__(self, env: me.MIMoEnv, eef: EEFPoint, subtree_type: str, noise_var: float, *args, **kwargs):
+	def __init__(self, env: me.MIMoEnv, eef: EEFPoint, subtree_type: str, noise_var: float, noise_lambda: float = 1.0, *args, **kwargs):
 		super().__init__(env, eef, subtree_type)
-		self.nv = noise_var
-
-		#ranges = self.model.jnt_range[self._indexes['joint_ids']]
-		ranges = self.model.actuator_ctrlrange[self._indexes['actuator_ids']]
-		self.stds = (ranges[:,1] - ranges[:,0]) / 6 # assume gaussian with limits = 3*std
-		self.mus = (ranges[:,1] + ranges[:,0]) / 2
+		self.noise_gen = NoiseGenerator(self.model.actuator_ctrlrange[self._indexes['actuator_ids']], noise_var, noise_lambda)
 
 	def step(self, qact = None):
 		ctrl = super().step(qact)
-		noise = self.nv * self.stds * np.random.randn(len(self._indexes['actuator_ids'])) + self.mus
-		ctrl[self._indexes['actuator_ids']] += noise
+		ctrl[self._indexes['actuator_ids']] += self.noise_gen()
+		return ctrl
+
+class NoiseController(Controller):
+
+	def __init__(self, env: me.MIMoEnv, subtree_type: str, noise_var: float, noise_lambda: float = 1.0, *args, **kwargs):
+
+		super().__init__(env, subtree_type)
+		self.noise_gen = NoiseGenerator(self.model.actuator_ctrlrange[self._indexes['actuator_ids']], noise_var, noise_lambda)
+
+	def step(self, qact = None):
+		ctrl = np.zeros((self.model.nu), dtype=np.float64)
+		ctrl[self._indexes['actuator_ids']] += self.noise_gen()
 		return ctrl
 	
 class MultiController:
@@ -159,13 +190,26 @@ class MultiController:
 
 		self.ranges = self.env.model.actuator_ctrlrange[self._indexes['actuator_ids']]
 
-	def add_controller(self, frame, subtree_type, fields, controller_kwargs: Dict = {}):
-		eef = EEFPoint(frame)
-		eef.add_fields(fields)
-		
-		CType = NoisyIKController if controller_kwargs.get('noise_var', 0) > 0 else IKController
+	def add_controller(self, subtree_type, frame=None, fields=None, noise_var:float=0, noise_lambda=1.0, controller_kwargs: Dict = {}):
 
-		controller = CType(self.env, eef, subtree_type, **controller_kwargs)
+		assert (frame is not None and fields is not None) or noise_var > 0, "Expected either a frame and fields or a positive noise variance."
+
+		if frame is None or fields is None:
+			CType = NoiseController
+			eef = None
+		else:
+			eef = EEFPoint(frame)
+			eef.add_fields(fields)
+			
+			CType = NoisyIKController if noise_var > 0 else IKController
+
+		controller = CType(env=self.env, subtree_type=subtree_type, eef=eef, noise_var=noise_var, noise_lambda=noise_lambda)
+		self.controllers.append(controller)
+
+	def add_joint_controller(self, target_posture: Dict[str, float], controller_kwargs: Dict = {}):
+		controller = JointController(self.env, target_posture=target_posture)
+		if controller_kwargs:
+			controller.set_control_params(controller_kwargs)
 		self.controllers.append(controller)
 
 	def step(self):

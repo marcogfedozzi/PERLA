@@ -5,11 +5,11 @@ from collections import deque
 from mujoco import MjData
 
 class cTimer:
-		def __init__(self, sim_data: MjData, period: float):
+		def __init__(self, sim_data: MjData, period: float, trigger_on_start=False):
 			self.sim_data = sim_data
 			self.period = period
 			self.T = period
-			self.time = 0
+			self.time = -period if trigger_on_start else 0
 
 		# Init the time the first time it is called
 		def reset(self):
@@ -31,11 +31,11 @@ class cTimer:
 			return self.time_left() <= 0
 		
 class cRandomTimer(cTimer):
-	def __init__(self, sim_data: MjData, period, pdf):
+	def __init__(self, sim_data: MjData, period, pdf, trigger_on_start=False):
 		self.sim_data = sim_data
 		self.pdf = pdf
 
-		super().__init__(sim_data, period)
+		super().__init__(sim_data, period, trigger_on_start=trigger_on_start)
 
 	def reset(self):
 		self.time = self.sim_data.time
@@ -58,12 +58,12 @@ class flagTimer(cTimer):
 	
 
 class GeneratorTimer:
-	def __call__(self, sim_data: MjData, period=None, dist_args=None):
+	def __call__(self, sim_data: MjData, period=None, dist_args=None, trigger_on_start=False):
 
 		assert period is not None or dist_args is not None, "At least one between period and prob must be set."
 
 		if dist_args is None or dist_args == {}:
-			return cTimer(sim_data, period)
+			return cTimer(sim_data, period, trigger_on_start=trigger_on_start)
 		
 		rng = np.random.default_rng()
 	
@@ -82,7 +82,7 @@ class GeneratorTimer:
 			else:
 				raise AttributeError(f"unknown distribution with parameters {dist_args}")
 		
-		return cRandomTimer(sim_data=sim_data, period=period, pdf=pdf)
+		return cRandomTimer(sim_data=sim_data, period=period, pdf=pdf, trigger_on_start=trigger_on_start)
 	
 class DeltaTimer:
 	def __init__(self, sim_data: MjData, maxlen=100):

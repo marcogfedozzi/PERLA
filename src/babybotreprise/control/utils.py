@@ -3,7 +3,7 @@ __all__ = ['IndexGetter']
 import numpy as np
 import mujoco
 
-from typing import List, Tuple, Dict
+from typing import List, Tuple, Dict, TypedDict
 from numpy.typing import NDArray
 
 import mimoEnv.utils as me_utils
@@ -25,22 +25,37 @@ def median_distanced(x: NDArray, point: NDArray) -> float:
   dists = np.linalg.norm(x - point, axis=1)
   return x[argmedian(dists)]
 
+class JointGroup(TypedDict):
+	joint_names: 	NDArray[np.str_]
+	joint_ids: 		NDArray[np.int_]
+	actuator_names: NDArray[np.str_]
+	actuator_ids: 	NDArray[np.int_]
+	dof_ids: 		NDArray[np.int_]
+	q_ids: 			NDArray[np.int_]
+
 class IndexGetter:
-	SUBTREE_TYPES = ["arm", "arm_left", "left_arm", "arm_right", "right_arm", "eye", "eye_left", "left_eye", "eye_right", "right_eye", "head", "anything", "nothing"] # TODO: add others
+	SUBTREE_TYPES = ["arm", "arm_left", "left_arm", "arm_right", "right_arm", "eye", "eye_left", "left_eye", "eye_right", "right_eye", "head", "anything", "nothing", "legs"] # TODO: add others
 	
 	def __init__(self, model: mujoco.MjModel):
 		self.model = model 
 
-	def __call__(self, subtree_type=None, root_body_id=None, check_constraints: bool = True, include_root: bool = True) -> Dict[str, NDArray]:
-		
-		assert subtree_type is not None or root_body_id is not None, "Either subtree_type or root_body_id must be provided"
-		
+	def __call__(self, 
+			  subtree_type=None, root_body_id=None, joint_list=None, 
+			  check_constraints: bool = True, include_root: bool = True) -> JointGroup:
+
+		assert (subtree_type is not None) + (joint_list is not None) + (root_body_id is not None) == 1, \
+			"Only one of subtree_type, joint_list or root_body_id must be provided"
+
+
 		if subtree_type is not None:
 			assert subtree_type in self.SUBTREE_TYPES, f"Invalid subtree type: {subtree_type}, expected one of {self.SUBTREE_TYPES}"
 			_filter = self._get_predef_filter(subtree_type)
 
 		elif root_body_id is not None:
 			_filter = self._get_subtree_filter(root_body_id, include_root)
+		
+		elif joint_list is not None:
+			_filter = lambda j: j in joint_list
 
 		joint_names = []
 		joint_ids = []
@@ -57,7 +72,7 @@ class IndexGetter:
 			joint_name = self.model.joint(joint_id).name
 
 			constraint_id = self.model.equality(joint_name).id # To check if the joint is constrained (e. fixing the initial position)
-
+			
 			if _filter(joint_name) and not (check_constraints and self.model.eq_active[constraint_id]):
 				joint_names.append(joint_name)
 				joint_ids.append(joint_id)
@@ -68,7 +83,7 @@ class IndexGetter:
 				dof_ids.append(self.model.joint(joint_id).dofadr[0])
 				q_ids.append(self.model.joint(joint_id).qposadr[0])
 		
-		return {
+		joint_group: JointGroup = {
 			'joint_names': np.array(joint_names),
 			'joint_ids': np.array(joint_ids),
 			'actuator_names': np.array(actuator_names),
@@ -76,6 +91,8 @@ class IndexGetter:
 			'dof_ids': np.array(dof_ids),
 			'q_ids': np.array(q_ids),
 		}
+
+		return joint_group
 	
 
 	def _get_subtree_filter(self, root_body_id: str | int, include_root: bool) -> callable:
@@ -114,6 +131,8 @@ class IndexGetter:
 			return partial(cls._joint_is_head, eyes=False)
 		elif subtree_type == "anything":
 			return cls._joint_is_anything
+		elif subtree_type == "legs":
+			return cls._joint_is_legs
 		elif subtree_type == "nothing":
 			return cls._joint_is_nothing
 		else:
@@ -145,3 +164,12 @@ class IndexGetter:
 		return joint_name.startswith("robot:") and \
 			('head' in joint_name or \
 			(eyes and cls._joint_is_eye(joint_name)))  # material implication, F iff eyes and not joint_is_eye
+
+	@classmethod
+	def _joint_is_legs(cls, joint_name: str) -> bool:
+		return joint_name.startswith("robot:") and \
+			('hip' 	in joint_name or \
+			#'left_hip' 		in joint_name or \
+			'knee' 			in joint_name or \
+			'foot' 			in joint_name or \
+			'toes' 			in joint_name	)

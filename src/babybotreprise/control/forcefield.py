@@ -88,7 +88,7 @@ class FField(XField):
         w_k_center = self.center.xmat @ k
 
         cp = np.cross(w_k_eef, w_k_center)
-        cp_norm = np.linalg.norm(cp)
+        cp_norm = np.clip(np.linalg.norm(cp), -1.0, 1.0) # sanitize rounding errors
 
         theta = np.arcsin(cp_norm)
         n = cp / cp_norm

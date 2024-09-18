@@ -27,11 +27,11 @@ class PrereachingReflex:
         'head': {'misalignment':    {'k': 200, 's': 0.5, 'pow': 2},
                  'orientation':     {'k': 20, 's': 0.3, 'pow': 2, 'frame': None},
                 }, 
-        'eyes': {'misalignment':    {'k': 300, 's': 1.0, 'pow': 1},
-                 'viscosity':       {'k': [0,30]}
+        'eyes': {'misalignment':    {'k': 500, 's': 1.0, 'pow': 1},
+                 'viscosity':       {'k': [0,50]}
                 }, 
-        'arms': {'translation':     {'k': 3, 's': 0.1, 'max': 10, 'pow': 2},
-                 'misalignment':    {'k': 10, 's': 1, 'pow': 2, 'radii': [0.1, 0.3]},
+        'arms': {'translation':     {'k': 1, 's': 0.1, 'max': 10, 'pow': 2},
+                 'misalignment':    {'k': 5, 's': 1, 'pow': 2, 'radii': [0.1, 0.3]},
                  'repulsive-translation': 
                                     {'k': 1, 's': 0.5, 'pow': -1, 'radii': [0.05, 0.5]},
                 'viscosity':        {'k': 1}
@@ -43,6 +43,13 @@ class PrereachingReflex:
 			num_points=-1, seed=42)
     _default_attn_sched_params = dict(dominant_eye=None, min_distance=0.1, max_distance=1.2,
                            default_target=None, update_every_n_steps=1, window_persist=True)
+    
+    DEFAULT_NOISE_PARAMS = {
+        "head": {"noise_var": 0.0, "noise_lambda": 1.0},
+        "eyes": {"noise_var": 0.0, "noise_lambda": 1.0},
+        "arms": {"noise_var": 0.0, "noise_lambda": 1.0},
+        "legs": {"noise_var": 0.0, "noise_lambda": 1.0},
+    }
 
     def __init__(self, env: MIMoCustomEnv, head_target_name: str,
                 left_hand_target_name: str | None = None, right_hand_target_name: str | None = None,
@@ -52,7 +59,8 @@ class PrereachingReflex:
                 hand_obstacle_names: List[str] = [],
                 fixed_target_pos: NDArray | None = None,
                 attn_default_target: NDArray = np.array([0.2, 0.0, 0.1]),
-                head_noise_var: float = 0.0, hand_noise_var: float = 0.0,
+                reference_qpos: Dict[str, float] = None,
+                noise_params: Dict[str, Dict[str, float]] = {},
                 field_params = {}):
         
         assert scheduler_type in self.SCHEDULER_TYPES, f"Invalid scheduler type: {scheduler_type}; expected one of {self.SCHEDULER_TYPES}"
@@ -70,7 +78,9 @@ class PrereachingReflex:
         
         self.HAND_SUBSET = []
 
-        
+        self.noise_params = self.DEFAULT_NOISE_PARAMS
+        self.noise_params.update(noise_params)
+
         if handedness == 'right' or handedness == 'both':
             self.HAND_SUBSET.append('right_hand')
         if handedness == 'left' or handedness == 'both':
@@ -79,7 +89,6 @@ class PrereachingReflex:
         # ---- Targets ----- #        
         self.head_target_name = head_target_name
         self.num_controllers = 1
-
 
 
         if scheduler_type in ['attention', 'random']:
@@ -107,6 +116,8 @@ class PrereachingReflex:
 
                 else:
                     self.num_controllers = 3
+
+        self.ref_qpos = reference_qpos
 
         self.targets: Dict[str, ControllableFrame] = {}
 
@@ -148,7 +159,7 @@ class PrereachingReflex:
                                                 fixed_tgt=fixed_target_pos,
                                                 num_controllers=self.num_controllers,
                                                 rand_params=self._default_rand_sched_params,
-                                                attn_params=attn_params)
+                                                attn_params=attn_params,  trigger_on_start=True)
 
         # ----- EEFs ----- #
         self.eefs = {h: Frame(env, f"eef:{h}", "site", heading=np.asarray([1, 0, 0])) for h in self.HEAD_SUBSET}
@@ -192,15 +203,20 @@ class PrereachingReflex:
                 
         # ----- Controller ----- #
         self.controller = bbr.control.ik_control.MultiController(env)
-
+        
         for h in self.HEAD_SUBSET:
-            nv = head_noise_var if h == 'head' else 0 # do not add noise to eyes or we lose coordination
-            self.controller.add_controller(frame=self.eefs[h], subtree_type=h, fields=self.fields[h], controller_kwargs=dict(noise_var=nv))
+            k = 'head' if h == 'head' else 'eyes'
+            self.controller.add_controller(frame=self.eefs[h], subtree_type=h, fields=self.fields[h], **self.noise_params[k])
         
         for h in self.HAND_SUBSET:
-            self.controller.add_controller(frame=self.eefs[h], subtree_type=h.replace('hand', 'arm'), fields=self.fields[h], controller_kwargs=dict(noise_var=hand_noise_var))
+            self.controller.add_controller(frame=self.eefs[h], subtree_type=h.replace('hand', 'arm'), fields=self.fields[h], **self.noise_params['arms'])
 
-
+        if self.ref_qpos:
+            joint_ctrl_params = dict(k=100.0, pow=2.0, s=1.0, min=None, max=None, thresh=1e-3)
+            self.controller.add_joint_controller(target_posture=self.ref_qpos, controller_kwargs=joint_ctrl_params)
+        
+        if self.noise_params["legs"]["noise_var"] > 0:
+            self.controller.add_controller(subtree_type='legs', **self.noise_params["legs"])
 
     def step(self, obs: NDArray) -> NDArray:
         sampled_tgt = self._scheduler(obs)

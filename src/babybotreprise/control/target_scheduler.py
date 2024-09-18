@@ -28,9 +28,9 @@ import random
 class TargetScheduler:
 	
 	def __init__(self, env: MIMoCustomEnv,
-			period=None, dist_args=None):
+			period=None, dist_args=None, trigger_on_start=False):
 
-		self._caller = GeneratorTimer()(env.data, period, dist_args)
+		self._caller = GeneratorTimer()(env.data, period, dist_args, trigger_on_start=trigger_on_start)
 
 		self.env = env
 
@@ -264,10 +264,10 @@ class ComplexTargetScheduler(TargetScheduler):
 
 	def __init__(self, env: MIMoCustomEnv, weights: NDArray | None, num_controllers: int,
 			rand_params: Dict, attn_params: Dict, fixed_tgt = np.array([0.3, 0.0, 0.5]),
-			period: float = None, dist_args: float = None,
+			period: float = None, dist_args: float = None, trigger_on_start=False
 			):
 		
-		super().__init__(env, period=period, dist_args=dist_args)
+		super().__init__(env, period=period, dist_args=dist_args, trigger_on_start=trigger_on_start)
 
 		self.fixed_tgt_pos = fixed_tgt
 		self._foos = [
