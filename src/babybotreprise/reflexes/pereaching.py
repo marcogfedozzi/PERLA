@@ -15,7 +15,7 @@ from babybotreprise.vision.utils import (
 		LOGPOLAR_VISION_PARAMS, CHROMA_PARAMS, ORIENTATION_PARAMS, 
 		MOTION_PARAMS, REC_SUPP_PARAMS, SALIENCY_SUPPRESSION_PARAMS,
 )
-
+from babybotreprise.control.params.body_ctrls import DEFAULT
 
 class PrereachingReflex:
 
@@ -23,33 +23,12 @@ class PrereachingReflex:
     HANDEDNESS      = ['left', 'right', 'both', 'none']
     EYE_DOMINANCE   = ['left', 'right']
     DEFAULT_COMPLEX_SCHEDULER_WEIGHTS = np.array([0.5, 0.2, 0.1, 0.2])
-    DEFAULT_FIELDS_PARAMS = {
-        'head': {'misalignment':    {'k': 200, 's': 0.5, 'pow': 2},
-                 'orientation':     {'k': 20, 's': 0.3, 'pow': 2, 'frame': None},
-                }, 
-        'eyes': {'misalignment':    {'k': 500, 's': 1.0, 'pow': 1},
-                 'viscosity':       {'k': [0,50]}
-                }, 
-        'arms': {'translation':     {'k': 1, 's': 0.1, 'max': 10, 'pow': 2},
-                 'misalignment':    {'k': 5, 's': 1, 'pow': 2, 'radii': [0.1, 0.3]},
-                 'repulsive-translation': 
-                                    {'k': 1, 's': 0.5, 'pow': -1, 'radii': [0.05, 0.5]},
-                'viscosity':        {'k': 1}
-        }
-    }
 
     _default_rand_sched_params = dict(offset=np.array([0.0, 0.0, 0.1]),
 			polar_aperture=np.pi/3, azimuth_aperture=np.pi/8, radius=0.5, 
 			num_points=-1, seed=42)
     _default_attn_sched_params = dict(dominant_eye=None, min_distance=0.1, max_distance=1.2,
                            default_target=None, update_every_n_steps=1, window_persist=True)
-    
-    DEFAULT_NOISE_PARAMS = {
-        "head": {"noise_var": 0.0, "noise_lambda": 1.0},
-        "eyes": {"noise_var": 0.0, "noise_lambda": 1.0},
-        "arms": {"noise_var": 0.0, "noise_lambda": 1.0},
-        "legs": {"noise_var": 0.0, "noise_lambda": 1.0},
-    }
 
     def __init__(self, env: MIMoCustomEnv, head_target_name: str,
                 left_hand_target_name: str | None = None, right_hand_target_name: str | None = None,
@@ -60,8 +39,8 @@ class PrereachingReflex:
                 fixed_target_pos: NDArray | None = None,
                 attn_default_target: NDArray = np.array([0.2, 0.0, 0.1]),
                 reference_qpos: Dict[str, float] = None,
-                noise_params: Dict[str, Dict[str, float]] = {},
-                field_params = {}):
+                noise_params: Dict[str, Dict[str, float]] = None,
+                field_params = None, joint_ctrl_params = None,):
         
         assert scheduler_type in self.SCHEDULER_TYPES, f"Invalid scheduler type: {scheduler_type}; expected one of {self.SCHEDULER_TYPES}"
         assert handedness in self.HANDEDNESS, f"Invalid handedness: {handedness}; expected one of {self.HANDEDNESS}"
@@ -69,8 +48,11 @@ class PrereachingReflex:
         
         self.env = env
 
-        self.field_params = self.DEFAULT_FIELDS_PARAMS
-        self.field_params.update(field_params)
+        default_ctrl = bbr.control.body_ctrls.get_ctrl("default")
+
+        self.field_params = field_params if field_params is not None else default_ctrl.field_params
+        self.noise_params = noise_params if noise_params is not None else default_ctrl.noise_params
+        self.jnt_ctrl_params = joint_ctrl_params if joint_ctrl_params is not None else default_ctrl.joint_ctrl_params
         
         self.HEAD_SUBSET = ['head', 'left_eye', 'right_eye']
         #self.HEAD_SUBSET = ['left_eye', 'right_eye']
@@ -78,8 +60,6 @@ class PrereachingReflex:
         
         self.HAND_SUBSET = []
 
-        self.noise_params = self.DEFAULT_NOISE_PARAMS
-        self.noise_params.update(noise_params)
 
         if handedness == 'right' or handedness == 'both':
             self.HAND_SUBSET.append('right_hand')
@@ -212,8 +192,7 @@ class PrereachingReflex:
             self.controller.add_controller(frame=self.eefs[h], subtree_type=h.replace('hand', 'arm'), fields=self.fields[h], **self.noise_params['arms'])
 
         if self.ref_qpos:
-            joint_ctrl_params = dict(k=100.0, pow=2.0, s=1.0, min=None, max=None, thresh=1e-3)
-            self.controller.add_joint_controller(target_posture=self.ref_qpos, controller_kwargs=joint_ctrl_params)
+            self.controller.add_joint_controller(target_posture=self.ref_qpos, controller_kwargs=self.jnt_ctrl_params)
         
         if self.noise_params["legs"]["noise_var"] > 0:
             self.controller.add_controller(subtree_type='legs', **self.noise_params["legs"])

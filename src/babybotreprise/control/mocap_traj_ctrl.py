@@ -4,6 +4,7 @@ import numpy as np
 from babybotreprise.control.frames import iFrame, ControllableFrame, StaticFrame
 from babybotreprise.control.timers import GeneratorTimer, DeltaTimer, cTimer, flagTimer
 import babybotreprise.control.frames as bf
+from babybotreprise.control.params.toys_path import MidPoint, Oscillation
 
 
 import mimoEnv.envs.mimo_env as me
@@ -12,7 +13,7 @@ import mimoEnv.utils as me_utils
 from scipy.spatial.transform import Rotation as R
 from scipy.spatial.transform import Slerp
 
-from typing import List, Tuple
+from typing import List, Tuple, Dict
 from numpy.typing import NDArray
 from collections import deque
 
@@ -303,29 +304,10 @@ class AutonomousMocapControl(MocapControl):
     A meta-controller that randomly selects the target to move around,
     as well as the parameters of its motion and the time between motions.
     """
-    DEFAULT_PATH_PARAMS = {
-        "raise": {"time": (1, 3), "wait": (0, 1), "offset": {"min" :(-0.1,-0.1,0.1), "max": (0.1,0.1,0.5)}, "check_collision": False},
-        "approach": {"time": (1, 3), "wait": (0, 1), "offset": {"min": (0.3,0.1,0.0), "max":(0.5,0.3,0.2)}, "check_collision": False},
-        "front": {"time": (1, 3), "wait": (0, 1), "offset": {"min": (0.2,-0.1,0.0), "max": (0.3,0.1,0.2)}, "check_collision": False},
-        "oscillation": {
-            "check_collision": False,
-            "rotation": {
-                "amplitude": (0, np.pi/3),
-                "frequency": (1, 6),
-                "time": (2, 3),
-            },  
-            "linear": {
-                "amplitude": (0.05, 0.15),
-                "frequency": (1, 3),
-                "time": (2, 3),
-                "xz_vel_noise": (0, 0.2)
-            },
-        } 
-    }
 
     def __init__(self, env: me.MIMoEnv, mocap_name: str, equality_name: str, 
                  time_between_motions: float, num_toys: int,
-                 path_params: dict = {}, offset_body: str = "upper_body"
+                 path_points: List[MidPoint | Oscillation], offset_body: str = "upper_body"
                  ):
         super().__init__(env, mocap_name, equality_name)
 
@@ -333,10 +315,7 @@ class AutonomousMocapControl(MocapControl):
         self.wait_before_eq_toggle = time_between_motions*0.1
         self.num_toys = num_toys
         self.offset_body = offset_body
-
-        self.path_params = self.DEFAULT_PATH_PARAMS
-
-        self.path_params.update(path_params) # NO check here
+        self.points = path_points
 
     def start(self):
         self.sched_timer.on()
@@ -378,21 +357,45 @@ class AutonomousMocapControl(MocapControl):
         moved_toy = "toy" + str(np.random.randint(0, self.num_toys))
         raised_frame = bf.StaticFrame(
             frame=bf.OffsetFrame(self.env, moved_toy, "body", 
-                                offset=np.random.uniform(self.path_params["raise"]["offset"]["min"], self.path_params["raise"]["offset"]["max"]),
+                                offset=self.points[0].offset,
                                 offset_in_world_coords=True)
         )
 
         _, oy, _ = me_utils.world_pos_to_body(self.env.data, raised_frame.xpos, self.env.data.body("upper_body").id)
 
+        """
         head_approach_frame = bf.OffsetFrame(self.env, self.offset_body, "body", 
                             offset=np.array([1,np.sign(oy),1]) * np.random.uniform(self.path_params["approach"]["offset"]["min"], self.path_params["approach"]["offset"]["max"]),
         )
         head_front_frame = bf.OffsetFrame(self.env, self.offset_body, "body", 
                                         offset=np.random.uniform(self.path_params["front"]["offset"]["min"], self.path_params["front"]["offset"]["max"]),
         )
+        """
 
         self.set_controlled_object(moved_toy)
-        self.add_target(raised_frame, np.random.uniform(*self.path_params["raise"]["time"]))
+        self.add_target(raised_frame, self.points[0].time, self.points[0].wait, self.points[0].check_collision)
+
+        _c = np.array([1,np.sign(oy),1])
+
+        for point in self.points[1:-1]:
+            if isinstance(point, MidPoint):
+                self.add_target(
+                    bf.OffsetFrame(self.env, self.offset_body, "body", 
+                                    offset=_c * point.offset,
+                    ),
+                    point.time, point.wait, point.check_collision
+                )
+            elif isinstance(point, Oscillation):
+                self.add_oscillation(
+                    point.rotation.amplitude, point.rotation.frequency,
+                    point.linear.amplitude, point.linear.frequency,
+                    point.rotation.time, point.check_collision
+                )
+        
+        self.add_target(raised_frame, self.points[-1].time, self.points[-1].wait, self.points[-1].check_collision)
+
+
+        """
         self.add_target(head_approach_frame, 
                         np.random.uniform(*self.path_params["approach"]["time"]), 
                         np.random.uniform(*self.path_params["approach"]["wait"]),
@@ -415,3 +418,4 @@ class AutonomousMocapControl(MocapControl):
         self.add_target(raised_frame,
                         np.random.uniform(*self.path_params["raise"]["time"]),
                         check_collision=self.path_params["raise"]["check_collision"])
+        """

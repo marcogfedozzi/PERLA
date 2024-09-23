@@ -1,3 +1,4 @@
+__all__ = ["get_pose", "BodyPose"]
 
 import numpy as np
 from numpy.typing import NDArray
@@ -10,6 +11,7 @@ class BodyPose:
         
         self._fixed_joint_posture = fixed_joint_posture
         self._target_joint_posture = target_joint_posture
+
         self._init_xpos = init_xpos
         self._init_xquat = init_xquat
         self._locked = locked
@@ -51,16 +53,19 @@ class BodyPose:
     
 
 def get_pose(pose_name: str) -> BodyPose:
+    pose = {}
     if pose_name in ["sitting", "sit"]:
-        return SITTING_POSITION
+        pose = SITTING_POSITION
     elif pose_name in ["lying_supine", "supine", "lie_supine"]:
-        return LYING_SUPINE_POSITION
+        pose = LYING_SUPINE_POSITION
     elif pose_name in ["lying_prone", "prone", "lie_prone"]:
-        return LYING_PRONE_POSITION
+        pose = LYING_PRONE_POSITION
     elif pose_name in ["lying_side", "side", "lie_side"]:
-        return LYING_SIDE_POSITION
+        pose = LYING_SIDE_POSITION
     else:
         raise ValueError(f"Unknown pose name: {pose_name}")
+    
+    return BodyPose(**pose)
     
 # =================================== #
 
@@ -75,7 +80,7 @@ def get_pose(pose_name: str) -> BodyPose:
 #    "robot:left_foot1": np.array([-0.468]), "robot:left_foot2": np.array([0.03]),
 #    "robot:left_foot3": np.array([-0.033]), 
     
-SITTING_POSITION = BodyPose(
+SITTING_POSITION = dict(
     fixed_joint_posture = {
         "robot:hip_bend1": 1.1,
         "robot:hip_lean2": 0.0,
@@ -102,9 +107,19 @@ SITTING_POSITION = BodyPose(
     locked=True
 )
 
-LYING_SUPINE_POSITION = BodyPose(
+LYING_SUPINE_POSITION = dict(
     fixed_joint_posture={},
-    target_joint_posture={},
+    target_joint_posture={
+        "robot:right_shoulder_ad_ab": 0.165,
+        "robot:right_shoulder_rotation": -1.16,
+        "robot:right_elbow": -2.38,
+        "robot:right_hand1": -0.723,
+
+        "robot:left_shoulder_ad_ab": 0.165,
+        "robot:left_shoulder_rotation": -1.16,
+        "robot:left_elbow": -2.38,
+        "robot:left_hand1": -0.723,
+    },
     init_xpos = [0.0579584, -0.00157173, 0.07],
     init_xquat = [0.70710678, 0., -0.70710678, 0., ]
 )

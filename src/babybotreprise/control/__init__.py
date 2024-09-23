@@ -1,4 +1,4 @@
-__all__ = ["utils", "forcefield", "eef_point", "ik_control", "target_scheduler", "mocap_traj_ctrl", "poses"]
+__all__ = ["utils", "frames", "forcefield", "eef_point", "ik_control", "target_scheduler", "mocap_traj_ctrl", "params"]
 
 from .utils import *
 from .frames import *
@@ -7,4 +7,4 @@ from .eef_point import *
 from .ik_control import *
 from .target_scheduler import *
 from .mocap_traj_ctrl import *
-from .poses import *
+from .params import *
