@@ -110,6 +110,7 @@ SITTING_POSITION = dict(
 LYING_SUPINE_POSITION = dict(
     fixed_joint_posture={},
     target_joint_posture={
+        # Elbows generally flexed
         "robot:right_shoulder_ad_ab": 0.165,
         "robot:right_shoulder_rotation": -1.16,
         "robot:right_elbow": -2.38,
@@ -119,6 +120,20 @@ LYING_SUPINE_POSITION = dict(
         "robot:left_shoulder_rotation": -1.16,
         "robot:left_elbow": -2.38,
         "robot:left_hand1": -0.723,
+
+       # Lower extremities generally flexed and rotated outward
+        "robot:right_hip1": -1.24,   "robot:right_hip2": -0.487,
+        "robot:right_hip3": 0.544,   "robot:right_knee": -1.57,
+        "robot:right_foot1": -0.279, "robot:right_foot2": 0.53,
+        "robot:right_foot3": 0.0131, 
+
+        "robot:left_hip1": -1.24,  "robot:left_hip2": -0.487,
+        "robot:left_hip3": 0.544,  "robot:left_knee": -1.57,
+        "robot:left_foot1": -0.279, "robot:left_foot2": 0.53,
+        "robot:left_foot3": 0.0131, 
+
+        "robot:right_toes": -0.5,
+        "robot:left_toes": -0.5,
     },
     init_xpos = [0.0579584, -0.00157173, 0.07],
     init_xquat = [0.70710678, 0., -0.70710678, 0., ]

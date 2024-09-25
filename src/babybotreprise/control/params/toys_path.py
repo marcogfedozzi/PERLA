@@ -134,7 +134,7 @@ def get_path(path_name: str) -> ToysPath:
     path = {}
     if path_name in ["torso", "sitting"]:
         path = TORSO_PATH
-    elif path_name in ["eye", "lying"]:
+    elif path_name in ["eye", "supine"]:
         path = EYE_PATH
     else:
         raise ValueError(f"Unknown path name: {path_name}")

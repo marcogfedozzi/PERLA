@@ -41,7 +41,7 @@ class BodyCtrl:
         for key, value in new_dict.items():
             if key in default_dict:
                 if isinstance(value, dict):
-                    default_dict[key] = cls.update_dict(default_dict[key], value)
+                    default_dict[key] = cls._update_dict(default_dict[key], value)
                 else:
                     default_dict[key] = value
         return default_dict
@@ -141,5 +141,6 @@ WEAK_MUSCLES = dict(
 STRONG_POSE = dict(
     noise_params={},
     field_params={},
-    joint_ctrl_params={'k': 3, 'pow': 2}
+    joint_ctrl_params={'k': 1000, 'pow': 2}
 )
+

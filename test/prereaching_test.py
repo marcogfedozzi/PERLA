@@ -10,9 +10,11 @@ from babybotreprise.reflexes.grasp import GraspReflex
 from babybotreprise.visualizers.attention_vis import AttentionVisualizer
 
 from mimoEnv.scene_composition import SceneComposer
+from babybotreprise.control.utils import IndexGetter
 
 
 import cv2 as cv
+import matplotlib.pyplot as plt
 
 MIMo_VERSION = "v1"
 
@@ -44,7 +46,8 @@ np.set_printoptions(precision=3, threshold=10000, linewidth=1000, suppress=False
 
 IS_LOGPOLAR 	= True
 IS_LOWRES 		= True
-SHOW_ATTENTION 	= True
+SHOW_ATTENTION 	= False
+PLOT_JOINTS 	= True
 RECORD_VIDEO 	= False
 if RECORD_VIDEO:
 	import cv2
@@ -66,15 +69,19 @@ else:
 
 rand_gen = True
 
+# TODO: 
+# [x] add plotter of all joint angles through the simulation to test the effect of different control parameters
+# [ ] modify the joint control to use equality constraints on joints, setting the strength by modifying the solref and solimp parameters of eq const
+
 def main():
 
 	np.random.seed(0)
 
 	bbr.utils.set_logging()
 
-	MIMo_POSE = bbr.control.params.body_poses.get_pose("sitting")
-	MIMo_CTRL = bbr.control.params.body_ctrls.get_ctrl("strong_pose")
-	TOYS_PATH = bbr.control.params.toys_path.get_path("sitting")
+	MIMo_POSE = bbr.control.params.body_poses.get_pose("supine")
+	MIMo_CTRL = bbr.control.params.body_ctrls.get_ctrl("weak")
+	TOYS_PATH = bbr.control.params.toys_path.get_path("supine")
 
 	scene_composer = SceneComposer(mimo_version=MIMo_VERSION, room_size_min=[1, 1, 0.7], room_size_max=[2, 2, 1.5], 
 								toys_num_range=[5, 10], toy_area_frustum_deg=40, toy_distance_range=[0.2, 0.6], 
@@ -144,7 +151,11 @@ def main():
 
 	visualizer = AttentionVisualizer(IS_LOGPOLAR, prereach_reflex._scheduler.attn.v1hs)
 
-	N_PRE_STEPS = 0 #200
+	if PLOT_JOINTS:
+		from babybotreprise.visualizers.joint_plot import JointPlotter
+		jnt_plotter = JointPlotter(env, IndexGetter(env.model)(joint_list=MIMo_POSE.target_joint_posture.keys()), target_joint_posture=MIMo_POSE.target_joint_posture)
+
+	N_PRE_STEPS = 200
 	N_STEPS = 10000
 
 
@@ -170,6 +181,10 @@ def main():
 		ctrl += grasp_reflex_r.step()
 
 		obs, reward, done, trunc, info = env.step(ctrl)
+
+		if PLOT_JOINTS:
+			jnt_plotter.plot()
+			plt.show(block=False)
 
 		if SHOW_ATTENTION and len(prereach_reflex._scheduler.attn.attn_win) > 0:
 			point = np.median(prereach_reflex._scheduler.attn.attn_win, axis=0)

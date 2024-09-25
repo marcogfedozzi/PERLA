@@ -48,10 +48,7 @@ class JointController:
 		self.gain_func = None
 		self._update_gain_func()
 
-		"""
-		self.gears = np.ones(self.model.nv) # NOTE: consider the gear of unactuated joints as 1
-		self.gears[self._indexes['dof_ids']] = self.model.actuator_gear[self._indexes["actuator_ids"], 0]
-		"""
+		#self.gears = self.model.actuator_gear[self._indexes["actuator_ids"], 0]
 
 	def set_pose(self, target_posture: Dict[str, float]):
 		"""Set the target pose."""
@@ -107,7 +104,7 @@ class JointController:
 
 		# control signal
 		ctrl = np.zeros((self.model.nu), dtype=np.float64)
-		ctrl[self._indexes['actuator_ids']] = self.gain_func(err)
+		ctrl[self._indexes['actuator_ids']] = self.gain_func(err) 
 
 		return ctrl
 	
