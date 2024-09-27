@@ -47,7 +47,7 @@ np.set_printoptions(precision=3, threshold=10000, linewidth=1000, suppress=False
 IS_LOGPOLAR 	= True
 IS_LOWRES 		= True
 SHOW_ATTENTION 	= False
-PLOT_JOINTS 	= True
+PLOT_JOINTS 	= False
 RECORD_VIDEO 	= False
 if RECORD_VIDEO:
 	import cv2
@@ -72,6 +72,7 @@ rand_gen = True
 # TODO: 
 # [x] add plotter of all joint angles through the simulation to test the effect of different control parameters
 # [ ] modify the joint control to use equality constraints on joints, setting the strength by modifying the solref and solimp parameters of eq const
+# [ ] Print leg knee jnt ctrl
 
 def main():
 
@@ -80,7 +81,7 @@ def main():
 	bbr.utils.set_logging()
 
 	MIMo_POSE = bbr.control.params.body_poses.get_pose("supine")
-	MIMo_CTRL = bbr.control.params.body_ctrls.get_ctrl("weak")
+	MIMo_CTRL = bbr.control.params.body_ctrls.get_ctrl("noisy")
 	TOYS_PATH = bbr.control.params.toys_path.get_path("supine")
 
 	scene_composer = SceneComposer(mimo_version=MIMo_VERSION, room_size_min=[1, 1, 0.7], room_size_max=[2, 2, 1.5], 
@@ -120,7 +121,7 @@ def main():
 						complex_sched_weights=np.array([0.95,0.05,0.0,0,0]),
 						period=0.1, dist_args=dict(a=3, b=3),
 						#period=3, dist_args=dict(a=3, b=3),
-						reference_qpos=MIMo_POSE.target_joint_posture,
+						reference_qpos={},#MIMo_POSE.target_joint_posture,
 						noise_params=MIMo_CTRL.noise_params,
 						field_params=MIMo_CTRL.field_params, 
 						joint_ctrl_params=MIMo_CTRL.joint_ctrl_params
@@ -153,7 +154,10 @@ def main():
 
 	if PLOT_JOINTS:
 		from babybotreprise.visualizers.joint_plot import JointPlotter
-		jnt_plotter = JointPlotter(env, IndexGetter(env.model)(joint_list=MIMo_POSE.target_joint_posture.keys()), target_joint_posture=MIMo_POSE.target_joint_posture)
+		jnt_plotter = JointPlotter(env, 
+						#IndexGetter(env.model)(joint_list=MIMo_POSE.target_joint_posture.keys(), check_constraints=False), 
+						IndexGetter(env.model)(subtree_type='legs', check_constraints=False), 
+						target_joint_posture=MIMo_POSE.target_joint_posture)
 
 	N_PRE_STEPS = 200
 	N_STEPS = 10000

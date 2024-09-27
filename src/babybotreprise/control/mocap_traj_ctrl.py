@@ -282,13 +282,13 @@ class MocapControl:
             if self.ctrl_obj_geoms_idrange.start <= c.geom1 < self.ctrl_obj_geoms_idrange.stop and\
                 self.body_collision_geoms_idrange.start <= c.geom2 < self.body_collision_geoms_idrange.stop:
                     
-                    logging.warn(f"Collision detected between controlled object [{mujoco.mj_id2name(self.env.model, mujoco.mjtObj.mjOBJ_GEOM, c.geom1)}] and body [{mujoco.mj_id2name(self.env.model, mujoco.mjtObj.mjOBJ_GEOM, c.geom2)}]")
+                    logging.warning(f"Collision detected between controlled object [{mujoco.mj_id2name(self.env.model, mujoco.mjtObj.mjOBJ_GEOM, c.geom1)}] and body [{mujoco.mj_id2name(self.env.model, mujoco.mjtObj.mjOBJ_GEOM, c.geom2)}]")
                     return True
             
             elif self.ctrl_obj_geoms_idrange.start <= c.geom2 < self.ctrl_obj_geoms_idrange.stop and\
                 self.body_collision_geoms_idrange.start <= c.geom1 < self.body_collision_geoms_idrange.stop:
 
-                    logging.warn(f"Collision detected between controlled object [{mujoco.mj_id2name(self.env.model, mujoco.mjtObj.mjOBJ_GEOM, c.geom2)}] and body [{mujoco.mj_id2name(self.env.model, mujoco.mjtObj.mjOBJ_GEOM, c.geom1)}]")
+                    logging.warning(f"Collision detected between controlled object [{mujoco.mj_id2name(self.env.model, mujoco.mjtObj.mjOBJ_GEOM, c.geom2)}] and body [{mujoco.mj_id2name(self.env.model, mujoco.mjtObj.mjOBJ_GEOM, c.geom1)}]")
                     return True
             
     def check_collision(self, func):
@@ -363,14 +363,6 @@ class AutonomousMocapControl(MocapControl):
 
         _, oy, _ = me_utils.world_pos_to_body(self.env.data, raised_frame.xpos, self.env.data.body("upper_body").id)
 
-        """
-        head_approach_frame = bf.OffsetFrame(self.env, self.offset_body, "body", 
-                            offset=np.array([1,np.sign(oy),1]) * np.random.uniform(self.path_params["approach"]["offset"]["min"], self.path_params["approach"]["offset"]["max"]),
-        )
-        head_front_frame = bf.OffsetFrame(self.env, self.offset_body, "body", 
-                                        offset=np.random.uniform(self.path_params["front"]["offset"]["min"], self.path_params["front"]["offset"]["max"]),
-        )
-        """
 
         self.set_controlled_object(moved_toy)
         self.add_target(raised_frame, self.points[0].time, self.points[0].wait, self.points[0].check_collision)
@@ -393,29 +385,3 @@ class AutonomousMocapControl(MocapControl):
                 )
         
         self.add_target(raised_frame, self.points[-1].time, self.points[-1].wait, self.points[-1].check_collision)
-
-
-        """
-        self.add_target(head_approach_frame, 
-                        np.random.uniform(*self.path_params["approach"]["time"]), 
-                        np.random.uniform(*self.path_params["approach"]["wait"]),
-                        check_collision=self.path_params["approach"]["check_collision"])
-        self.add_target(head_front_frame, 
-                        np.random.uniform(*self.path_params["front"]["time"]), 
-                        np.random.uniform(*self.path_params["front"]["wait"]),
-                        check_collision=self.path_params["front"]["check_collision"])
-        
-        self.add_oscillation(
-            np.random.uniform(*self.path_params["oscillation"]["rotation"]["amplitude"]), np.random.uniform(*self.path_params["oscillation"]["rotation"]["frequency"]), 
-            np.random.uniform(*self.path_params["oscillation"]["linear"]["amplitude"]), np.random.uniform(*self.path_params["oscillation"]["linear"]["frequency"]), 
-            np.random.uniform(*self.path_params["oscillation"]["rotation"]["time"]),
-            check_collision=self.path_params["oscillation"]["check_collision"])
-        
-        self.add_target(head_approach_frame, 
-                        np.random.uniform(*self.path_params["approach"]["time"]), 
-                        np.random.uniform(*self.path_params["approach"]["wait"]),
-                        check_collision=self.path_params["approach"]["check_collision"])
-        self.add_target(raised_frame,
-                        np.random.uniform(*self.path_params["raise"]["time"]),
-                        check_collision=self.path_params["raise"]["check_collision"])
-        """

@@ -85,11 +85,11 @@ class IndexGetter:
 		
 		joint_group: JointGroup = {
 			'joint_names': np.array(joint_names),
-			'joint_ids': np.array(joint_ids),
+			'joint_ids': np.array(joint_ids, dtype=np.int32),
 			'actuator_names': np.array(actuator_names),
-			'actuator_ids': np.array(actuator_ids),
-			'dof_ids': np.array(dof_ids),
-			'q_ids': np.array(q_ids),
+			'actuator_ids': np.array(actuator_ids, dtype=np.int32),
+			'dof_ids': np.array(dof_ids, dtype=np.int32),
+			'q_ids': np.array(q_ids, dtype=np.int32),
 		}
 
 		return joint_group

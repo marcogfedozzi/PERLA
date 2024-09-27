@@ -78,6 +78,8 @@ def get_ctrl(ctrl_name: str) -> BodyCtrl:
         params = WEAK_MUSCLES
     elif ctrl_name in ["strong_pose", "pose"]:
         params = STRONG_POSE
+    elif ctrl_name in ["noisy", "noise"]:
+        params = NOISY
     else:
         raise ValueError(f"Unknown ctrl name: {ctrl_name}")
     
@@ -108,6 +110,28 @@ STRONG_MUSCLES = dict(
                  'repulsive-translation': 
                                     {'k': 1, 's': 0.5, 'pow': -1, 'radii': [0.05, 0.5]},
                  'viscosity':       {'k': 0.5}
+        }
+    },
+    joint_ctrl_params={'k': 0.2}
+)
+
+NOISY = dict(
+    noise_params={
+                    "legs": {"noise_var": 2.0, "noise_lambda": 0.1 },
+                    "eyes": {"noise_var": 0.01, "noise_lambda": 0.1},
+                    "head": {"noise_var": 0.4, "noise_lambda": 0.01},
+                    "arms": {"noise_var": 0.3, "noise_lambda": 0.05},
+    },
+    field_params={
+        'head': {'misalignment':    {'k': 100, 's': 0.5, 'pow': 2},
+                 'orientation':     {'k': 10, 's': 0.3, 'pow': 2, 'frame': None},
+                }, 
+        'eyes': {'misalignment':    {'k': 500, 's': 1.0, 'pow': 1},
+                 'viscosity':       {'k': [0,40]}
+                }, 
+        'arms': {'translation':     {'k': 3, 's': 0.1, 'max': 10, 'pow': 2},
+                 'misalignment':    {'k': 5, 's': 1, 'pow': 2, 'radii': [0.1, 0.3]},
+                 'viscosity':       {'k': 0.2}
         }
     },
     joint_ctrl_params={'k': 0.2}

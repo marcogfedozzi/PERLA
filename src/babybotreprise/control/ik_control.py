@@ -4,7 +4,7 @@ import mujoco
 import mimoEnv.envs.mimo_env as me
 from babybotreprise.control.eef_point import EEFPoint
 from babybotreprise.control.utils import IndexGetter
-from babybotreprise.control.jnt_control import JointController
+from babybotreprise.control.jnt_control import JointController, ConstraintJointController
 
 from typing import Dict, List
 from numpy.typing import NDArray
@@ -207,7 +207,7 @@ class MultiController:
 		self.controllers.append(controller)
 
 	def add_joint_controller(self, target_posture: Dict[str, float], controller_kwargs: Dict = {}):
-		controller = JointController(self.env, target_posture=target_posture)
+		controller = ConstraintJointController(self.env, target_posture=target_posture)
 		if controller_kwargs:
 			controller.set_control_params(controller_kwargs)
 		self.controllers.append(controller)
