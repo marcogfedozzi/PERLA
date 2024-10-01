@@ -11,14 +11,15 @@ from matplotlib.collections import LineCollection
 from matplotlib import ticker
 
 from numpy.typing import NDArray
+from abc import ABC, abstractmethod
 
-class JointPlotter:
-    def __init__(self, env: MIMoEnv, joint_group: JointGroup, win_size: int = 100, target_joint_posture: dict = None):
+class JointPlotter(ABC):
+    def __init__(self, env: MIMoEnv, joint_group: JointGroup, win_size: int = 100, target_joint_values: dict = None, * args, **kwargs):
         self.env = env
         self.joint_group = joint_group
         self.win_size = win_size
 
-        self.ranges: NDArray = self.env.model.jnt_range[self.joint_group['joint_ids']]
+        self.ranges: NDArray = self._get_ranges()
 
         self.fig, self.ax = plt.subplots(figsize=(10, 10), layout='constrained')
 
@@ -53,8 +54,8 @@ class JointPlotter:
         # Target Joints #
         target_jp = []
         for i, jnt_name in enumerate(self.joint_group['joint_names']):
-            if jnt_name in target_joint_posture:
-                target_jp.append((target_joint_posture[jnt_name]-self.ranges[i, 0])/(self.ranges[i, 1] - self.ranges[i, 0])*2/3+self.buffer[i, -1, 1]) # offset by plot-related 0 value of i-th joint
+            if jnt_name in target_joint_values:
+                target_jp.append((target_joint_values[jnt_name]-self.ranges[i, 0])/(self.ranges[i, 1] - self.ranges[i, 0])*2/3+self.buffer[i, -1, 1]) # offset by plot-related 0 value of i-th joint
                 
         if len(target_jp) > 0:
             tgt_jnt_buff = np.zeros((len(target_jp), win_size, 2))
@@ -95,13 +96,57 @@ class JointPlotter:
     
     def plot(self):
         
-        qpos = self.env.data.qpos[self.joint_group['q_ids']]
-        qpos = self._normalize_ranges(qpos)
-        qpos = self._vshift_qpos(qpos)
-        self._update_buffer(qpos)
+        qvalues = self._get_values()
+        qvalues = self._normalize_ranges(qvalues)
+        qvalues = self._vshift_qpos(qvalues)
+        self._update_buffer(qvalues)
 
         self.col.set_segments(self.buffer)
 
         self.ax.draw_artist(self.col) # redraw only the joint signals
 
         self.fig.canvas.flush_events()
+
+    @abstractmethod
+    def _get_values(self):
+        pass
+    
+    @abstractmethod
+    def _get_ranges(self):
+        pass
+
+class QposJointPlotter(JointPlotter):
+    def _get_ranges(self):
+        return self.env.model.jnt_range[self.joint_group['joint_ids']]
+    
+    def _get_values(self):
+        return self.env.data.qpos[self.joint_group['q_ids']]
+
+class QvelJointPlotter(JointPlotter):
+    def __init__(self, env: MIMoEnv, joint_group: JointGroup, win_size: int = 100, target_joint_posture: dict = None, rangelim: float = 5.0):
+        self.rangelim = rangelim
+        super().__init__(env, joint_group, win_size, target_joint_posture)
+
+    def _get_ranges(self):
+        return np.ones((len(self.joint_group['joint_ids']), 2)) * self.rangelim * [-1, 1]
+    
+    def _get_values(self):
+        return self.env.data.qvel[self.joint_group['dof_ids']]
+    
+class QaccJointPlotter(JointPlotter):
+    def __init__(self, env: MIMoEnv, joint_group: JointGroup, win_size: int = 100, target_joint_posture: dict = None, rangelim: float = 5.0):
+        self.rangelim = rangelim
+        super().__init__(env, joint_group, win_size, target_joint_posture)
+        
+    def _get_ranges(self):
+        return np.ones((len(self.joint_group['joint_ids']), 2)) * self.rangelim * [-1, 1]
+    
+    def _get_values(self):
+        return self.env.data.qacc[self.joint_group['dof_ids']]
+    
+class CtrlJointPlotter(JointPlotter):
+    def _get_ranges(self):
+        return self.env.model.actuator_ctrlrange[self.joint_group['actuator_ids']]
+    
+    def _get_values(self):
+        return self.env.data.ctrl[self.joint_group['actuator_ids']]
