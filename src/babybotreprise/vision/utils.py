@@ -1,8 +1,6 @@
 from babybotreprise.vision.types import DoGParams, GaborParams, GaussParams
 
 import numpy as np
-from numpy.typing import NDArray
-import cv2 as cv
 
 LOGPOLAR_VISION_PARAMS = {
 	"eye_left":     {"width": 256, "height": 256, 'maxRadius': 128},
@@ -15,8 +13,8 @@ LOGPOLAR_VISION_PARAMS = {
 #}
 
 LOWRES_LOGPOLAR_VISION_PARAMS = {
-	"eye_left":     {"width": 256, "height": 256, 'maxRadius': 128, 'logFraction': 0.125},
-	"eye_right":    {"width": 256, "height": 256, 'maxRadius': 128, 'logFraction': 0.125},
+	"eye_left":     {"width": 256, "height": 256, 'maxRadius': 128, 'logFraction': 0.25},
+	"eye_right":    {"width": 256, "height": 256, 'maxRadius': 128, 'logFraction': 0.25},
 }
 
 LOWRES_VISION_PARAMS = {

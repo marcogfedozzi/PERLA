@@ -11,7 +11,7 @@ from babybotreprise.visualizers.attention_vis import AttentionVisualizer
 
 from mimoEnv.scene_composition import SceneComposer
 from babybotreprise.control.utils import IndexGetter
-
+from mimoEnv.utils import body_pos_to_world
 
 import cv2 as cv
 import matplotlib.pyplot as plt
@@ -54,28 +54,26 @@ if RECORD_VIDEO:
 	import cv2
 
 if IS_LOGPOLAR:
+	from mimoVision.vision import LogPolarVision as VisionClass
 	if IS_LOWRES:
 		from babybotreprise.vision.utils import LOWRES_LOGPOLAR_VISION_PARAMS as VISION_PARAMS
-		from mimoVision.vision import LogPolarVision as VisionClass
 	else:
 		from babybotreprise.vision.utils import LOGPOLAR_VISION_PARAMS as VISION_PARAMS
-		from mimoVision.vision import LogPolarVision as VisionClass
 else:
+	from mimoVision.vision import SimpleVision as VisionClass
 	if IS_LOWRES:
 		from babybotreprise.vision.utils import LOWRES_VISION_PARAMS as VISION_PARAMS
-		from mimoVision.vision import SimpleVision as VisionClass
 	else:
 		from mimoEnv.envs.mimo_env import DEFAULT_VISION_PARAMS as VISION_PARAMS
-		from mimoVision.vision import SimpleVision as VisionClass
 
 
-rand_gen = True
+rand_gen = False
 
 # TODO: 
 # [x] add plotter of all joint angles through the simulation to test the effect of different control parameters
-# [ ] add visualization options to plot joint velocity and accelerations beside qpos
-# [ ] modify the joint control to use equality constraints on joints, setting the strength by modifying the solref and solimp parameters of eq const
-# [ ] Print leg knee jnt ctrl
+# [x] add visualization options to plot joint velocity and accelerations beside qpos
+# [x] modify the joint control to use equality constraints on joints, setting the strength by modifying the solref and solimp parameters of eq const
+# [x] Print leg knee jnt ctrl
 
 def main():
 
@@ -83,9 +81,9 @@ def main():
 
 	bbr.utils.set_logging()
 
-	MIMo_POSE = bbr.control.params.body_poses.get_pose("supine")
-	MIMo_CTRL = bbr.control.params.body_ctrls.get_ctrl("noisy")
-	TOYS_PATH = bbr.control.params.toys_path.get_path("supine")
+	MIMo_POSE = bbr.control.params.body_poses.get_pose("sitting")
+	MIMo_CTRL = bbr.control.params.body_ctrls.get_ctrl(ctrl_field_p="strong", ctrl_joint_p="weak", ctrl_noise_p=None)
+	TOYS_PATH = bbr.control.params.toys_path.get_path("sitting")
 
 	PLOT_JOINTS = None #'qpos'
 
@@ -130,16 +128,26 @@ def main():
 
 	_ = env.reset()
 
+
+	N_PRE_STEPS = 200
+	N_STEPS = 10000
+
+
+	# Get simulation to stable point
+	for i in range(N_PRE_STEPS):
+		env.step(np.zeros(env.action_space.shape))
+
 	prereach_reflex = PrereachingReflex(env, 
 						head_target_name='head_target',
 						left_hand_target_name='hand_target',
 						right_hand_target_name='hand_target_1', 
-						handedness='both', dominant_eye='left', scheduler_type='complex',
+						handedness='left', dominant_eye='left', scheduler_type='complex',
 						hand_obstacle_names=['left_upper_leg', 'right_upper_leg', 'left_lower_leg', 'right_lower_leg'],
 						#complex_sched_weights=np.array([0.0,1.0,0,0,0]),
-						complex_sched_weights=np.array([0.95,0.05,0.0,0,0]),
+						#complex_sched_weights=np.array([0.95,0.05,0.0,0,0]),
+						#complex_sched_weights=np.array([1.0,0,0.0,0,0]),
+						complex_sched_weights=np.array([0.0,0.0,0.0,0,1]), fixed_target_pos=body_pos_to_world(env.data, [0.15, 0, 0.1], env.model.body('upper_body').id),
 						period=0.1, dist_args=dict(a=3, b=3),
-						#period=3, dist_args=dict(a=3, b=3),
 						reference_qpos=MIMo_POSE.target_joint_posture,
 						noise_params=MIMo_CTRL.noise_params,
 						field_params=MIMo_CTRL.field_params, 
@@ -168,21 +176,13 @@ def main():
 											   offset_body=TOYS_PATH.offset_body, path_points=TOYS_PATH.points,
 											)
 
-	visualizer = AttentionVisualizer(IS_LOGPOLAR, prereach_reflex._scheduler.attn.v1hs)
+	visualizer = AttentionVisualizer(env.vision, prereach_reflex._scheduler.attn.v1hs)
 
 	if PLOT_JOINTS:
 		jnt_plotter = QJointPlotter(env, 
 						IndexGetter(env.model)(joint_list=MIMo_POSE.target_joint_posture.keys(), check_constraints=False), 
-						#IndexGetter(env.model)(subtree_type='legs', check_constraints=False), 
 						target_joint_values=target_joint_values, rangelim=30.0)
 
-	N_PRE_STEPS = 200
-	N_STEPS = 10000
-
-
-	# Get simulation to stable point
-	for i in range(N_PRE_STEPS):
-		env.step(np.zeros(env.action_space.shape))
 	
 	
 	obs, reward, done, trunc, info = env.step(np.zeros(env.action_space.shape))
@@ -192,19 +192,16 @@ def main():
 
 	imgs = []
 
-	#indexes = IndexGetter(env.model)(joint_list=['robot:right_knee', 'robot:left_knee'], check_constraints=False)
-
 	for i in range(N_STEPS):
 
-		toy_ctrl.step()
+		#toy_ctrl.step()
 
 		ctrl = prereach_reflex.step(obs)
 
-		ctrl += grasp_reflex_l.step()
-		ctrl += grasp_reflex_r.step()
+		#ctrl += grasp_reflex_l.step()
+		#ctrl += grasp_reflex_r.step()
 
 		obs, reward, done, trunc, info = env.step(ctrl)
-		#print(f"{ctrl[indexes['actuator_ids']]} || {env.data.ctrl[indexes['actuator_ids']]}")
 
 		if PLOT_JOINTS:
 			jnt_plotter.plot()

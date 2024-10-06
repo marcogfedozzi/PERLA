@@ -2,25 +2,17 @@ import cv2 as cv
 import numpy as np
 from numpy.typing import NDArray
 from babybotreprise.vision.v1sh import V1SH
+from mimoVision.vision import LogPolarVision
 
 from math import ceil
 
 class AttentionVisualizer:
 
-    def __init__(self, is_logpolar, v1sh, shape=(256, 256)):
-        self.is_logpolar = is_logpolar
+    def __init__(self, mimo_vision, v1sh, shape=(256, 256), normalization_thresh=2e-2):
+        self.mimo_vision = mimo_vision
         self.v1sh: V1SH = v1sh
         self.shape = shape
-
-
-        if self.is_logpolar:
-            from babybotreprise.vision.utils import LOGPOLAR_VISION_PARAMS as VISION_PARAMS
-            from mimoVision.vision import LogPolarVision as VisionClass
-            padding_mode = "toroidal"
-        else:
-            from mimoEnv.envs.mimo_env import DEFAULT_VISION_PARAMS as VISION_PARAMS
-            from mimoVision.vision import SimpleVision as VisionClass
-            padding_mode = "replicate"
+        self.norm_thresh = normalization_thresh
     
     def show(self, obs, superimg, dominant_eye, indexes, vis_type="all"):
         # img       [ np.uint8 ]
@@ -36,7 +28,7 @@ class AttentionVisualizer:
         _f = False
 
         if vis_type in ["all", "rect", "rectangles"]:
-            self._show_rectangles(img, indexes, border_len=11, sh=sh, sw=sw)
+            self._show_rectangles(img, indexes, border_len=11, sh=sh, sw=sw, dominant_eye=dominant_eye)
             _f = True
 
         if vis_type in ["all", "chroma"]:
@@ -50,6 +42,15 @@ class AttentionVisualizer:
         if vis_type in ["all", "motion"]:
             self._show_motion(self.v1sh.get_motion(superimg), text='(super) Motion', num=-1)
             _f = True
+        
+        if vis_type in ["multi"]:
+            self._show_multi(superimg, text='(super) Multi', num=-1)
+            _f = True
+        
+        if vis_type in ["multirect"]:
+            filtered_img = (img.astype(np.float32) * self._get_single_img(superimg)[..., None]).astype(np.uint8)
+            self._show_rectangles(filtered_img, indexes, border_len=11, sh=sh, sw=sw, dominant_eye=dominant_eye)
+            _f = True
 
         assert _f, f"Visualization unknown for type: {vis_type}"
 
@@ -57,6 +58,22 @@ class AttentionVisualizer:
     def _show_img(self, img, num=0, text="img"):
         img = img
         cv.imshow(f'{text}-{num}', cv.resize(cv.cvtColor((img*255).astype(np.uint8)), cv.COLOR_RGB2BGR))
+
+    def _get_single_img(self, superimg):
+        chroma = self._normalize(self.v1sh.get_chroma(superimg))
+        orientation = self._normalize(self.v1sh.get_orientation(superimg))
+        motion = self._normalize(self.v1sh.get_motion(superimg))
+
+        max_c = np.max(chroma, axis=2)
+        max_o = np.max(orientation, axis=2)
+        max_m = np.max(motion, axis=2)
+
+        return self._normalize(np.maximum(np.maximum(max_c, max_o), max_m))
+
+    def _show_multi(self, superimg, num=0, text='multi'):
+        # create a single 2D img with the max of each channel
+
+        cv.imshow(f'{text}-{num}', self._get_single_img(superimg))
 
     def _show_eye(self, obs, left=True):
         eye = 'left' if left else 'right'
@@ -71,8 +88,8 @@ class AttentionVisualizer:
     
     def _normalize(self, img):
         _m, _M = img.min(), img.max()
-        #if _M - _m < 1e-2:
-        #    return np.zeros_like(img)
+        if _M - _m < self.norm_thresh:
+            return np.ones_like(img)*0.5
         
         return (img - _m) / (_M - _m)
 
@@ -128,7 +145,7 @@ class AttentionVisualizer:
 
         cv.imshow(f'{text}-{num}', cv.cvtColor((img*255).astype(np.uint8), cv.COLOR_RGB2BGR))
 
-    def _show_rectangles(self, img: NDArray, indexes: NDArray, border_len=3 , sh=1, sw=1):
+    def _show_rectangles(self, img: NDArray, indexes: NDArray, border_len=3 , sh=1, sw=1, dominant_eye='eye_left'):
 
         # remember OpenCV defines points in the format [cols, rows], [x,y]
         # but images are accessed [row, col], [y, x]
@@ -139,6 +156,10 @@ class AttentionVisualizer:
 
         for idx in indexes:
             x, y = idx
+
+
+            if isinstance(self.mimo_vision, LogPolarVision):
+                indexes = self.mimo_vision.get_logpolar_from_cartesian_2D(x, y, dominant_eye)
 
             if y < -2 or y > img.shape[1] + 2 or x < -2 or x > img.shape[0] + 2:
                 continue
