@@ -22,11 +22,16 @@ class BodyCtrl:
         'arms': {'translation':     {'k': 1, 's': 0.1, 'max': 10, 'pow': 2},
                  'misalignment':    {'k': 5, 's': 1, 'pow': 2, 'radii': [0.1, 0.3]},
                  'repulsive-translation': 
-                                    {'k': 1, 's': 0.5, 'pow': -1, 'radii': [0.05, 0.5]},
+                                    {'k': 1, 's': 0.5, 'pow': -1, 'radii': [0.05, 0.2]},
                  'viscosity':        {'k': 1}
         }
     }
-    _DEFAULT_JOINT_CTRL_PARAMS = {'k': 1.0, 'pow': 1.0, 's': 1.0, 'min': None, 'max': None, 'thresh': 1e-3}
+    _DEFAULT_JOINT_CTRL_PARAMS = {
+        'head': [0.001, 0.01, 0.99, 0.999, 10], # Almost inactive
+        'eyes': [0.001, 0.01, 0.99, 0.999, 10],
+        'arms': [0.001, 0.01, 0.99, 0.999, 10],
+        'legs': [0.001, 0.01, 0.99, 0.999, 10],
+    }
 
     def __init__(self, noise_params: Dict[str, Dict[str, float]], 
                  field_params: Dict[str, Dict[str, Dict[str, float]]],
@@ -68,20 +73,58 @@ class BodyCtrl:
         raise AttributeError("Cannot set joint_ctrl_params directly.")
     
 
-def get_ctrl(ctrl_name: str) -> BodyCtrl:
+def get_ctrl(ctrl_name: str = None, 
+             ctrl_field_p: str = None, ctrl_joint_p: str = None, ctrl_noise_p: str = None) -> BodyCtrl:
     params = {}
-    if ctrl_name in ["default"]:
-        params = DEFAULT
-    elif ctrl_name in ["strong_muscles", "strong"]:
-        params = STRONG_MUSCLES
-    elif ctrl_name in ["weak_muscles", "weak"]:
-        params = WEAK_MUSCLES
-    elif ctrl_name in ["strong_pose", "pose"]:
-        params = STRONG_POSE
-    elif ctrl_name in ["noisy", "noise"]:
-        params = NOISY
+
+    assert (ctrl_name is not None) or ctrl_field_p is not None or ctrl_joint_p is not None or ctrl_noise_p is not None, "Either ctrl_name or all three ctrl params must be provided."
+
+    if ctrl_name is not None:
+        if ctrl_name in ["default"]:
+            params = DEFAULT
+        elif ctrl_name in ["strong_muscles", "strong"]:
+            params = STRONG_MUSCLES
+        elif ctrl_name in ["weak_muscles", "weak"]:
+            params = WEAK_MUSCLES
+        elif ctrl_name in ["strong_pose", "pose"]:
+            params = STRONG_POSE
+        elif ctrl_name in ["noisy", "noise"]:
+            params = NOISY
+        else:
+            raise ValueError(f"Unknown ctrl name: {ctrl_name}")
     else:
-        raise ValueError(f"Unknown ctrl name: {ctrl_name}")
+        if ctrl_field_p in ["strong"]:
+            params['field_params'] = STRONG_FP
+        elif ctrl_field_p in ["weak"]:
+            params['field_params'] = WEAK_FP
+        elif ctrl_field_p in ["lax"]:
+            params['field_params'] = LAX_FP
+        elif ctrl_field_p is None:
+            params['field_params'] = {}
+        else:
+            raise ValueError(f"Unknown ctrl_field_p name: {ctrl_field_p}")
+
+        if ctrl_joint_p in ["strong"]:
+            params['joint_ctrl_params'] = STRONG_JP
+        elif ctrl_joint_p in ["weak"]:
+            params['joint_ctrl_params'] = WEAK_JP
+        elif ctrl_joint_p in ["legs"]:
+            params['joint_ctrl_params'] = LEGS_JP
+        elif ctrl_joint_p is None:
+            params['joint_ctrl_params'] = {}
+        else:
+            raise ValueError(f"Unknown ctrl_joint_p name: {ctrl_joint_p}")
+
+        if ctrl_noise_p in ["strong"]:
+            params['noise_params'] = STRONG_NP
+        elif ctrl_noise_p in ["weak"]:
+            params['noise_params'] = WEAK_NP
+        elif ctrl_noise_p in ["consistent"]:
+            params['noise_params'] = CONSISTENT_NP
+        elif ctrl_noise_p is None:
+            params['noise_params'] = {}
+        else:
+            raise ValueError(f"Unknown ctrl_noise_p name: {ctrl_noise_p}")
     
     return BodyCtrl(**params)
 
@@ -91,80 +134,113 @@ DEFAULT = dict(
     joint_ctrl_params={}
 )
 
+STRONG_FP = {
+    'head': {'misalignment':    {'k': 200, 's': 0.5, 'pow': 2},
+            'orientation':      {'k': 20, 's': 0.3, 'pow': 2, 'frame': None},}, 
+    'eyes': {'misalignment':    {'k': 500, 's': 1.0, 'pow': 1},
+            'viscosity':        {'k': [0,50]}}, 
+    'arms': {'translation':     {'k': 3, 's': 0.1, 'max': 10, 'pow': 1},
+            'misalignment':     {'k': 5, 's': 1, 'pow': 2, 'radii': [0.1, 0.3]},
+            'repulsive-translation': 
+                                {'k': 1, 's': 0.5, 'pow': -1, 'radii': [0.1, 0.5]},
+                                # {'k': 1, 's': 0.5, 'pow': -1, 'radii': [0.05, 0.5]},
+            'viscosity':        {'k': 0.5}}
+}
+
+WEAK_FP = {
+    'head': {'misalignment':    {'k': 100, 's': 0.5, 'pow': 2},
+            'orientation':      {'k': 20, 's': 0.3, 'pow': 2, 'frame': None},}, 
+    'eyes': {'misalignment':    {'k': 300, 's': 1.0, 'pow': 1},
+            'viscosity':        {'k': [0,30]}}, 
+    'arms': {'translation':     {'k': 1, 's': 0.1, 'max': 10, 'pow': 2},
+            'misalignment':     {'k': 2, 's': 1, 'pow': 2, 'radii': [0.1, 0.3]},
+            'repulsive-translation': 
+                                {'k': 0.2, 's': 0.5, 'pow': -1, 'radii': [0.05, 0.5]},
+            'viscosity':        {'k': 1}}
+}
+
+LAX_FP = {
+    'head': {'misalignment':   {'k': 100, 's': 0.5, 'pow': 2},
+            'orientation':     {'k': 10, 's': 0.3, 'pow': 2, 'frame': None},}, 
+    'eyes': {'misalignment':   {'k': 500, 's': 1.0, 'pow': 1},
+            'viscosity':       {'k': [0,40]}}, 
+    'arms': {'translation':    {'k': 3, 's': 0.1, 'max': 10, 'pow': 2},
+            'misalignment':    {'k': 5, 's': 1, 'pow': 2, 'radii': [0.1, 0.3]},
+            'viscosity':       {'k': 0.2}}
+}
+
+STRONG_JP = {
+    'head': [0.01, 0.2, 0.125, 0.7, 4],
+    'eyes': [0.01, 0.2, 0.125, 0.7, 4],
+    'arms': [0.01, 0.2, 0.125, 0.7, 4],
+    'legs': [0.01, 0.2, 0.125, 0.7, 4],
+}
+
+WEAK_JP = {
+    'head': [0.01, 0.02, 0.5, 0.7, 8],
+    'eyes': [0.01, 0.02, 0.5, 0.7, 8],
+    'arms': [0.001, 0.1, 0.8, 0.99, 2],
+    'legs': [0.001, 0.02, 0.5, 0.4, 8],   
+}
+
+LEGS_JP = {
+    'legs': [0.01, 0.02, 0.5, 0.7, 8],   
+}
+
+
+STRONG_NP = {
+    "legs": {"noise_var": 2.0, "noise_lambda": 0.1 },
+    "eyes": {"noise_var": 0.01, "noise_lambda": 0.1},
+    "head": {"noise_var": 0.2, "noise_lambda": 0.01},
+    "arms": {"noise_var": 0.3, "noise_lambda": 0.05},
+}
+
+CONSISTENT_NP = {
+    "legs": {"noise_var": 2.0, "noise_lambda": 0.05 },
+    "eyes": {"noise_var": 0.01, "noise_lambda": 0.01},
+    "head": {"noise_var": 0.1, "noise_lambda": 0.01},
+    "arms": {"noise_var": 0.8, "noise_lambda": 0.01},
+}
+
+WEAK_NP = {
+    "legs": {"noise_var": 0.2, "noise_lambda": 0.1 },
+    "eyes": {"noise_var": 0.01, "noise_lambda": 0.01},
+    "head": {"noise_var": 0.2, "noise_lambda": 0.01},
+    "arms": {"noise_var": 0.2, "noise_lambda": 0.01},
+}
+
+################################################################
+
 STRONG_MUSCLES = dict(
     noise_params={
-                    "legs": {"noise_var": 0.6, "noise_lambda": 0.01 },
-                    "eyes": {"noise_var": 0.01, "noise_lambda": 0.1},
-                    "head": {"noise_var": 0.3, "noise_lambda": 0.01},
-                    "arms": {"noise_var": 0.4, "noise_lambda": 0.01},
+        "legs": {"noise_var": 0.6, "noise_lambda": 0.01 },
+        "eyes": {"noise_var": 0.01, "noise_lambda": 0.1},
+        "head": {"noise_var": 0.3, "noise_lambda": 0.01},
+        "arms": {"noise_var": 0.4, "noise_lambda": 0.01},
     },
-    field_params={
-        'head': {'misalignment':    {'k': 200, 's': 0.5, 'pow': 2},
-                 'orientation':     {'k': 20, 's': 0.3, 'pow': 2, 'frame': None},
-                }, 
-        'eyes': {'misalignment':    {'k': 500, 's': 1.0, 'pow': 1},
-                 'viscosity':       {'k': [0,50]}
-                }, 
-        'arms': {'translation':     {'k': 3, 's': 0.1, 'max': 10, 'pow': 2},
-                 'misalignment':    {'k': 5, 's': 1, 'pow': 2, 'radii': [0.1, 0.3]},
-                 'repulsive-translation': 
-                                    {'k': 1, 's': 0.5, 'pow': -1, 'radii': [0.05, 0.5]},
-                 'viscosity':       {'k': 0.5}
-        }
-    },
-    joint_ctrl_params={'k': 0.2}
+    field_params=STRONG_FP,
+    joint_ctrl_params={}
 )
 
 NOISY = dict(
-    noise_params={
-                    "legs": {"noise_var": 2.0, "noise_lambda": 0.1 },
-                    "eyes": {"noise_var": 0.01, "noise_lambda": 0.1},
-                    "head": {"noise_var": 0.4, "noise_lambda": 0.01},
-                    "arms": {"noise_var": 0.3, "noise_lambda": 0.05},
-    },
-    field_params={
-        'head': {'misalignment':    {'k': 100, 's': 0.5, 'pow': 2},
-                 'orientation':     {'k': 10, 's': 0.3, 'pow': 2, 'frame': None},
-                }, 
-        'eyes': {'misalignment':    {'k': 500, 's': 1.0, 'pow': 1},
-                 'viscosity':       {'k': [0,40]}
-                }, 
-        'arms': {'translation':     {'k': 3, 's': 0.1, 'max': 10, 'pow': 2},
-                 'misalignment':    {'k': 5, 's': 1, 'pow': 2, 'radii': [0.1, 0.3]},
-                 'viscosity':       {'k': 0.2}
-        }
-    },
-    joint_ctrl_params={'k': 0.2}
+    noise_params=STRONG_NP,
+    field_params=LAX_FP,
+    joint_ctrl_params={
+        'head': [0.01, 0.02, 0.125, 0.7, 4],
+        'eyes': [0.01, 0.02, 0.125, 0.7, 4],
+        'arms': [0.01, 0.02, 0.125, 0.7, 4],
+        'legs': [0.01, 0.05, 0.125, 0.7, 4],}
 )
 
 WEAK_MUSCLES = dict(
-    noise_params={
-                    "legs": {"noise_var": 0.2, "noise_lambda": 0.1 },
-                    "eyes": {"noise_var": 0.01, "noise_lambda": 0.1},
-                    "head": {"noise_var": 0.2, "noise_lambda": 0.01},
-                    "arms": {"noise_var": 0.2, "noise_lambda": 0.01},
-    },
-    field_params={
-        'head': {'misalignment':    {'k': 100, 's': 0.5, 'pow': 2},
-                 'orientation':     {'k': 20, 's': 0.3, 'pow': 2, 'frame': None},
-                }, 
-        'eyes': {'misalignment':    {'k': 300, 's': 1.0, 'pow': 1},
-                 'viscosity':       {'k': [0,30]}
-                }, 
-        'arms': {'translation':     {'k': 1, 's': 0.1, 'max': 10, 'pow': 2},
-                 'misalignment':    {'k': 2, 's': 1, 'pow': 2, 'radii': [0.1, 0.3]},
-                 'repulsive-translation': 
-                                    {'k': 0.2, 's': 0.5, 'pow': -1, 'radii': [0.05, 0.5]},
-                 'viscosity':       {'k': 1}
-        }
-    },
-    joint_ctrl_params={'k': 0.25}
+    noise_params=WEAK_NP,
+    field_params=WEAK_FP,
+    joint_ctrl_params=WEAK_JP
 )
-
 
 STRONG_POSE = dict(
     noise_params={},
     field_params={},
-    joint_ctrl_params={'k': 1000, 'pow': 2}
+    joint_ctrl_params=STRONG_JP
 )
 

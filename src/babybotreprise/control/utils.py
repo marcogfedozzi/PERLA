@@ -34,7 +34,13 @@ class JointGroup(TypedDict):
 	q_ids: 			NDArray[np.int_]
 
 class IndexGetter:
-	SUBTREE_TYPES = ["arm", "arm_left", "left_arm", "arm_right", "right_arm", "eye", "eye_left", "left_eye", "eye_right", "right_eye", "head", "anything", "nothing", "legs"] # TODO: add others
+	SUBTREE_TYPES = [
+		"arm", "arms", "arm_left", "left_arm", "arm_right", "right_arm", 
+		"eyes", "eye", "eye_left", "left_eye", "eye_right", "right_eye", 
+		"legs",
+		"head", 
+		"anything", "nothing", 
+	] # TODO: add others
 	
 	def __init__(self, model: mujoco.MjModel):
 		self.model = model 
@@ -115,13 +121,13 @@ class IndexGetter:
 	
 	@classmethod
 	def _get_predef_filter(cls, subtree_type: str) -> callable:
-		if subtree_type == "arm":
+		if subtree_type in ["arm", "arms"]:
 			return cls._joint_is_arm
 		elif subtree_type in ["arm_left", "left_arm"] :
 			return lambda j: cls._joint_is_arm(j, "left")
 		elif subtree_type in ["arm_right", "right_arm"]:
 			return lambda j: cls._joint_is_arm(j, "right")
-		elif subtree_type == "eye":
+		elif subtree_type in ["eye", "eyes"]:
 			return cls._joint_is_eye
 		elif subtree_type in ["eye_left", "left_eye"]:
 			return partial(cls._joint_is_eye, side='left')

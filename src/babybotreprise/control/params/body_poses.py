@@ -70,16 +70,6 @@ def get_pose(pose_name: str) -> BodyPose:
 # =================================== #
 
 
-#    "robot:right_hip1": np.array([-0.725]),  "robot:right_hip2": np.array([-0.006]),
-#    "robot:right_hip3": np.array([0.7156]),  "robot:right_knee": np.array([-0.352]),
-#    "robot:right_foot1": np.array([-0.468]), "robot:right_foot2": np.array([0.03]),
-#    "robot:right_foot3": np.array([-0.033]), 
-#
-#    "robot:left_hip1": np.array([-0.725]),  "robot:left_hip2": np.array([-0.006]),
-#    "robot:left_hip3": np.array([0.7156]),  "robot:left_knee": np.array([-0.352]),
-#    "robot:left_foot1": np.array([-0.468]), "robot:left_foot2": np.array([0.03]),
-#    "robot:left_foot3": np.array([-0.033]), 
-    
 SITTING_POSITION = dict(
     fixed_joint_posture = {
         "robot:hip_bend1": 1.1,
@@ -111,13 +101,16 @@ LYING_SUPINE_POSITION = dict(
     fixed_joint_posture={},
     target_joint_posture={
         # Elbows generally flexed
-        "robot:right_shoulder_ad_ab": 0.165,
-        "robot:right_shoulder_rotation": -1.16,
+        "robot:right_shoulder_horizontal": -0.34,
+        "robot:right_shoulder_ad_ab": 0.212,
+        "robot:right_shoulder_rotation": -0.453,
         "robot:right_elbow": -2.38,
         "robot:right_hand1": -0.723,
 
-        "robot:left_shoulder_ad_ab": 0.165,
-        "robot:left_shoulder_rotation": -1.16,
+
+        "robot:left_shoulder_horizontal": -0.34,
+        "robot:left_shoulder_ad_ab": 0.212,
+        "robot:left_shoulder_rotation": -0.453,
         "robot:left_elbow": -2.38,
         "robot:left_hand1": -0.723,
 

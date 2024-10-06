@@ -206,10 +206,8 @@ class MultiController:
 		controller = CType(env=self.env, subtree_type=subtree_type, eef=eef, noise_var=noise_var, noise_lambda=noise_lambda)
 		self.controllers.append(controller)
 
-	def add_joint_controller(self, target_posture: Dict[str, float], controller_kwargs: Dict = {}):
-		controller = ConstraintJointController(self.env, target_posture=target_posture)
-		if controller_kwargs:
-			controller.set_control_params(controller_kwargs)
+	def add_joint_controller(self, target_posture: Dict[str, float], control_params: Dict = {}):
+		controller = ConstraintJointController(self.env, target_posture=target_posture, control_params=control_params)
 		self.controllers.append(controller)
 
 	def step(self):

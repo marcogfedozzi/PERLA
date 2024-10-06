@@ -21,7 +21,7 @@ class JointController:
 		'thresh': 1e-3
 	}
 
-	def __init__(self, env: me.MIMoEnv, target_posture: Dict[str, float], *args, **kwargs):
+	def __init__(self, env: me.MIMoEnv, target_posture: Dict[str, float], control_params: Dict[str, Dict[str, float]], *args, **kwargs):
 
 		self.data = env.data
 		self.model = env.model
@@ -29,28 +29,28 @@ class JointController:
 		self.actuators = env.mimo_actuators
 
 		self.target_posture = target_posture
+		self.inv_map = None
+
 
 		self.set_pose(target_posture)
-		
-		"""
-		self._indexes = IndexGetter(self.model)(joint_list=target_posture.keys())
-		self.tgt_pose = []
-		for jnt_name in self._indexes['joint_names']:
-			if jnt_name in target_posture:
-				self.tgt_pose.append(target_posture[jnt_name])
-
-		self.tgt_pose = np.array(self.tgt_pose)
-		"""
 
 		assert self._indexes['dof_ids'].shape[0] == self.tgt_pose.shape[0], \
 			f"Mismatch between target pose {self.tgt_pose.shape[0]} and number of joints {self._indexes['dof_ids'].shape[0]}."
 
 		self.ctrl_params = self.DEFAULT_CTRL_PARAMS
+		self.set_control_params(control_params)
+
 
 		self.gain_func = None
-		self._update_gain_func()
+		self._update_ctrl()
 
 		#self.gears = self.model.actuator_gear[self._indexes["actuator_ids"], 0]
+
+	
+	def set_target(self, target_posture: Dict[str, float], control_params: Dict[str, Dict[str, float]] | Dict[str, NDArray]):
+		self.set_pose(target_posture)
+		self.set_control_params(control_params)
+		self._update_ctrl()
 
 	def set_pose(self, target_posture: Dict[str, float]):
 		"""Set the target pose."""
@@ -59,10 +59,12 @@ class JointController:
 
 		self._indexes = IndexGetter(self.model)(joint_list=target_posture.keys())
 		self.tgt_pose = np.empty(self._indexes['dof_ids'].shape[0], dtype=np.float64)
+		self.inv_map = {}
 
 		# always make sure to keep order consistent between tgt_pose and INdexGetter
 		for i, jnt_name in enumerate(self._indexes['joint_names']):
 			self.tgt_pose[i] = target_posture[jnt_name]
+			self.inv_map[jnt_name] = i
 
 
 	def set_control_params(self, params: Dict):
@@ -71,11 +73,8 @@ class JointController:
 		for key in self.ctrl_params.keys():
 			if key in params:
 				self.ctrl_params[key] = params[key]
-		
-		self._update_gain_func()
 
-
-	def _update_gain_func(self):
+	def _update_ctrl(self):
 		k = self.ctrl_params['k']
 		pow = self.ctrl_params['pow']
 		s = self.ctrl_params['s']
@@ -118,11 +117,29 @@ class JointController:
 		return f"JointController || subtree: {self._indexes['joint_names']})"
 
 class ConstraintJointController(JointController):
-	def __init__(self, env: me.MIMoEnv, target_posture: Dict[str, float], *args, **kwargs):
-		super().__init__(env, target_posture, *args, **kwargs)
+	DEFAULT_CTRL_PARAMS = [0.001, 0.01, 0.99, 0.999, 10] # Almost inactive
+
+	def __init__(self, env: me.MIMoEnv, target_posture: Dict[str, float], control_params: Dict[str, Dict[str, float]], *args, **kwargs):
+		super().__init__(env, target_posture, control_params, *args, **kwargs)
 
 		self.step_foo = self._switch_on
 
+	def set_control_params(self, params: Dict):
+		# params keys are supposed to be entries for IndexGetter
+		self.ctrl_params = np.zeros((self.tgt_pose.shape[0], 5), dtype=np.float64)
+		self.ctrl_params[:] = self.DEFAULT_CTRL_PARAMS
+
+		for key in params.keys():
+			_idxs = IndexGetter(self.model)(subtree_type=key)
+			for jnt_name in _idxs['joint_names']:
+				_i = self.inv_map.get(jnt_name, None)
+				if _i is None: continue
+
+				assert len(params[key]) == 5, f"Expected 5 SOLIMP control parameters, got {len(params[key])} for {key=}."
+
+				self.ctrl_params[_i] = params[key]
+				r = self.model.joint(jnt_name).range
+				self.ctrl_params[_i, 2] *= r[1] - r[0]
 
 	def set_pose(self, target_posture: Dict[str, float]):
 		super().set_pose(target_posture)
@@ -131,18 +148,15 @@ class ConstraintJointController(JointController):
 		# get all equality ids
 		for i, jnt_name in enumerate(self._indexes['joint_names']):
 			self.eq_ids[i] = self.model.eq(jnt_name).id
-			#print(self.model.eq_data[self.eq_ids[i]])
-		
-		self._set_tgtpose(self.eq_ids, self.tgt_pose)
 		
 	def _get_polycoef(self, eq_ids: NDArray):
 		return self.model.eq_data[eq_ids, :5]
 	
-	def _set_tgtpose(self, eq_ids: NDArray, tgt_pose: NDArray):
-		self.model.eq_data[eq_ids, 0] 	= tgt_pose
-		self.model.eq_data[eq_ids, 1:5] = 0
-		self.model.eq_solimp[eq_ids] = np.array([0.01, 0.1, np.pi/8, 0.8, 4])
-		self.model.eq_solref[eq_ids] = np.array([0.05, 0.6])
+	def _update_ctrl(self):
+		self.model.eq_data[self.eq_ids, 0] 	= self.tgt_pose
+		self.model.eq_data[self.eq_ids, 1:5] = 0
+		self.model.eq_solimp[self.eq_ids] = self.ctrl_params
+		self.model.eq_solref[self.eq_ids] = np.array([0.05, 0.6]) # np.array([0.05, 0.6])
 	
 	def step(self, *args, **kwargs):
 		"""Take a step in the control loop."""
