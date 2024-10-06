@@ -12,20 +12,18 @@ class BodyCtrl:
         "arms": {"noise_var": 0.0, "noise_lambda": 1.0},
         "legs": {"noise_var": 0.0, "noise_lambda": 1.0},
     }
-    _DEFAULT_FIELD_PARAMS = {
-        'head': {'misalignment':    {'k': 200, 's': 0.5, 'pow': 2},
-                 'orientation':     {'k': 20, 's': 0.3, 'pow': 2, 'frame': None},
-                }, 
-        'eyes': {'misalignment':    {'k': 500, 's': 1.0, 'pow': 1},
-                 'viscosity':       {'k': [0,50]}
-                }, 
-        'arms': {'translation':     {'k': 1, 's': 0.1, 'max': 10, 'pow': 2},
-                 'misalignment':    {'k': 5, 's': 1, 'pow': 2, 'radii': [0.1, 0.3]},
-                 'repulsive-translation': 
-                                    {'k': 1, 's': 0.5, 'pow': -1, 'radii': [0.05, 0.2]},
-                 'viscosity':        {'k': 1}
-        }
-    }
+    _DEFAULT_FIELD_PARAMS = {}
+    #    'head': {'misalignment':    {'k': 200, 's': 0.5, 'pow': 2},
+    #             'orientation':     {'k': 20, 's': 0.3, 'pow': 2, 'frame': None},
+    #            }, 
+    #    'eyes': {'misalignment':    {'k': 500, 's': 1.0, 'pow': 1},
+    #             'viscosity':       {'k': [0,50]}
+    #            }, 
+    #    'arms': {'translation':     {'k': 1, 's': 0.1, 'max': 10, 'pow': 2},
+    #             'misalignment':    {'k': 5, 's': 1, 'pow': 2, 'radii': [0.1, 0.3]},
+    #             'viscosity':        {'k': 1}
+    #    }
+    #}
     _DEFAULT_JOINT_CTRL_PARAMS = {
         'head': [0.001, 0.01, 0.99, 0.999, 10], # Almost inactive
         'eyes': [0.001, 0.01, 0.99, 0.999, 10],
@@ -44,11 +42,10 @@ class BodyCtrl:
     @classmethod
     def _update_dict(cls, default_dict: Dict, new_dict: Dict) -> Dict:
         for key, value in new_dict.items():
-            if key in default_dict:
-                if isinstance(value, dict):
-                    default_dict[key] = cls._update_dict(default_dict[key], value)
-                else:
-                    default_dict[key] = value
+            if key in default_dict and isinstance(value, dict):
+                default_dict[key] = cls._update_dict(default_dict[key], value)
+            else:
+                default_dict[key] = value
         return default_dict
     
     @property
@@ -99,6 +96,8 @@ def get_ctrl(ctrl_name: str = None,
             params['field_params'] = WEAK_FP
         elif ctrl_field_p in ["lax"]:
             params['field_params'] = LAX_FP
+        elif ctrl_field_p in ["arm"]:
+            params['field_params'] = ARM_CTRL_FP
         elif ctrl_field_p is None:
             params['field_params'] = {}
         else:
@@ -134,17 +133,29 @@ DEFAULT = dict(
     joint_ctrl_params={}
 )
 
+ARM_CTRL_FP = {
+    'head': {'misalignment':    {'k': 200, 's': 0.5, 'pow': 2},
+            'orientation':      {'k': 20, 's': 0.3, 'pow': 2, 'frame': None},}, 
+    'eyes': {'misalignment':    {'k': 500, 's': 1.0, 'pow': 1},
+            'viscosity':        {'k': [0,50]}}, 
+    'arms': {'translation':     {'k': 100, 's': 0.1, 'max': 10, 'pow': 2},
+            'misalignment':     {'k': 100, 's': 1, 'pow': 2, 'radii': [0.1, 0.3]},
+            #'repulsive-translation': 
+            #                    {'k': 1, 's': 0.5, 'pow': -1, 'radii': [0.05, 0.5]},
+            'viscosity':        {'k': 10}
+    }
+}
+
 STRONG_FP = {
     'head': {'misalignment':    {'k': 200, 's': 0.5, 'pow': 2},
             'orientation':      {'k': 20, 's': 0.3, 'pow': 2, 'frame': None},}, 
     'eyes': {'misalignment':    {'k': 500, 's': 1.0, 'pow': 1},
             'viscosity':        {'k': [0,50]}}, 
-    'arms': {'translation':     {'k': 3, 's': 0.1, 'max': 10, 'pow': 1},
+    'arms': {'translation':     {'k': 5, 's': 0.1, 'max': 10, 'pow': 1},
             'misalignment':     {'k': 5, 's': 1, 'pow': 2, 'radii': [0.1, 0.3]},
             'repulsive-translation': 
                                 {'k': 1, 's': 0.5, 'pow': -1, 'radii': [0.1, 0.5]},
-                                # {'k': 1, 's': 0.5, 'pow': -1, 'radii': [0.05, 0.5]},
-            'viscosity':        {'k': 0.5}}
+            'viscosity':        {'k': 1}}
 }
 
 WEAK_FP = {

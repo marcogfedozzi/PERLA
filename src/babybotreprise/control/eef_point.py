@@ -15,7 +15,7 @@ class EEFPoint():
         self.fields = []
     
     def add_field(self, field: XField):
-        assert isinstance(field, XField), f"object {field} shoult be a (V,F)Field"
+        assert isinstance(field, XField), f"object {field} shoult be a (V,F)Field, found instead {field.__class__.__name__} {field}"
         self.fields.append(field)
     
     def add_fields(self, fields: List):
@@ -30,3 +30,6 @@ class EEFPoint():
         for field in self.fields:
             effect += field(self.point, qvel)
         return effect
+    
+    def __repr__(self):
+        return f"EEFPoint({self.point}) || fields: {self.fields}"

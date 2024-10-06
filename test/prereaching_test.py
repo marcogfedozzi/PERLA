@@ -67,13 +67,7 @@ else:
 		from mimoEnv.envs.mimo_env import DEFAULT_VISION_PARAMS as VISION_PARAMS
 
 
-rand_gen = False
-
-# TODO: 
-# [x] add plotter of all joint angles through the simulation to test the effect of different control parameters
-# [x] add visualization options to plot joint velocity and accelerations beside qpos
-# [x] modify the joint control to use equality constraints on joints, setting the strength by modifying the solref and solimp parameters of eq const
-# [x] Print leg knee jnt ctrl
+rand_gen = True
 
 def main():
 
@@ -81,9 +75,10 @@ def main():
 
 	bbr.utils.set_logging()
 
-	MIMo_POSE = bbr.control.params.body_poses.get_pose("sitting")
-	MIMo_CTRL = bbr.control.params.body_ctrls.get_ctrl(ctrl_field_p="strong", ctrl_joint_p="weak", ctrl_noise_p=None)
-	TOYS_PATH = bbr.control.params.toys_path.get_path("sitting")
+	MIMo_POSE = bbr.control.params.body_poses.get_pose("supine")
+	MIMo_CTRL = bbr.control.params.body_ctrls.get_ctrl(ctrl_field_p="strong", ctrl_joint_p="weak", ctrl_noise_p="weak")
+	TOYS_PATH = bbr.control.params.toys_path.get_path("supine")
+
 
 	PLOT_JOINTS = None #'qpos'
 
@@ -141,12 +136,10 @@ def main():
 						head_target_name='head_target',
 						left_hand_target_name='hand_target',
 						right_hand_target_name='hand_target_1', 
-						handedness='left', dominant_eye='left', scheduler_type='complex',
-						hand_obstacle_names=['left_upper_leg', 'right_upper_leg', 'left_lower_leg', 'right_lower_leg'],
-						#complex_sched_weights=np.array([0.0,1.0,0,0,0]),
-						#complex_sched_weights=np.array([0.95,0.05,0.0,0,0]),
-						#complex_sched_weights=np.array([1.0,0,0.0,0,0]),
-						complex_sched_weights=np.array([0.0,0.0,0.0,0,1]), fixed_target_pos=body_pos_to_world(env.data, [0.15, 0, 0.1], env.model.body('upper_body').id),
+						handedness='both', dominant_eye='left', scheduler_type='complex',
+						hand_obstacle_names=['left_upper_leg', 'right_upper_leg', 'left_lower_leg', 'right_lower_leg', 'lower_body'],
+						complex_sched_weights=np.array([0.95,0.05,0.0,0,0]),
+						#complex_sched_weights=np.array([0.0,0.0,0.0,0,1]), fixed_target_pos=body_pos_to_world(env.data, [0.15, -0.05, 0.1], env.model.body('upper_body').id),
 						period=0.1, dist_args=dict(a=3, b=3),
 						reference_qpos=MIMo_POSE.target_joint_posture,
 						noise_params=MIMo_CTRL.noise_params,
@@ -194,12 +187,12 @@ def main():
 
 	for i in range(N_STEPS):
 
-		#toy_ctrl.step()
+		toy_ctrl.step()
 
 		ctrl = prereach_reflex.step(obs)
 
-		#ctrl += grasp_reflex_l.step()
-		#ctrl += grasp_reflex_r.step()
+		ctrl += grasp_reflex_l.step()
+		ctrl += grasp_reflex_r.step()
 
 		obs, reward, done, trunc, info = env.step(ctrl)
 

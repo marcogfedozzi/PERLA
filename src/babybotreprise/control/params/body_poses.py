@@ -78,6 +78,8 @@ SITTING_POSITION = dict(
         "robot:hip_bend2": 1.2,
     },
     target_joint_posture={
+        "robot:right_elbow": -1.1,
+        "robot:left_elbow": -1.1,
 
         "robot:right_hip1": -1.24,   "robot:right_hip2": -0.487,
         "robot:right_hip3": 0.544,   "robot:right_knee": -1.57,

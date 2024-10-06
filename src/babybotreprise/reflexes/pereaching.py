@@ -155,7 +155,7 @@ class PrereachingReflex:
                 return [ff.get_field(name, params)(),]
             
             if 'repulsive' in name:
-                return [ff.get_field(fname, fparams)(o) for o in self.hand_obstacles]
+                return [ff.get_field(name, params)(o) for o in self.hand_obstacles]
 
             _frame = params.pop('frame', self.targets[tgt_name])
             return [ff.get_field(name, params)(_frame),]
@@ -184,18 +184,19 @@ class PrereachingReflex:
         # ----- Controller ----- #
         self.controller = bbr.control.ik_control.MultiController(env)
         
+        for h in self.HAND_SUBSET:
+            self.controller.add_controller(frame=self.eefs[h], subtree_type=h.replace('hand', 'arm'), fields=self.fields[h], **self.noise_params['arms'])
+        
         for h in self.HEAD_SUBSET:
             k = 'head' if h == 'head' else 'eyes'
             self.controller.add_controller(frame=self.eefs[h], subtree_type=h, fields=self.fields[h], **self.noise_params[k])
         
-        for h in self.HAND_SUBSET:
-            self.controller.add_controller(frame=self.eefs[h], subtree_type=h.replace('hand', 'arm'), fields=self.fields[h], **self.noise_params['arms'])
-
         if self.ref_qpos:
-            self.controller.add_joint_controller(target_posture=self.ref_qpos, controller_kwargs=self.jnt_ctrl_params)
+            self.controller.add_joint_controller(target_posture=self.ref_qpos, control_params=self.jnt_ctrl_params)
         
         if self.noise_params["legs"]["noise_var"] > 0:
             self.controller.add_controller(subtree_type='legs', **self.noise_params["legs"])
+        
 
     def step(self, obs: NDArray) -> NDArray:
         sampled_tgt = self._scheduler(obs)
