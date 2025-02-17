@@ -164,7 +164,12 @@ class AttentionTargetScheduler(TargetScheduler):
 
 		out = self.v1hs(img)
 		if out is not None:
-			_, indexes, self.superimg = out
+			values, indexes, self.superimg = out
+
+			# DEBUG
+			print(f"Attn values {values}")
+
+			# DEBUG
 			if indexes.shape[0] > 0:
 				_, point = self.env.vision.get_3D_point(indexes[0,0], indexes[0,1], self.dominant_eye)
 				self.attn_win.append(point)

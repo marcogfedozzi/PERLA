@@ -4,6 +4,9 @@ import numpy as np
 from numpy.typing import NDArray
 from typing import Dict, Tuple
 
+from functools import partial
+from babybotreprise.control.frames import Frame
+
 class BodyCtrl:
 
     _DEFAULT_NOISE_PARAMS = {
@@ -98,6 +101,8 @@ def get_ctrl(ctrl_name: str = None,
             params['field_params'] = LAX_FP
         elif ctrl_field_p in ["arm"]:
             params['field_params'] = ARM_CTRL_FP
+        elif ctrl_field_p in ["prone"]:
+            params['field_params'] = PRONE_FP
         elif ctrl_field_p is None:
             params['field_params'] = {}
         else:
@@ -132,6 +137,31 @@ DEFAULT = dict(
     field_params={},
     joint_ctrl_params={}
 )
+
+PRONE_FP = {
+    'head': {
+        #'orientation': {'k': 20, 's': np.pi/16, 'pow': -1, 'radii': [np.pi/16, np.pi/4], 
+        #                'frame': partial(Frame, name='world', ftype='worldbody', heading=[0,0,-1]), 
+        #                'is_repulsive': True,
+        #                'align_same_k': False},
+        'orientation':      {'k': 20, 's': 0.3, 'pow': 2, 'frame': None},
+            }, 
+    'eyes': {}, 
+    'arms': {}
+}
+
+#PRONE_FP = {
+#    'head': {'misalignment':    {'k': 200, 's': 0.5, 'pow': 2},
+#            'orientation':      {'k': 20, 's': 0.3, 'pow': -1, 'radii': [np.pi/16, np.pi/4], 
+#                                 'frame': partial(Frame, name='world', ftype='worldbody', heading=[0,0,-1]), 
+#                                 'is_repulsive': True,
+#                                 'align_same_k': False},}, 
+#    'eyes': {'misalignment':    {'k': 100, 's': 1.0, 'pow': 1},
+#            'viscosity':        {'k': [0,10]}}, 
+#    'arms': {'translation':     {'k': 10, 's': 0.1, 'max': 10, 'pow': 2},
+#            'viscosity':        {'k': 1}
+#    }
+#}
 
 ARM_CTRL_FP = {
     'head': {'misalignment':    {'k': 200, 's': 0.5, 'pow': 2},
@@ -180,6 +210,8 @@ LAX_FP = {
             'viscosity':       {'k': 0.2}}
 }
 
+# JP values: constraint values from MuJoCo API
+# TODO: add parameters explanation
 STRONG_JP = {
     'head': [0.01, 0.2, 0.125, 0.7, 4],
     'eyes': [0.01, 0.2, 0.125, 0.7, 4],
@@ -254,4 +286,3 @@ STRONG_POSE = dict(
     field_params={},
     joint_ctrl_params=STRONG_JP
 )
-

@@ -4,7 +4,7 @@ import numpy as np
 from mimoEnv.envs.custom import MIMoCustomEnv
 
 import babybotreprise as bbr
-from babybotreprise.reflexes.pereaching import PrereachingReflex
+from babybotreprise.reflexes.prereaching import PrereachingReflex
 from babybotreprise.reflexes.grasp import GraspReflex
 
 from babybotreprise.visualizers.attention_vis import AttentionVisualizer
@@ -67,7 +67,13 @@ else:
 		from mimoEnv.envs.mimo_env import DEFAULT_VISION_PARAMS as VISION_PARAMS
 
 
-rand_gen = True
+rand_gen = False
+
+# TODO: test if the orientation avoidance works
+# TODO: toggle arm target control only if an object is in view/ if saliency is higher than threshold
+# 	NOTE: there are already instances in which the saliency is None, BUT they are treated as the scheduler hadn't fired yet, so the control will keep 
+#		  trying to reach for it. I could simply multiply the control values by a constant (<1) with each timestep (with a lower limit, do not let it
+#		  reach 0)
 
 def main():
 
@@ -76,11 +82,11 @@ def main():
 	bbr.utils.set_logging()
 
 	MIMo_POSE = bbr.control.params.body_poses.get_pose("supine")
-	MIMo_CTRL = bbr.control.params.body_ctrls.get_ctrl(ctrl_field_p="strong", ctrl_joint_p="weak", ctrl_noise_p="weak")
+	MIMo_CTRL = bbr.control.params.body_ctrls.get_ctrl(ctrl_field_p="lax", ctrl_joint_p="weak", ctrl_noise_p=None)
 	TOYS_PATH = bbr.control.params.toys_path.get_path("supine")
 
 
-	PLOT_JOINTS = None #'qpos'
+	PLOT_JOINTS = 'none' #'qpos'
 
 	if PLOT_JOINTS in _PLOT_JOINT_OPTS:
 		target_joint_values = {}
@@ -124,7 +130,7 @@ def main():
 	_ = env.reset()
 
 
-	N_PRE_STEPS = 200
+	N_PRE_STEPS = 0 #200
 	N_STEPS = 10000
 
 
@@ -169,11 +175,13 @@ def main():
 											   offset_body=TOYS_PATH.offset_body, path_points=TOYS_PATH.points,
 											)
 
-	visualizer = AttentionVisualizer(env.vision, prereach_reflex._scheduler.attn.v1hs)
+	visualizer = AttentionVisualizer(env.vision, prereach_reflex._scheduler.attn.v1hs, normalization_thresh=0)
 
 	if PLOT_JOINTS:
 		jnt_plotter = QJointPlotter(env, 
-						IndexGetter(env.model)(joint_list=MIMo_POSE.target_joint_posture.keys(), check_constraints=False), 
+						IndexGetter(env.model)(
+							subtree_type='head'), 
+							#joint_list=MIMo_POSE.target_joint_posture.keys(), check_constraints=False), 
 						target_joint_values=target_joint_values, rangelim=30.0)
 
 	
@@ -184,6 +192,8 @@ def main():
 	toy_ctrl.start()
 
 	imgs = []
+
+	indexes = IndexGetter(env.model)(subtree_type='head')
 
 	for i in range(N_STEPS):
 
@@ -196,6 +206,8 @@ def main():
 
 		obs, reward, done, trunc, info = env.step(ctrl)
 
+		#print(ctrl[indexes['actuator_ids']])
+
 		if PLOT_JOINTS:
 			jnt_plotter.plot()
 			plt.show(block=False)
@@ -204,7 +216,7 @@ def main():
 			point = np.median(prereach_reflex._scheduler.attn.attn_win, axis=0)
 			indexes = env.vision.get_2d_from_3d(point, 'eye_left')
 			superimg = prereach_reflex._scheduler.attn.superimg
-			visualizer.show(obs, superimg, 'eye_left', indexes, vis_type="rect")
+			visualizer.show(obs, superimg, 'eye_left', indexes, vis_type="all")
 			
 			cv.waitKey(1)
 

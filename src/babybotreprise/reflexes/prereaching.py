@@ -17,6 +17,9 @@ from babybotreprise.vision.utils import (
 )
 from babybotreprise.control.params.body_ctrls import DEFAULT
 
+from functools import partial
+import re
+
 class PrereachingReflex:
 
     SCHEDULER_TYPES = ['attention', 'random', 'random_separate', 'complex', 'fixed']
@@ -36,6 +39,7 @@ class PrereachingReflex:
                 handedness: str = 'left', dominant_eye: str = 'left',
                 scheduler_type: str = 'attention', complex_sched_weights: NDArray = DEFAULT_COMPLEX_SCHEDULER_WEIGHTS,
                 hand_obstacle_names: List[str] = [],
+                head_obstacle_names: List[str] = [],
                 fixed_target_pos: NDArray | None = None,
                 attn_default_target: NDArray = np.array([0.2, 0.0, 0.1]),
                 reference_qpos: Dict[str, float] = None,
@@ -108,7 +112,9 @@ class PrereachingReflex:
             self.targets['left_hand'] = ControllableFrame(env, self.left_hand_target_name, "body")
 
         # ----- Obstacles ----- #
-        self.hand_obstacles = [Frame(env, name, "body") for name in hand_obstacle_names]
+        self.obstacles = {}
+        self.obstacles['hand'] = [Frame(env, name, "body") for name in hand_obstacle_names]
+        self.obstacles['head'] = [Frame(env, name, "body") for name in head_obstacle_names]
 
         # ----- Scheduler ----- #
    
@@ -147,6 +153,32 @@ class PrereachingReflex:
 
         # ----- Fields ----- #
         self.fields = {}
+
+        def preprocess_field_params(params: Dict[str, Dict]) -> Dict[str, Dict]:
+            proc_params = params.copy()
+
+            for func_name in params.keys():
+                func_params = proc_params.pop(func_name)
+
+                if 'repulsive' in func_name:
+                    is_repulsive = True
+                    func_name = re.sub(r'repulsive[^a-zA-Z]*', '', func_name)
+                else:
+                    is_repulsive = func_params.pop("is_repulsive", False) # in case it's already expressed
+
+                
+                func_params['is_repulsive'] = is_repulsive
+
+                if 'frame' in func_params:
+                    if isinstance(func_params['frame'], partial):
+                        func_params['frame'] = func_params['frame'](env)
+                    elif func_params['frame'] is None:
+                        func_params['frame'] = Frame(env, "world", "worldbody", np.array([0,0,1]))
+
+                proc_params[func_name] = func_params
+
+            return proc_params
+
         # Eyes + Head
 
         def get_fields(name: str, params: Dict, tgt_name: str) -> List[ff.XField]:
@@ -154,20 +186,29 @@ class PrereachingReflex:
             if 'viscosity' in name: 
                 return [ff.get_field(name, params)(),]
             
-            if 'repulsive' in name:
-                return [ff.get_field(name, params)(o) for o in self.hand_obstacles]
+            _frame = params.pop('frame', None)
 
-            _frame = params.pop('frame', self.targets[tgt_name])
+            if 'repulsive' in name and _frame is None:
+                _obs_name = 'hand' if 'hand' in tgt_name else 'head'
+                return [ff.get_field(name, params)(o) for o in self.obstacles[_obs_name]]
+            
+            _frame = self.targets[tgt_name] if _frame is None else _frame
+
             return [ff.get_field(name, params)(_frame),]
 
 
         # HEAD + EYEs Fields
+        for k, v in self.field_params.items():
+            self.field_params[k] = preprocess_field_params(v)
 
         # EYEs Fields
 
-        if 'orientation' in self.field_params['head'] and self.field_params['head']['orientation']['frame'] is None:
-            self.field_params['head']['orientation']['frame'] = Frame(env, "world", "worldbody", np.array([0,0,1]))
- 
+        if 'orientation' in self.field_params['head']:
+            if self.field_params['head']['orientation']['frame'] is None:
+                self.field_params['head']['orientation']['frame'] = Frame(env, "world", "worldbody", np.array([0,0,1]))
+            elif isinstance(self.field_params['head']['orientation']['frame'], partial):
+                self.field_params['head']['orientation']['frame'] = self.field_params['head']['orientation']['frame'](env)
+
         for h in self.HEAD_SUBSET:
             self.fields[h] = []
             fp = 'head' if h == 'head' else 'eyes'

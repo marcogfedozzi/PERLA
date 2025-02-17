@@ -5,7 +5,7 @@ from mimoEnv.envs.mimo_env import SCENE_DIRECTORY
 from mimoEnv.envs.custom import MIMoCustomEnv
 
 import babybotreprise as bbr
-from babybotreprise.reflexes.pereaching import PrereachingReflex
+from babybotreprise.reflexes.prereaching import PrereachingReflex
 from babybotreprise.reflexes.grasp import GraspReflex
 
 from babybotreprise.visualizers.attention_vis import AttentionVisualizer

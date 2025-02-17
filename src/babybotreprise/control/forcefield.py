@@ -27,6 +27,7 @@ class FField(XField):
                 is_repulsive: bool = False,
                 tr_func = None, al_func = None,
                 radii: NDArray = np.array([0.0]),
+                align_same_k: bool = True,
                 *args, **kwargs):
         
         self.center = center
@@ -34,6 +35,8 @@ class FField(XField):
         self.is_translational = is_translational
         self.is_alignment = is_alignment
         self.is_orientation = is_orientation
+
+        self.align_same_k = align_same_k # if True and is_alignment, ignore the k vector of the point and align the projected k of this center
 
         assert is_translational or is_alignment or is_orientation, "At least one of the fields must be active."
         assert not (is_alignment and is_orientation), "Alignment and orientation fields cannot be active at the same time."
@@ -61,7 +64,6 @@ class FField(XField):
         else:
             self.get_ori_err = lambda x: 0
             self.al_func = lambda x: 0
-        
 
         # Radii
         # if len == 1, cosine goes from radii to center
@@ -80,10 +82,10 @@ class FField(XField):
     def _get_vector_misalignment_error(self, point: Frame):
         """Get the orientation erro bewteen the end effector and a vector expressed in world coordinates."""
 
-        xmat    = point.xmat
-        k       = self.center.k # NOTE: assume the same axes is to align, NOT the k of the point
+        k   = self.center.k # NOTE: assume the same axes is to align, NOT the k of the point
+        p_k = k if self.align_same_k else point.k  
 
-        w_k_eef = xmat @ k 
+        w_k_eef = point.xmat @ p_k
 
         w_k_center = self.center.xmat @ k
 
@@ -133,6 +135,7 @@ class FField(XField):
 
         err[:3] = self.tr_func(self.get_trans_err(point))
         err[3:] = self.al_func(self.get_ori_err(point))
+
 
         return err
     
@@ -259,13 +262,13 @@ ViscosityField = VField
 def get_field(func_name: str, params: Dict) -> XField:
     """Get a field object based on the name and the parameters."""
     field = None
-    is_repulsive = params.pop("is_repulsive", False) # in case it's already expressed
 
     if func_name == "viscosity": return partial(ViscosityField, k=params["k"])
 
-    if 'repulsive' in func_name: is_repulsive = True
+    is_repulsive = params.pop("is_repulsive", False) or 'repulsive' in func_name # in case it's already expressed
 
     radii = params.pop("radii", np.array([0.0]))
+    align_same_k = params.pop("align_same_k", True)
     foo = get_proportional_func(**params)
 
     tr_func = None
@@ -289,6 +292,6 @@ def get_field(func_name: str, params: Dict) -> XField:
 
 
 
-    field = partial(field, tr_func=tr_func, al_func=al_func, radii=radii, is_repulsive=is_repulsive)
+    field = partial(field, tr_func=tr_func, al_func=al_func, radii=radii, is_repulsive=is_repulsive, align_same_k=align_same_k)
 
     return field

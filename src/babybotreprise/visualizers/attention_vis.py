@@ -13,6 +13,8 @@ class AttentionVisualizer:
         self.v1sh: V1SH = v1sh
         self.shape = shape
         self.norm_thresh = normalization_thresh
+        self.min_i = 0
+        self.max_i = 1
     
     def show(self, obs, superimg, dominant_eye, indexes, vis_type="all"):
         # img       [ np.uint8 ]
@@ -24,6 +26,8 @@ class AttentionVisualizer:
 
         img = cv.resize(obs[dominant_eye], self.shape, interpolation=cv.INTER_NEAREST)
         superimg = cv.resize(superimg.astype(np.float32), self.shape, interpolation=cv.INTER_LINEAR)
+
+        self.min_i, self.max_i = np.min(superimg), np.max(superimg)
 
         _f = False
 
@@ -87,7 +91,7 @@ class AttentionVisualizer:
         return lpcart
     
     def _normalize(self, img):
-        _m, _M = img.min(), img.max()
+        _m, _M = self.min_i, self.max_i #img.min(), img.max()
         if _M - _m < self.norm_thresh:
             return np.ones_like(img)*0.5
         
