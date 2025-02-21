@@ -123,6 +123,7 @@ class V1SH():
         new_img[..., bottom:-top, left:-right] = img # IMG center
 
         # wrap around y axis
+
         new_img[..., :bottom, left:-right]  = img[...,   -top:, :]
         new_img[..., -top:, left:-right]    = img[..., :bottom, :]
 
@@ -179,6 +180,7 @@ class V1SH():
         # Here add DoG fltering
 
         # convolve all channels with the same filter by considering channels as batch
+
         saliency_bank = self._pad(saliency_bank, [self.recurrent_suppression_filter.kernel_size//2,]*4)
         saliency_bank = self.recurrent_suppression_filter(saliency_bank)
     

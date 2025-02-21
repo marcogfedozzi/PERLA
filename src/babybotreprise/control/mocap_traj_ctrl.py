@@ -307,7 +307,8 @@ class AutonomousMocapControl(MocapControl):
 
     def __init__(self, env: me.MIMoEnv, mocap_name: str, equality_name: str, 
                  time_between_motions: float, num_toys: int,
-                 path_points: List[MidPoint | Oscillation], offset_body: str = "upper_body"
+                 path_points: List[MidPoint | Oscillation], offset_body: str = "upper_body",
+                 sample_toys_randomly = True, stop_after_sampling_all = False
                  ):
         super().__init__(env, mocap_name, equality_name)
 
@@ -316,6 +317,26 @@ class AutonomousMocapControl(MocapControl):
         self.num_toys = num_toys
         self.offset_body = offset_body
         self.points = path_points
+        self.current_toy_num  = -1
+
+        self._sample_toy_num: Callable[[], int]
+
+        if sample_toys_randomly:
+            self._sample_toy_num = self._sample_random_toy_num
+        else:
+            if stop_after_sampling_all:
+                self._sample_toy_num = self._sample_sequential_toy_num_stop
+            else:
+                self._sample_toy_num = self._sample_sequential_toy_num
+
+    def  _sample_random_toy_num(self):
+        return np.random.randint(0, self.num_toys)
+    
+    def _sample_sequential_toy_num(self):
+        return (self.current_toy_num + 1) % self.num_toys
+
+    def _sample_sequential_toy_num_stop(self):
+        return self.current_toy_num + 1
 
     def start(self):
         self.sched_timer.on()
@@ -351,10 +372,17 @@ class AutonomousMocapControl(MocapControl):
     def _reset_stack(self):
         self.stack.clear()
         self.current_op = None
+
+    @property
+    def moved_toy(self):
+        return "toy" + str(self.current_toy_num)
     
     def _sample_motion(self):
 
-        moved_toy = "toy" + str(np.random.randint(0, self.num_toys))
+        self.current_toy_num = self._sample_toy_num()
+
+        moved_toy = self.moved_toy
+        
         raised_frame = bf.StaticFrame(
             frame=bf.OffsetFrame(self.env, moved_toy, "body", 
                                 offset=self.points[0].offset,

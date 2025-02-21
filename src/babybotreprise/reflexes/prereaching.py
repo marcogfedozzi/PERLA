@@ -4,6 +4,7 @@ import babybotreprise as bbr
 from babybotreprise.control.target_scheduler import ComplexTargetScheduler
 from babybotreprise.control.frames import Frame, ControllableFrame
 import babybotreprise.control.forcefield as ff
+from babybotreprise.vision.utils import VisionParams
 
 from typing import Dict, List
 import logging
@@ -34,6 +35,7 @@ class PrereachingReflex:
                            default_target=None, update_every_n_steps=1, window_persist=True)
 
     def __init__(self, env: MIMoCustomEnv, head_target_name: str,
+                vision_params: VisionParams,
                 left_hand_target_name: str | None = None, right_hand_target_name: str | None = None,
                 period = None, dist_args = None,
                 handedness: str = 'left', dominant_eye: str = 'left',
@@ -44,7 +46,8 @@ class PrereachingReflex:
                 attn_default_target: NDArray = np.array([0.2, 0.0, 0.1]),
                 reference_qpos: Dict[str, float] = None,
                 noise_params: Dict[str, Dict[str, float]] = None,
-                field_params = None, joint_ctrl_params = None,):
+                field_params = None, joint_ctrl_params = None,
+                ):
         
         assert scheduler_type in self.SCHEDULER_TYPES, f"Invalid scheduler type: {scheduler_type}; expected one of {self.SCHEDULER_TYPES}"
         assert handedness in self.HANDEDNESS, f"Invalid handedness: {handedness}; expected one of {self.HANDEDNESS}"
@@ -124,6 +127,7 @@ class PrereachingReflex:
         motion_params = MOTION_PARAMS
         motion_params['weight'] = 10.0
         attn_params['motion_params'] = motion_params
+        attn_params.update(vision_params.kernels_params)
 
         chroma_params = CHROMA_PARAMS
         #chroma_params['weight'] = 10.0

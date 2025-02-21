@@ -493,14 +493,14 @@ class SaliencyFilter(nn.Module):
 
 class SoftmaxSaliencyFilter(SaliencyFilter):
     def __init__(self, params: GaussParams, threshold: float,
-                donwsample_iterations: int,
+                downsample_iterations: int,
                 n_salient_points: int,
                 sample_type: str = 'sequential',
                 temperature: float = 1.0,
                 device: str | torch.device = "cpu", dtype: torch.dtype = torch.float32,
                 **kwargs):
         
-        super().__init__(params, threshold, donwsample_iterations, n_salient_points, sample_type, device, dtype, **kwargs)
+        super().__init__(params, threshold, downsample_iterations, n_salient_points, sample_type, device, dtype, **kwargs)
         self.temperature = temperature
     
     def forward(self, img: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:

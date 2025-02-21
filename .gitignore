@@ -23,3 +23,4 @@ __pycache__
 # Large Files
 *.pickle
 output.mp4
+data

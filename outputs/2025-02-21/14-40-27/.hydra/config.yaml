@@ -1,0 +1,55 @@
+MIMo:
+  version: v1
+  vision:
+    is_logpolar: true
+    is_lowres: true
+  pose: supine
+  control:
+    ctrl_field_p: lax
+    ctrl_joint_p: weak
+    ctrl_noise_p: null
+scene:
+  room_size_min:
+  - 1
+  - 1
+  - 0.7
+  room_size_max:
+  - 2
+  - 2
+  - 1.5
+  toys_num_range:
+  - 5
+  - 10
+  toy_scale_range:
+  - 0.015
+  - 0.03
+simulation:
+  n_pre_steps: 200
+  n_steps: 10000
+  seed: 0
+  max_trajectory_length: 1000
+prereaching_reflex:
+  handedness: both
+  dominant_eye: left
+  scheduler_type: complex
+  complex_sched_weights:
+  - 0.95
+  - 0.05
+  - 0.0
+  - 0
+  - 0
+  period: 0.1
+  dist_args:
+    a: 3
+    b: 3
+grasp_reflex:
+  left:
+    contact_force_threshold: 0.1
+    contact_disp_threshold: 0.003
+    palm_contact_time_threshold: 0.1
+    finger_contact_time_threshold: 1.0
+    close_velocity: 1
+    open_velocity: 1
+    rest_velocity_coef: 1.0
+  right: ${grasp_reflex.left}
+path: null

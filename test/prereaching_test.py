@@ -8,6 +8,7 @@ from babybotreprise.reflexes.prereaching import PrereachingReflex
 from babybotreprise.reflexes.grasp import GraspReflex
 
 from babybotreprise.visualizers.attention_vis import AttentionVisualizer
+from babybotreprise.vision.utils import VisionParams
 
 from mimoEnv.scene_composition import SceneComposer
 from babybotreprise.control.utils import IndexGetter
@@ -46,26 +47,12 @@ np.set_printoptions(precision=3, threshold=10000, linewidth=1000, suppress=False
 
 IS_LOGPOLAR 	= True
 IS_LOWRES 		= True
-SHOW_ATTENTION 	= False
+SHOW_ATTENTION 	= True
 _PLOT_JOINT_OPTS = ['qpos', 'qvel', 'qacc', 'ctrl']
 
 RECORD_VIDEO 	= False
 if RECORD_VIDEO:
 	import cv2
-
-if IS_LOGPOLAR:
-	from mimoVision.vision import LogPolarVision as VisionClass
-	if IS_LOWRES:
-		from babybotreprise.vision.utils import LOWRES_LOGPOLAR_VISION_PARAMS as VISION_PARAMS
-	else:
-		from babybotreprise.vision.utils import LOGPOLAR_VISION_PARAMS as VISION_PARAMS
-else:
-	from mimoVision.vision import SimpleVision as VisionClass
-	if IS_LOWRES:
-		from babybotreprise.vision.utils import LOWRES_VISION_PARAMS as VISION_PARAMS
-	else:
-		from mimoEnv.envs.mimo_env import DEFAULT_VISION_PARAMS as VISION_PARAMS
-
 
 rand_gen = False
 
@@ -119,8 +106,10 @@ def main():
 
 	assert num_toys > 0, "No toys in scene!"
 
+	vision_params = VisionParams(is_logpolar=IS_LOGPOLAR, is_lowres=IS_LOWRES)
+
 	env: MIMoCustomEnv = gym.make("MIMoCustom-v0", model_path=scene_composer.output_scene_file, 
-				vision_params=VISION_PARAMS, vision_class=VisionClass, 
+				vision_params=vision_params.params, vision_class=vision_params.vision_class, 
 				proprio_params={'components': ['torque',]}, 
 				touch_params=TOUCH_PARAMS,
 				render_mode="rgb_array" if RECORD_VIDEO else "human",
@@ -150,7 +139,8 @@ def main():
 						reference_qpos=MIMo_POSE.target_joint_posture,
 						noise_params=MIMo_CTRL.noise_params,
 						field_params=MIMo_CTRL.field_params, 
-						joint_ctrl_params=MIMo_CTRL.joint_ctrl_params
+						joint_ctrl_params=MIMo_CTRL.joint_ctrl_params,
+						vision_params=vision_params
 					)
 
 	grasp_reflex_l = GraspReflex(env, "left_hand", 
@@ -216,7 +206,7 @@ def main():
 			point = np.median(prereach_reflex._scheduler.attn.attn_win, axis=0)
 			indexes = env.vision.get_2d_from_3d(point, 'eye_left')
 			superimg = prereach_reflex._scheduler.attn.superimg
-			visualizer.show(obs, superimg, 'eye_left', indexes, vis_type="all")
+			visualizer.show(obs, superimg, 'eye_left', indexes, vis_type="rect")
 			
 			cv.waitKey(1)
 

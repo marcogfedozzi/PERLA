@@ -8,6 +8,8 @@ from babybotreprise.control.jnt_control import JointController, ConstraintJointC
 
 from typing import Dict, List
 from numpy.typing import NDArray
+from functools import cached_property
+
 
 
 def crux(J, M_x, M_inv):
@@ -181,7 +183,7 @@ class NoiseController(Controller):
 class MultiController:
 	
 	def __init__(self, env: me.MIMoEnv):
-		self.controllers = []
+		self.controllers: List[Controller] = []
 		self.env = env
 		self._indexes = IndexGetter(self.env.model)(subtree_type='anything', check_constraints=False) # get all the actuable dofs, even if constrained
 
@@ -233,3 +235,31 @@ class MultiController:
 			qact[self._indexes['dof_ids']] = np.clip(ctrl[self._indexes['actuator_ids']], self.ranges[:,0], self.ranges[:,1])
 
 		return ctrl
+
+	@cached_property
+	def active_joints(self):
+		"""Return the DoFs controlled by the individual controllers"""
+
+		tot_jgroup = JointGroup = {
+			'joint_names': np.array([], dtype=np.int32),
+			'joint_ids': np.array([], dtype=np.int32),
+			'actuator_names': np.array([], dtype=np.int32),
+			'actuator_ids': np.array([], dtype=np.int32),
+			'dof_ids': np.array([], dtype=np.int32),
+			'q_ids': np.array([], dtype=np.int32),
+		}
+
+		for cntrlr in self.controllers:
+			jgroup = cntrlr._indexes
+
+
+			tot_jgroup['joint_names'], idxs = np.unique(np.concatenate((tot_jgroup['joint_names'], jgroup['joint_names'])), return_index=True)
+
+			for key, value in jgroup.items():
+
+				if key == "joint_names": continue
+				
+				unique_values, indices = np.unique(np.concatenate((tot_jgroup[key], value)), return_index=True)
+				tot_jgroup[key] = np.concatenate((tot_jgroup[key], value))[idxs]
+
+		return tot_jgroup
