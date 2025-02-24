@@ -5,6 +5,7 @@ import mimoEnv.envs.mimo_env as me
 from babybotreprise.control.eef_point import EEFPoint
 from babybotreprise.control.utils import IndexGetter
 from babybotreprise.control.jnt_control import JointController, ConstraintJointController
+from babybotreprise.control.utils import JointGroup
 
 from typing import Dict, List
 from numpy.typing import NDArray
@@ -240,7 +241,7 @@ class MultiController:
 	def active_joints(self):
 		"""Return the DoFs controlled by the individual controllers"""
 
-		tot_jgroup = JointGroup = {
+		tot_jgroup: JointGroup = {
 			'joint_names': np.array([], dtype=np.int32),
 			'joint_ids': np.array([], dtype=np.int32),
 			'actuator_names': np.array([], dtype=np.int32),

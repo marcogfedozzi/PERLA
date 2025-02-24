@@ -1,8 +1,8 @@
 # This scripts aims at collecting observations resulting from the application
-# of fixed policies to MIMo's interactions with the environment.
+# of fixed policies to env's interactions with the environment.
 # 
 # Each trajectory is stored separately, and is characterized by the motion
-# of a single object in front of MIMo.
+# of a single object in front of env.
 # 
 # Each dataset has a fixed set of controller's parameters.
 #
@@ -35,44 +35,25 @@ import torch
 import os
 import logging
 from babybotreprise.vision.utils import VisionParams
+from babybotreprise.touch.utils import TouchParams
 
 
 @hydra.main(version_base="1.3.2", config_path="../config/dataset", config_name="default")
 def main(cfg: DictConfig):
-
-	if cfg.MIMo.version == "v2":
-		from mimoEnv.envs.custom import TOUCH_PARAMS_V2 as TOUCH_PARAMS
-		from mimoEnv.envs.custom import TOUCH_PARAMS_V2 as TOUCH_PARAMS
-		from mimoEnv.envs.custom import L_CLOSED_HAND_V2 as L_CLOSED_HAND
-		from mimoEnv.envs.custom import L_OPEN_HAND_V2 as L_OPEN_HAND
-		from mimoEnv.envs.custom import L_REST_HAND_V2 as L_REST_HAND
-		from mimoEnv.envs.custom import R_CLOSED_HAND_V2 as R_CLOSED_HAND
-		from mimoEnv.envs.custom import R_OPEN_HAND_V2 as R_OPEN_HAND
-		from mimoEnv.envs.custom import R_REST_HAND_V2 as R_REST_HAND
-	else:
-		from mimoEnv.envs.custom import TOUCH_PARAMS
-		from mimoEnv.envs.custom import TOUCH_PARAMS
-		from mimoEnv.envs.custom import L_CLOSED_HAND
-		from mimoEnv.envs.custom import L_OPEN_HAND
-		from mimoEnv.envs.custom import L_REST_HAND
-		from mimoEnv.envs.custom import R_CLOSED_HAND
-		from mimoEnv.envs.custom import R_OPEN_HAND
-		from mimoEnv.envs.custom import R_REST_HAND
 
 	np.random.seed(cfg.simulation.seed)
 	random.seed(cfg.simulation.seed)
 
 	bbr.utils.set_logging()
 
-
-	MIMo_POSE = bbr.control.params.body_poses.get_pose(cfg.MIMo.pose)
-	MIMo_CTRL = bbr.control.params.body_ctrls.get_ctrl(**dict(cfg.MIMo.control))
-	TOYS_PATH = bbr.control.params.toys_path.get_path(cfg.MIMo.pose)
+	MIMo_POSE = bbr.control.params.body_poses.get_pose(cfg.env.pose)
+	MIMo_CTRL = bbr.control.params.body_ctrls.get_ctrl(**dict(cfg.env.control))
+	TOYS_PATH = bbr.control.params.toys_path.get_path(cfg.env.pose)
 
 	# -- Scene Composition -- #
 
 	scene_composer = SceneComposer(
-		mimo_version=cfg.MIMo.version,
+		mimo_version=cfg.env.version,
 		init_mimo_pos=MIMo_POSE.init_xpos,
 		init_mimo_quat=MIMo_POSE.init_xquat,
 		locked_position=MIMo_POSE.locked,
@@ -86,15 +67,15 @@ def main(cfg: DictConfig):
 
 	assert num_toys > 0, "No toys in scene!"
 
-
-	vision_params = VisionParams(**dict(cfg.MIMo.vision))
+	vision_params = VisionParams(**dict(cfg.env.vision))
+	touch_params = TouchParams(cfg.env.version)
 
 	# -- Environment Generation -- #
 
 	env: MIMoCustomEnv = gym.make("MIMoCustom-v0", model_path=scene_composer.output_scene_file, 
 				vision_params=vision_params.params, vision_class=vision_params.vision_class, 
-				proprio_params={'components': ['torque',]}, 
-				touch_params=TOUCH_PARAMS,
+				proprio_params={'components': cfg.env.proprio}, 
+				touch_params=touch_params.params,
 				render_mode="rgb_array",
 				initial_qpos=MIMo_POSE.fixed_joint_posture,
 	)
@@ -129,15 +110,15 @@ def main(cfg: DictConfig):
 
 	grasp_reflex_l = GraspReflex(env, "left_hand", 
 					**dict(cfg.grasp_reflex.left))
-	grasp_reflex_l.store_rest_pose(L_REST_HAND)
-	grasp_reflex_l.store_open_pose(L_OPEN_HAND)
-	grasp_reflex_l.store_close_pose(L_CLOSED_HAND)
+	grasp_reflex_l.store_rest_pose(touch_params.l_rest_hand)
+	grasp_reflex_l.store_open_pose(touch_params.l_open_hand)
+	grasp_reflex_l.store_close_pose(touch_params.l_closed_hand)
 	
 	grasp_reflex_r = GraspReflex(env, "right_hand", 
 					**dict(cfg.grasp_reflex.right))
-	grasp_reflex_r.store_rest_pose(R_REST_HAND)
-	grasp_reflex_r.store_open_pose(R_OPEN_HAND)
-	grasp_reflex_r.store_close_pose(R_CLOSED_HAND)
+	grasp_reflex_r.store_rest_pose(touch_params.r_rest_hand)
+	grasp_reflex_r.store_open_pose(touch_params.r_open_hand)
+	grasp_reflex_r.store_close_pose(touch_params.r_closed_hand)
 
 	# -- Toys Control -- #
 
@@ -175,11 +156,12 @@ def main(cfg: DictConfig):
 	data["states"] = {}
 
 	for k, v in env.observation_space.items():
+		
 		data["states"][k] = torch.zeros(
 			num_trajectories,
 			cfg.dataset.max_trajectory_length, 
 			*v.shape, 
-			dtype=torch.float32
+			dtype=torch.uint8 if v.dtype == np.uint8 else torch.float32
 		)
 
 	data["actions"] = torch.zeros(
@@ -198,17 +180,19 @@ def main(cfg: DictConfig):
 
 	# -- Collection Loop --#
 
-	# ERR: the simulation freezes as soon as the first toy is moved
-	# on the first raised point in its trajectory. Why so?
-	# It's not due to memory overflow for the data structure.
+
+	while toy_ctrl.current_toy_num < 0:
+		toy_ctrl.step()
+		env.step(np.zeros(env.action_space.shape))
+		env.render()
+
+	logging.info("Starting data collection")
 
 	last_step = 0
 	for step in range(cfg.simulation.n_steps):
 
 		#print(step, toy_ctrl.moved_toy)
 
-		# Check if all the toys have been moved
-		
 		step_from_obj_change = step - last_step
 		
 		ctrl = prereach_reflex.step(obs)
@@ -218,30 +202,29 @@ def main(cfg: DictConfig):
 
 		toy_sampling_done = toy_ctrl.step()
 
-		if toy_ctrl.current_toy_num >= 0:
+		if current_toy_num < toy_ctrl.current_toy_num: # WARN: expect sequential toy numbers 
+			logging.debug("Change toy")
+			data["trajectory_lengths"][current_toy_num] = step_from_obj_change
+			last_step = step
+			current_toy_num = toy_ctrl.current_toy_num
 
-			if current_toy_num < toy_ctrl.current_toy_num: # WARN: expect sequential toy numbers 
-				logging.debug("Change toy")
-				data["trajectory_lengths"][current_toy_num] = step_from_obj_change
-				last_step = step
-				current_toy_num = toy_ctrl.current_toy_num
+		# Check if all the toys have been moved
+		if toy_sampling_done:
+			logging.debug("All toys have been moved")
+			break
 
-			if toy_sampling_done:
-				logging.debug("All toys have been moved")
-				break
+		if step_from_obj_change < cfg.dataset.max_trajectory_length:
+			for k, v in obs.items():
+				# Keep original type (avoid converting uint8 to float32 to save memory)
+				data["states"][k][current_toy_num, step_from_obj_change] = torch.from_numpy(v)
 
-			if step_from_obj_change < cfg.dataset.max_trajectory_length:
-				for k, v in obs.items():
-					# Keep original type (avoid converting uint8 to float32 to save memory)
-					data["states"][k][current_toy_num, step_from_obj_change] = torch.from_numpy(v)
+			data["actions"][current_toy_num, step_from_obj_change] = torch.from_numpy(ctrl)
 
-				data["actions"][current_toy_num, step_from_obj_change] = torch.from_numpy(ctrl)
-
-			else:
-				logging.debug(f"Trajectory {current_toy_num} too long, trajectory cropped")
-				continue # skip frames
+		else:
+			logging.debug(f"Trajectory {current_toy_num} too long, trajectory cropped")
+			continue # skip frames
 		
-		obs, reward, toy_sampling_done, trunc, info = env.step(ctrl)
+		obs, reward, done, trunc, info = env.step(ctrl)
 
 		env.render()
 
