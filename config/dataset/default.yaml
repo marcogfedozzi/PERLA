@@ -44,5 +44,5 @@ grasp_reflex:
   right: ${grasp_reflex.left}
 
 dataset:
-  max_trajectory_length: 1000
+  max_trajectory_length: 5000
   path: ${hydra:runtime.cwd}/data

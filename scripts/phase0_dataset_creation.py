@@ -95,7 +95,7 @@ def main(cfg: DictConfig):
 				vision_params=vision_params.params, vision_class=vision_params.vision_class, 
 				proprio_params={'components': ['torque',]}, 
 				touch_params=TOUCH_PARAMS,
-				render_mode="human",
+				render_mode="rgb_array",
 				initial_qpos=MIMo_POSE.fixed_joint_posture,
 	)
 
@@ -149,26 +149,24 @@ def main(cfg: DictConfig):
 
 	# -- Preparation -- #
 	
-	obs, reward, done, trunc, info = env.step(np.zeros(env.action_space.shape))
+	obs, reward, toy_sampling_done, trunc, info = env.step(np.zeros(env.action_space.shape))
 
 	toy_ctrl.start()
 
 	current_toy_num = 0
 
-	run_name = f"scene_{cfg.simulation.seed}.pt"
 
 	os.makedirs(cfg.dataset.path, exist_ok=True)
 
-	datapath = os.path.join(cfg.dataset.path, run_name)
+	run_dir_name =  f"scene_{cfg.simulation.seed}"
+	dirpath = os.path.join(cfg.dataset.path, run_dir_name)
+	os.makedirs(dirpath, exist_ok=True)
+
+	run_name = f"run.pt"
+	run_path = os.path.join(dirpath, run_name)
 	# run name can simply be sequential, looking at how many runs have been done until now
 
 	num_trajectories = num_toys
-
-	"""
-	for k, v in env.observation_space.items():
-		print(k, v.shape, v.dtype)
-	"""
-
 
 	# TODO: pass from torch.save to TensorDict
 
@@ -210,10 +208,7 @@ def main(cfg: DictConfig):
 		#print(step, toy_ctrl.moved_toy)
 
 		# Check if all the toys have been moved
-		if toy_ctrl.current_toy_num > num_toys-1:
-			print("All toys have been moved")
-			break
-
+		
 		step_from_obj_change = step - last_step
 		
 		ctrl = prereach_reflex.step(obs)
@@ -221,44 +216,38 @@ def main(cfg: DictConfig):
 		ctrl += grasp_reflex_l.step()
 		ctrl += grasp_reflex_r.step()
 
-		toy_ctrl.step()
+		toy_sampling_done = toy_ctrl.step()
 
 		if toy_ctrl.current_toy_num >= 0:
 
 			if current_toy_num < toy_ctrl.current_toy_num: # WARN: expect sequential toy numbers 
-				print("Change toy")
+				logging.debug("Change toy")
 				data["trajectory_lengths"][current_toy_num] = step_from_obj_change
 				last_step = step
 				current_toy_num = toy_ctrl.current_toy_num
 
-			if step_from_obj_change < cfg.dataset.max_trajectory_length:
+			if toy_sampling_done:
+				logging.debug("All toys have been moved")
+				break
 
-				print("storing")
-				"""
+			if step_from_obj_change < cfg.dataset.max_trajectory_length:
 				for k, v in obs.items():
-					if v.dtype == np.uint8:
-						v = v.astype(np.float32) / 255.0
+					# Keep original type (avoid converting uint8 to float32 to save memory)
 					data["states"][k][current_toy_num, step_from_obj_change] = torch.from_numpy(v)
 
-
-				data["actions"][toy_ctrl.current_toy_num, step_from_obj_change] = torch.from_numpy(ctrl)
-				"""
+				data["actions"][current_toy_num, step_from_obj_change] = torch.from_numpy(ctrl)
 
 			else:
-				logging.debug(f"Trajectory {current_toy_num} too long, skipping")
+				logging.debug(f"Trajectory {current_toy_num} too long, trajectory cropped")
 				continue # skip frames
 		
-		obs, reward, done, trunc, info = env.step(ctrl)
-
+		obs, reward, toy_sampling_done, trunc, info = env.step(ctrl)
 
 		env.render()
 
-	for tl in data["trajectory_lengths"]:
-		print(tl)
-
-	torch.save(data, datapath)
+	torch.save(data, run_path)
 	
-	with open(os.path.join(cfg.dataset.path, "config.yaml"), "w") as f:
+	with open(os.path.join(dirpath, "config.yaml"), "w") as f:
             OmegaConf.save(cfg, f)
 
 if __name__ == "__main__":

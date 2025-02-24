@@ -24,3 +24,7 @@ __pycache__
 *.pickle
 output.mp4
 data
+
+# Hydra logs
+
+outputs

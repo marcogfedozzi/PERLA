@@ -321,32 +321,36 @@ class AutonomousMocapControl(MocapControl):
 
         self._sample_toy_num: Callable[[], int]
 
+        self.stop_after_sampling_all = stop_after_sampling_all
+
         if sample_toys_randomly:
             self._sample_toy_num = self._sample_random_toy_num
         else:
-            if stop_after_sampling_all:
-                self._sample_toy_num = self._sample_sequential_toy_num_stop
-            else:
-                self._sample_toy_num = self._sample_sequential_toy_num
+            self._sample_toy_num = self._sample_sequential_toy_num
 
     def  _sample_random_toy_num(self):
         return np.random.randint(0, self.num_toys)
-    
-    def _sample_sequential_toy_num(self):
-        return (self.current_toy_num + 1) % self.num_toys
 
-    def _sample_sequential_toy_num_stop(self):
+
+    def _sample_sequential_toy_num(self):
         return self.current_toy_num + 1
 
     def start(self):
         self.sched_timer.on()
 
-    def step(self):
+    def step(self) -> bool:
+        """
+        Returns "done" signal, if True then the sampling should stop.
+        """
+
         if self.sched_timer():
             logging.debug("Picking new item")
             self.sched_timer.off()
             self._reset_stack()
-            self._sample_motion()
+            ok = self._sample_motion()
+
+            if not ok:
+                return True
 
             self.init_motion()
 
@@ -381,6 +385,13 @@ class AutonomousMocapControl(MocapControl):
 
         self.current_toy_num = self._sample_toy_num()
 
+        if self.current_toy_num >= self.num_toys:
+            if self.stop_after_sampling_all:
+                return False
+            else:
+                self.current_toy_num = 0
+        
+
         moved_toy = self.moved_toy
         
         raised_frame = bf.StaticFrame(
@@ -413,3 +424,5 @@ class AutonomousMocapControl(MocapControl):
                 )
         
         self.add_target(raised_frame, self.points[-1].time, self.points[-1].wait, self.points[-1].check_collision)
+        
+        return True
