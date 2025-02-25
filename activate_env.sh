@@ -7,8 +7,6 @@ function create_env() {
     echo "Creating environment from ./environment.yml"
     conda env create --file environment.yml -p ./.env
     echo "env_prompt: \"(bbr) \"" > ./.env/.condarc
-    #echo "env_prompt: \"({name}) \"" > ./.env/.condarc
-    # conda config --set env_prompt "({name}) "
 }
 
 function activate_env() {

@@ -37,6 +37,8 @@ import logging
 from babybotreprise.vision.utils import VisionParams
 from babybotreprise.touch.utils import TouchParams
 
+from tensordict import TensorDict
+
 
 @hydra.main(version_base="1.3.2", config_path="../config/dataset", config_name="default")
 def main(cfg: DictConfig):
@@ -143,43 +145,36 @@ def main(cfg: DictConfig):
 	dirpath = os.path.join(cfg.dataset.path, run_dir_name)
 	os.makedirs(dirpath, exist_ok=True)
 
-	run_name = f"run.pt"
-	run_path = os.path.join(dirpath, run_name)
-	# run name can simply be sequential, looking at how many runs have been done until now
+	aux_path = os.path.join(dirpath, "aux_data.pt")
+	data_path = os.path.join(dirpath, "data")
 
 	num_trajectories = num_toys
 
-	# TODO: pass from torch.save to TensorDict
+	# Saving data as TensorDict
+	# both state and action data will be stored in a single memmap file;
+	# however, auxiliary metadata such as each trajctory length and the active joints
+	# will be stored in a separate dictionary, as they are not batched data.
 
-	data = {}
+	datum = TensorDict({
+		"states": TensorDict({k: torch.from_numpy(v) for k, v in obs.items()}, []),
+		"actions": torch.from_numpy(env.action_space.sample()),
+	}, [])
 
-	data["states"] = {}
+	data: TensorDict = datum.expand(num_trajectories, cfg.dataset.max_trajectory_length)
+	data_disk = data.memmap_like(data_path)
 
-	for k, v in env.observation_space.items():
-		
-		data["states"][k] = torch.zeros(
-			num_trajectories,
-			cfg.dataset.max_trajectory_length, 
-			*v.shape, 
-			dtype=torch.uint8 if v.dtype == np.uint8 else torch.float32
-		)
+	del data
 
-	data["actions"] = torch.zeros(
-		num_trajectories,
-		cfg.dataset.max_trajectory_length, 
-		*env.action_space.shape, 
-		dtype=torch.float32
-	)
+	aux_data = {}
 	
-	data["trajectory_lengths"] = torch.zeros(
+	aux_data["trajectory_lengths"] = torch.zeros(
 		num_trajectories, 
 		dtype=torch.int32
 	)
 
-	data["active_joints"] = prereach_reflex.controller.active_joints
+	aux_data["active_joints"] = prereach_reflex.controller.active_joints
 
 	# -- Collection Loop --#
-
 
 	while toy_ctrl.current_toy_num < 0:
 		toy_ctrl.step()
@@ -190,8 +185,6 @@ def main(cfg: DictConfig):
 
 	last_step = 0
 	for step in range(cfg.simulation.n_steps):
-
-		#print(step, toy_ctrl.moved_toy)
 
 		step_from_obj_change = step - last_step
 		
@@ -204,7 +197,7 @@ def main(cfg: DictConfig):
 
 		if current_toy_num < toy_ctrl.current_toy_num: # WARN: expect sequential toy numbers 
 			logging.debug("Change toy")
-			data["trajectory_lengths"][current_toy_num] = step_from_obj_change
+			aux_data["trajectory_lengths"][current_toy_num] = step_from_obj_change
 			last_step = step
 			current_toy_num = toy_ctrl.current_toy_num
 
@@ -216,9 +209,10 @@ def main(cfg: DictConfig):
 		if step_from_obj_change < cfg.dataset.max_trajectory_length:
 			for k, v in obs.items():
 				# Keep original type (avoid converting uint8 to float32 to save memory)
-				data["states"][k][current_toy_num, step_from_obj_change] = torch.from_numpy(v)
 
-			data["actions"][current_toy_num, step_from_obj_change] = torch.from_numpy(ctrl)
+				data_disk["states", k][current_toy_num, step_from_obj_change] = torch.from_numpy(v)
+
+			data_disk["actions"][current_toy_num, step_from_obj_change] = torch.from_numpy(ctrl)
 
 		else:
 			logging.debug(f"Trajectory {current_toy_num} too long, trajectory cropped")
@@ -228,10 +222,12 @@ def main(cfg: DictConfig):
 
 		env.render()
 
-	torch.save(data, run_path)
+	torch.save(aux_data, aux_path)
 	
 	with open(os.path.join(dirpath, "config.yaml"), "w") as f:
-            OmegaConf.save(cfg, f)
+			OmegaConf.save(cfg, f)
+	
+	logging.info("Completed data collection")
 
 if __name__ == "__main__":
 	main()

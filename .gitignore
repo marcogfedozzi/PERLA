@@ -8,12 +8,14 @@ MUJOCO_LOG.TXT
 
 ## Conda Environment
 .env
+.t_env
 tmp-mujoco3
 
 ## Python Package
 
 __pycache__
 *.egg-info
+build
 
 ## Imgs
 
