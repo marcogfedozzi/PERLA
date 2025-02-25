@@ -17,6 +17,9 @@ from hydra import compose, initialize
 from omegaconf import OmegaConf
 from mimoEnv.envs.mimo_env import SCENE_DIRECTORY
 
+from torch.utils.data import DataLoader
+
+from tensordict import TensorDict
 
 
 lowres_vision = True
@@ -45,27 +48,24 @@ scene_name = "scene_0"
 
 def main():
 	
-	#dirpath = os.path.join(os.getcwd(), "data", scene_name)
 	file_dir = os.path.dirname(os.path.abspath(__file__))
 	dirpath = os.path.join(file_dir, "..",  "data", scene_name)
-	#dirpath = os.path.relpath(os.path.join(file_dir, "data", scene_name), file_dir)
-
-	print(dirpath)
 
 	with initialize(version_base="1.3.2", config_path=os.path.relpath(dirpath, file_dir), job_name="config"):
 		cfg = compose(config_name="config")
 
 	assert os.path.exists(dirpath), f"Directory {dirpath} does not exist"
 
-	data = torch.load(os.path.join(dirpath, "run.pt"))
+	aux_data = torch.load(os.path.join(dirpath, "aux_data.pt"))
 
-	print(data.keys())
+	print(aux_data.keys())
 
-	traj_len = data["trajectory_lengths"]
+	traj_len = aux_data["trajectory_lengths"]
 
-	proprio = data["states"]["observation"]
+	data: TensorDict = TensorDict.load_memmap(os.path.join(dirpath, "data"))
+
+	proprio = data["states", "observation"]
 	print(proprio.shape)
-	print(data["actions"].shape)
 
 	# NOTE on actions:
 	# only the actuators controlled by the reflexes are present in the stored actions
@@ -77,6 +77,7 @@ def main():
 	touch_params = TouchParams(cfg.env.version)
 	MIMo_POSE = bbr.control.params.body_poses.get_pose(cfg.env.pose)
 
+	"""
 	env: MIMoCustomEnv = gym.make("MIMoCustom-v0", model_path=os.path.join(SCENE_DIRECTORY, cfg.scene.output_scene_file),
 				vision_params=VISION_PARAMS, vision_class=vision_params.vision_class,
 				proprio_params={'components': cfg.env.proprio}, 
@@ -87,26 +88,61 @@ def main():
 
 	from mimoEnv.utils import get_joint_qpos_addr
 
-	for k in sorted(data["active_joints"]["joint_ids"]):
+	for k in sorted(aux_data["active_joints"]["joint_ids"]):
 		print(k, get_joint_qpos_addr(env.model, k))
 
 	for jnt in range(0, 48):
 		print(jnt, env.model.joint(jnt).name, env.model.joint(jnt).qposadr[0])
 
 	fig, ax = plt.subplots()
-	img = data["states"]["eye_left"][0, 0]
+	img = data["states", "eye_left"][0, 0]
 
 	im = ax.imshow(unwrap_lp(img))
 	ax.set_title(f"Frame 0")
 
 	def update(frame):
-		img = data["states"]["eye_left"][0, frame]
+		img = data["states", "eye_left"][0, frame]
 		im.set_array(unwrap_lp(img))
 		ax.set_title(f"Frame {frame}")
 		return [im, ax]
 
 	ani = FuncAnimation(fig, update, frames=traj_len[0], interval=5)
 	plt.show()
+	"""
+
+	print(data.shape)
+
+	batch_size = 1
+
+	train_dl = DataLoader(data, batch_size=batch_size, shuffle=False, collate_fn=lambda x: x)
+	#test_dl = DataLoader(data[1], batch_size=batch_size, shuffle=False, collate_fn=lambda x: x)
+	
+	for i, batch in enumerate(train_dl):
+		print(i)
+		for k in batch['states'].keys():
+			print(k, batch['states', k].shape)
+		print(batch["actions"].shape)
+		break
+
+	# TODO: make collector to sample one state at random from a random trajectory + the following state (like a RL collector)
+
+	"""
+	fig, ax = plt.subplots()
+	img = data["states", "eye_left"]
+
+	im = ax.imshow(unwrap_lp(img))
+	ax.set_title(f"Frame 0")
+
+	def update(frame):
+		img = data["states", "eye_left"][0, frame]
+		im.set_array(unwrap_lp(img))
+		ax.set_title(f"Frame {frame}")
+		return [im, ax]
+
+	ani = FuncAnimation(fig, update, frames=traj_len[0], interval=5)
+	plt.show()
+	"""
+
 
 if __name__ == "__main__":
 	main()

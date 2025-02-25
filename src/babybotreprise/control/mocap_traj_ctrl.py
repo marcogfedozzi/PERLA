@@ -66,7 +66,7 @@ class MocapControl:
         self._move_foo = self._no_motion
 
         self.stack = deque()
-        self.current_op: self.StackEntry = None
+        self.current_op: MocapControl.StackEntry = None
 
         # Collision
         if MIMo_body_collision is not None:
