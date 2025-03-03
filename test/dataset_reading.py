@@ -21,38 +21,38 @@ from torch.utils.data import DataLoader
 
 from tensordict import TensorDict
 
+from functools import partial
 
-lowres_vision = True
-
-MIMo_version = "v1"
-
-if lowres_vision:
-	from babybotreprise.vision.utils import LOWRES_LOGPOLAR_VISION_PARAMS as VISION_PARAMS
-else:
-	from babybotreprise.vision.utils import LOGPOLAR_VISION_PARAMS as VISION_PARAMS 
-
-def unwrap_lp(img, eye="eye_left"):
+def unwrap_lp(img, eye="eye_left", vision_params=None):
 	img = img.squeeze().numpy()
 	img = cv.warpPolar(img,
-						maxRadius=VISION_PARAMS[eye]["maxRadius"],
-						dsize=(VISION_PARAMS[eye]["width"], VISION_PARAMS[eye]["height"]),
-						center=(VISION_PARAMS[eye]["width"] / 2, VISION_PARAMS[eye]["height"] / 2),
+						maxRadius=vision_params[eye]["maxRadius"],
+						dsize=(vision_params[eye]["width"], vision_params[eye]["height"]),
+						center=(vision_params[eye]["width"] / 2, vision_params[eye]["height"] / 2),
 						flags=cv.WARP_POLAR_LOG + cv.WARP_INVERSE_MAP + cv.WARP_FILL_OUTLIERS
 					)
 	return img
 
 
+# NOTE on actions:
+# only the actuators controlled by the reflexes are present in the stored actions
+# while the proprioception contains all the joints.
+# The two can be mapped using the qpos_ids in the active_joints dictionary (for qpos)
+# and "actuator_ids" for the actions
 
-
-scene_name = "scene_0"
+scene_name = "scene_42"
 
 def main():
-	
 	file_dir = os.path.dirname(os.path.abspath(__file__))
 	dirpath = os.path.join(file_dir, "..",  "data", scene_name)
 
 	with initialize(version_base="1.3.2", config_path=os.path.relpath(dirpath, file_dir), job_name="config"):
 		cfg = compose(config_name="config")
+
+	
+	vision_params = VisionParams(**dict(cfg.env.vision))
+	touch_params = TouchParams(cfg.env.version)
+	MIMo_POSE = bbr.control.params.body_poses.get_pose(cfg.env.pose)
 
 	assert os.path.exists(dirpath), f"Directory {dirpath} does not exist"
 
@@ -62,86 +62,51 @@ def main():
 
 	traj_len = aux_data["trajectory_lengths"]
 
-	data: TensorDict = TensorDict.load_memmap(os.path.join(dirpath, "data"))
+	data: TensorDict = TensorDict.load_memmap(os.path.join(dirpath, "storage"))
 
-	proprio = data["states", "observation"]
+	proprio = data["observation"]
 	print(proprio.shape)
 
-	# NOTE on actions:
-	# only the actuators controlled by the reflexes are present in the stored actions
-	# while the proprioception contains all the joints.
-	# The two can be mapped using the qpos_ids in the active_joints dictionary (for qpos)
-	# and "actuator_ids" for the actions
-
-	vision_params = VisionParams(**dict(cfg.env.vision))
-	touch_params = TouchParams(cfg.env.version)
-	MIMo_POSE = bbr.control.params.body_poses.get_pose(cfg.env.pose)
-
-	"""
-	env: MIMoCustomEnv = gym.make("MIMoCustom-v0", model_path=os.path.join(SCENE_DIRECTORY, cfg.scene.output_scene_file),
-				vision_params=VISION_PARAMS, vision_class=vision_params.vision_class,
-				proprio_params={'components': cfg.env.proprio}, 
-				touch_params=touch_params.params,
-				render_mode="rgb_array",
-				initial_qpos=MIMo_POSE.fixed_joint_posture,
-	)
-
-	from mimoEnv.utils import get_joint_qpos_addr
-
-	for k in sorted(aux_data["active_joints"]["joint_ids"]):
-		print(k, get_joint_qpos_addr(env.model, k))
-
-	for jnt in range(0, 48):
-		print(jnt, env.model.joint(jnt).name, env.model.joint(jnt).qposadr[0])
-
-	fig, ax = plt.subplots()
-	img = data["states", "eye_left"][0, 0]
-
-	im = ax.imshow(unwrap_lp(img))
-	ax.set_title(f"Frame 0")
-
-	def update(frame):
-		img = data["states", "eye_left"][0, frame]
-		im.set_array(unwrap_lp(img))
-		ax.set_title(f"Frame {frame}")
-		return [im, ax]
-
-	ani = FuncAnimation(fig, update, frames=traj_len[0], interval=5)
-	plt.show()
-	"""
-
 	print(data.shape)
+
+	print(vision_params.params)
 
 	batch_size = 1
 
 	train_dl = DataLoader(data, batch_size=batch_size, shuffle=False, collate_fn=lambda x: x)
-	#test_dl = DataLoader(data[1], batch_size=batch_size, shuffle=False, collate_fn=lambda x: x)
-	
-	for i, batch in enumerate(train_dl):
-		print(i)
-		for k in batch['states'].keys():
-			print(k, batch['states', k].shape)
-		print(batch["actions"].shape)
-		break
 
-	# TODO: make collector to sample one state at random from a random trajectory + the following state (like a RL collector)
+	eye_left_frames 	= data["eye_left"]
+	eye_right_frames 	= data["eye_right"]
 
-	"""
-	fig, ax = plt.subplots()
-	img = data["states", "eye_left"]
+	# Create a figure and axes
+	fig, (ax1, ax2) = plt.subplots(1, 2)
+	fig.suptitle("Frame 0")
 
-	im = ax.imshow(unwrap_lp(img))
-	ax.set_title(f"Frame 0")
+	func = partial(unwrap_lp, vision_params=vision_params.params) if vision_params.is_logpolar else lambda x: x
+
+	# Initialize the two image plots
+	im1 = ax1.imshow(func(eye_left_frames[0]))
+	im2 = ax2.imshow(func(eye_right_frames[0]))
+
+	ax1.set_xticks([])
+	ax1.set_yticks([])
+	ax2.set_xticks([])
+	ax2.set_yticks([])
+
+	fig.tight_layout()
 
 	def update(frame):
-		img = data["states", "eye_left"][0, frame]
-		im.set_array(unwrap_lp(img))
-		ax.set_title(f"Frame {frame}")
-		return [im, ax]
+		idx, batch = frame
+		im1.set_array(func(batch["eye_left"][0]))
+		im2.set_array(func(batch["eye_right"][0]))
+		fig.suptitle(f"Frame {idx}")
+		return [im1, im2]
 
-	ani = FuncAnimation(fig, update, frames=traj_len[0], interval=5)
-	plt.show()
-	"""
+	ani = FuncAnimation(fig, update, frames=enumerate(train_dl), interval=5)
+	ani.save(os.path.join(dirpath, "dataset_read.mp4"), writer='ffmpeg', fps=200)
+
+	#plt.show()
+
 
 
 if __name__ == "__main__":

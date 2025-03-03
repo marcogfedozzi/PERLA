@@ -60,10 +60,12 @@ class StaticFrame(iFrame):
 			xquat 	= frame.xquat.copy()
 			jac 	= frame.jac.copy()
 
-		self._xpos: NDArray | None = xpos
-		self._xmat: NDArray | None = xmat
-		self._xquat: NDArray | None = xquat
-		self._jac: NDArray | None = jac
+		self.xpos: NDArray | None = xpos.copy() if xpos is not None else None
+		if xmat is not None:
+			self.xmat: NDArray | None = xmat.copy()
+		if xquat is not None:
+			self.xquat: NDArray | None = xquat.copy()
+		self.jac: NDArray | None = jac.copy() if jac is not None else None
 	
 	@property
 	def xpos(self) -> NDArray:

@@ -9,13 +9,14 @@ from torchvision.transforms.functional import rgb_to_grayscale, center_crop
 
 import numpy as np
 from numpy.typing import NDArray
+from torch import nn
 
 from functools import partial
 from typing import Dict, Tuple
 from babybotreprise.vision.types import GaussParams, DoGParams, GaborParams, GaussParams
 from .filters import ChromaFilter, OrientationFilter, MotionFilter, RecurrentSuppressionFilter, SoftmaxSaliencyFilter
 
-class V1SH():
+class V1SH(nn.Module):
     def __init__(self,
                 chroma_params:      Dict[str, float | DoGParams],
                 orientation_params: Dict[str, float | GaborParams],
@@ -34,6 +35,10 @@ class V1SH():
         motion computation. Beware of this behavior if non-sequential utilization is required.
         (aka, if using this on a binocular system, a copy of this class should be instantiated for each eye)
         """
+
+        # TODO: cleanup V1SH to be a nn.Module, removing self.device explicit passing and saving kernels as torch Buffers
+
+        super().__init__()
 
         self.previous_image = None
         self.output_images = output_images
@@ -100,15 +105,33 @@ class V1SH():
         self.downsample_iterations = self.saliency_filter.downsample_iterations
         self.n_salient_points = self.saliency_filter.n_salient_points
 
-
-
         print(f"V1HS initialized on {self.device}")
+
+    @property
+    def chroma_names(self) -> Tuple[str]:
+        return self.chroma_filter.filter_names
+    @property
+    def orientation_names(self) -> Tuple[str]:
+        return self.orientation_filter.filter_names
+    @property
+    def motion_names(self) -> Tuple[str]:
+        return self.motion_filter.filter_names
+
+    @property
+    def chroma_channels(self) -> int:
+        return self._chroma_len
+    @property
+    def orientation_channels(self) -> int:
+        return self._orientation_len
+    @property
+    def motion_channels(self) -> int:
+        return self._motion_len
     
-    def get_chroma(self, img: NDArray) -> NDArray:
+    def get_chroma(self, img: torch.Tensor | NDArray) -> torch.Tensor | NDArray:
         return img[..., self._chroma_indexes]
-    def get_orientation(self, img: NDArray) -> NDArray:
+    def get_orientation(self, img: torch.Tensor | NDArray) -> torch.Tensor | NDArray:
         return img[..., self._orientation_indexes]
-    def get_motion(self, img: NDArray) -> NDArray:
+    def get_motion(self, img: torch.Tensor | NDArray) -> torch.Tensor | NDArray:
         return img[..., self._motion_indexes]
 
     def _toroidal_pad(self, img: torch.Tensor, pad: Tuple[int]) -> torch.Tensor:
@@ -187,12 +210,15 @@ class V1SH():
         return saliency_bank
     
     @classmethod
-    def _to_np(cls, img: torch.Tensor) -> NDArray:
+    def _to_np(cls, img: torch.Tensor | NDArray) -> NDArray:
+
+        if isinstance(img, np.ndarray):
+            return img
         # consider batch dimension as channels
         return torch.permute(img.view((-1, *img.shape[-2:])), (1, 2, 0)).cpu().numpy()
     
 
-    def __call__(self, img: NDArray) -> Any:
+    def __call__(self, img: torch.Tensor) -> Any:
         """Return saliency map of input image after performing filtering inspired by V1HS theory.
 
         Args:
@@ -233,10 +259,9 @@ class V1SH():
         # NOTE: compute entropy of each image to see whether it's a better metric than maxima
         # or maybe just rescale the maximum by the entropy of the image?
 
-        img: torch.Tensor = torch.permute(
-            torch.tensor(img/255.0, device=self.device, dtype=self.dtype, requires_grad=False),
-            (2, 0, 1)) # [c, h, w]
-        
+        # Note assume img is already in the correct format
+        img = torch.clone(img).detach().to(device=self.device, dtype=self.dtype) # [c, h, w]
+
         c, h, w = img.shape
         
         if self.previous_image is None:
@@ -248,8 +273,8 @@ class V1SH():
         superimg = self._filter_image(img) # [tot_channels, h, w]
 
         if self.output_images:
-            multiscale_img  = [self._to_np(img),]
-            multiscale_bank = [self._to_np(superimg),]
+            multiscale_img  = [img,]
+            multiscale_bank = [superimg,]
 
         for i in range(1,self.downsample_iterations+1):
             _hd, _wd = h//(2**i), w//(2**i)
@@ -270,8 +295,8 @@ class V1SH():
             superimg = superimg.view((2**i, 2**i, self._tot_channels, _hd, _wd)).permute(2,3,0,4,1).reshape((self._tot_channels, h, w))
 
             if self.output_images:
-                multiscale_img.append(self._to_np(_img.squeeze(0)))
-                multiscale_bank.append(self._to_np(self._filter_image(_img.squeeze(0))))
+                multiscale_img.append(_img.squeeze(0))
+                multiscale_bank.append(self._filter_image(_img.squeeze(0)))
             ## Reshape image to smallest size, with superpixels of size 2**i
             #  and add it to the 
 
@@ -280,17 +305,15 @@ class V1SH():
         self.previous_image = img.clone()
 
         if self.output_images:
-            return multiscale_bank, multiscale_img, self._to_np(superimg)
+            return multiscale_bank, multiscale_img, superimg
         else:
             best_salient_values, best_salient_indexes = self.saliency_filter(superimg)
-            return  best_salient_values.cpu().numpy(), best_salient_indexes.cpu().numpy(), self._to_np(superimg)
+            return  best_salient_values.cpu().numpy(), best_salient_indexes.cpu().numpy(), superimg
     
-    def set_previous_image(self, img: NDArray):
-
-        img: torch.Tensor = torch.permute(
-            torch.tensor(img/255.0, device=self.device, dtype=self.dtype, requires_grad=False),
-            (2, 0, 1)) # [c, h, w]
+    def set_previous_image(self, img: torch.Tensor):
         
-        self.previous_image = img.clone()
+        self.previous_image= torch.clone(img).detach().to(device=self.device, dtype=self.dtype) # [c, h, w]
+        
 
-
+    def reset(self):
+        self.previous_image = None

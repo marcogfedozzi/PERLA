@@ -8,6 +8,7 @@ dependencies:
   - python=3.10
   - pip:
     - numpy==1.26.3
+    - scipy==1.15.2
     - rtree==1.0.1
     - networkx==3.1.0
     - wandb==0.19.3

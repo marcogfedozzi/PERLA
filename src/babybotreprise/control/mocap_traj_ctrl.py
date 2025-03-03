@@ -32,9 +32,30 @@ class MocapControl:
             self.target = target
             self.timer  = GeneratorTimer()(sim_data,time)
             self.func   = partial(func, self.target, self.timer)
+        
+        def init(self, parent: "MocapControl"):
+            pass
+    
+    class MotionStackEntry(StackEntry):
+        def __init__(self, sim_data, target, time, func):
+            super().__init__(sim_data, target, time, func)
+            self.v = None # velocity
+            self.slerp = None
+            
+        def init(self, parent: "MocapControl"):
+            """Compute the velocity of the motion
+            
+            v is given as the difference between the target position and the current position
+            divided by the desired time to reach the target.
+            """
+
+            self.v = np.linalg.norm(self.target.xpos - parent.mocap.xpos) / self.timer.T
+            self.slerp = Slerp([0, self.timer.T], R.from_matrix([parent.mocap.xmat, self.target.xmat]))
+
+            self.func = partial(self.func, v=self.v, slerp=self.slerp)
 
     def __init__(self, env: me.MIMoEnv, mocap_name: str, equality_name: str,
-                 MIMo_body_collision: str = "hip"):
+                 MIMo_body_collision: str = "hip", return_to_init_time: float = -1):
         """
         Initialize the MocapControl class.
 
@@ -53,7 +74,7 @@ class MocapControl:
         self.wait_before_eq_toggle = 0.5
 
         self.init_frame = None
-        self.return_to_init_time = -1
+        self.return_to_init_time = return_to_init_time
 
         self.dt_timer = DeltaTimer(self.env.data, maxlen=100)
 
@@ -87,7 +108,7 @@ class MocapControl:
         self.env.model.eq_obj2id[self.eq_id] = self.ctrl_obj_id
 
 
-    def add_target(self, target: iFrame, time: float, wait: float = 0, check_collision: bool = False):
+    def add_target(self, stack: deque, target: iFrame, time: float, wait: float = 0, check_collision: bool = False):
         """
         Set the target frame and time for the motion.
 
@@ -98,9 +119,9 @@ class MocapControl:
 
         func = self.check_collision if check_collision else lambda x: x
 
-        self.stack.append(self.StackEntry(self.env.data, target, time, func(self._reach_point)))
+        stack.append(self.MotionStackEntry(self.env.data, target, time, func(self._reach_point)))
         if wait > 0:
-            self.stack.append(self.StackEntry(self.env.data, target, wait, func(self._wait)))
+            stack.append(self.StackEntry(self.env.data, target, wait, func(self._wait)))
 
     def return_to_init(self, time: float):
         self.return_to_init_time = time
@@ -109,26 +130,47 @@ class MocapControl:
         """Initialize the motion of the mocap body."""
 
         # Move the mocap to the controlled body
-        self.mocap.xpos = self.env.data.xpos[self.ctrl_obj_id]
-        self.mocap.xmat = self.env.data.xmat[self.ctrl_obj_id]
+
+        self.stack.append(self.StackEntry(self.env.data, None, 0, self._move_to_target))
+        self.stack.append(self.StackEntry(self.env.data, None, 0, self._activate_constraint))
+        self.stack.append(self.StackEntry(self.env.data, None, self.wait_before_eq_toggle, self._wait))
+
+        self.stack.append(self.StackEntry(self.env.data, None, 0, self._post_init))
 
         if self.return_to_init_time > 0:
-            self.stack.append(
-                self.StackEntry(
-                    self.env.data, 
-                    StaticFrame(frame=self.mocap), self.return_to_init_time, self._reach_point)
-                )
-            
-            self.return_to_init_time = -1 # reset for future calls
+            #self.stack.append(self.MotionStackEntry(self.env.data, self.init_frame, self.return_to_init_time, self._reach_point))
+            self.stack.append(self.StackEntry(self.env.data, None, 0, self._return_to_init))
 
-        self.stack.insert(0, self.StackEntry(self.env.data, None, 0, self._activate_constraint))
-        self.stack.insert(0, self.StackEntry(self.env.data, None, self.wait_before_eq_toggle, self._wait))
+            #self.return_to_init_time = -1 # reset for future calls
+
+
         self._close_stack()
 
 
         self.dt_timer.reset()
 
         self._next_target()
+
+    
+    def _return_to_init(self, *args, **kwargs):
+        """This adds the return as a separate operation in order to use the init_frame that will
+        be defined at the beginning of teh stack"""
+
+        self.stack.appendleft(self.MotionStackEntry(self.env.data, self.init_frame, self.return_to_init_time, self._reach_point))
+        return True
+
+    def _post_init(self, *args, **kwargs):
+        return True
+
+    def _move_to_target(self, *args, **kwargs):
+
+        self.mocap.xpos = self.env.data.xpos[self.ctrl_obj_id]
+        self.mocap.xmat = self.env.data.xmat[self.ctrl_obj_id]
+
+        self.init_frame = StaticFrame(self.env.data.xpos[self.ctrl_obj_id], self.env.data.xmat[self.ctrl_obj_id])
+
+
+        return True
 
     def _close_stack(self):
         self.stack.append(self.StackEntry(self.env.data, None, 0, self._deactivate_constraint))
@@ -142,6 +184,7 @@ class MocapControl:
         # this is a very naive way to detect collisions and mostly results in skipping all steps until
         # the object is dropped. This obj collision does not check whether the object is moving towards or
         # away from the body. To be improved.
+
         done = self.current_op.func()
 
         if done:
@@ -155,6 +198,8 @@ class MocapControl:
         self.env.model.eq_active[self.eq_id] = 0
         self.ctrl_obj_id = None
         self.ctrl_obj_geoms_idrange = None
+
+        self.init_frame = None
 
         return True
     
@@ -174,40 +219,37 @@ class MocapControl:
         
         self.current_op = self.stack.popleft() # remove the reached target form the queue
         self.current_op.timer.reset()
+        self.current_op.init(self)
 
         logging.debug(f"Target reached, {len(self.stack)-2} targets left")
     
-    def _reach_point(self, f: iFrame, t: cTimer):
+    def _reach_point(self, f: iFrame, t: cTimer, v: float = 0, slerp: Slerp = None):
 
         delta_t = t.time_left()
 
-        dt = self.dt_timer.dt
-
-        delta_pos = f.xpos - self.mocap.xpos
-        norm_delta_pos = np.linalg.norm(delta_pos) # magnitude distance
-
+        dt = self.env.dt
 
         if delta_t <= dt:
             return True
         
+        delta_pos = f.xpos - self.mocap.xpos
+        norm_delta_pos = np.linalg.norm(delta_pos) # magnitude distance
+
         if norm_delta_pos > 1e-3:
         
             n_delta_pos = delta_pos / norm_delta_pos # direction distance
-            v = norm_delta_pos / delta_t
             dx = n_delta_pos * v * dt
             self.mocap.xpos += dx
 
         # Compute the rotation
         
         # use Slerp to interpolate between the current orientation and the target orientation, after time dt from now
-        self.mocap.xquat = me_utils.quat_wfirst(
-            Slerp([0, delta_t], R.from_matrix([self.mocap.xmat, f.xmat]))(dt).as_quat()
-        )
+        self.mocap.xquat = me_utils.quat_wfirst(slerp(t.time_passed()).as_quat())
 
         return False
     
     def add_linear_oscillation(self, amplitude: float, frequency: float, time: float, xz_vel_noise: Tuple[float, float] = (0, 0)):
-        self.stack.append(self.StackEntry(self.env.data, self.stack[-1].target, time, self._oscillate_linear(amplitude, frequency, xz_vel_noise)))
+        self.stack.append(self.MotionStackEntry(self.env.data, self.stack[-1].target, time, self._oscillate_linear(amplitude, frequency, xz_vel_noise)))
 
     def _oscillate_linear(self, amplitude: float, frequency: float, xz_vel_noise: Tuple[float, float] = (0, 0)):
         def foo(f: iFrame, t: cTimer):
@@ -253,7 +295,7 @@ class MocapControl:
 
         return foo
     
-    def add_oscillation(self, 
+    def add_oscillation(self, stack: deque, osc_center_frame: iFrame,
                         rotation_amp: float, rotation_freq: float, 
                         linear_amp: float, linear_freq: float, 
                         time: float, check_collision: bool = False):
@@ -266,7 +308,7 @@ class MocapControl:
 
         oscillate = self.check_collision(lin_rot_oscillate) if check_collision else lin_rot_oscillate
         
-        self.stack.append(self.StackEntry(self.env.data, self.stack[-1].target, time, oscillate))
+        stack.append(self.StackEntry(self.env.data, osc_center_frame, time, oscillate))
 
     def _detect_obj_collision(self):
         """Detect whether there is a collision between the controlled object and the body.
@@ -282,13 +324,13 @@ class MocapControl:
             if self.ctrl_obj_geoms_idrange.start <= c.geom1 < self.ctrl_obj_geoms_idrange.stop and\
                 self.body_collision_geoms_idrange.start <= c.geom2 < self.body_collision_geoms_idrange.stop:
                     
-                    logging.warning(f"Collision detected between controlled object [{mujoco.mj_id2name(self.env.model, mujoco.mjtObj.mjOBJ_GEOM, c.geom1)}] and body [{mujoco.mj_id2name(self.env.model, mujoco.mjtObj.mjOBJ_GEOM, c.geom2)}]")
+                    logging.debug(f"Collision detected between controlled object [{mujoco.mj_id2name(self.env.model, mujoco.mjtObj.mjOBJ_GEOM, c.geom1)}] and body [{mujoco.mj_id2name(self.env.model, mujoco.mjtObj.mjOBJ_GEOM, c.geom2)}]")
                     return True
             
             elif self.ctrl_obj_geoms_idrange.start <= c.geom2 < self.ctrl_obj_geoms_idrange.stop and\
                 self.body_collision_geoms_idrange.start <= c.geom1 < self.body_collision_geoms_idrange.stop:
 
-                    logging.warning(f"Collision detected between controlled object [{mujoco.mj_id2name(self.env.model, mujoco.mjtObj.mjOBJ_GEOM, c.geom2)}] and body [{mujoco.mj_id2name(self.env.model, mujoco.mjtObj.mjOBJ_GEOM, c.geom1)}]")
+                    logging.debug(f"Collision detected between controlled object [{mujoco.mj_id2name(self.env.model, mujoco.mjtObj.mjOBJ_GEOM, c.geom2)}] and body [{mujoco.mj_id2name(self.env.model, mujoco.mjtObj.mjOBJ_GEOM, c.geom1)}]")
                     return True
             
     def check_collision(self, func):
@@ -299,6 +341,7 @@ class MocapControl:
             return result
         return wrapper
 
+
 class AutonomousMocapControl(MocapControl):
     """
     A meta-controller that randomly selects the target to move around,
@@ -308,9 +351,11 @@ class AutonomousMocapControl(MocapControl):
     def __init__(self, env: me.MIMoEnv, mocap_name: str, equality_name: str, 
                  time_between_motions: float, num_toys: int,
                  path_points: List[MidPoint | Oscillation], offset_body: str = "upper_body",
-                 sample_toys_randomly = True, stop_after_sampling_all = False
+                 sample_toys_randomly = True, toys_sample_limit = None, return_to_init_time: float = -1
                  ):
-        super().__init__(env, mocap_name, equality_name)
+        super().__init__(env, mocap_name, equality_name, return_to_init_time=return_to_init_time)
+
+        self.stack: deque
 
         self.sched_timer = flagTimer(env.data, time_between_motions*0.9)
         self.wait_before_eq_toggle = time_between_motions*0.1
@@ -321,21 +366,26 @@ class AutonomousMocapControl(MocapControl):
 
         self._sample_toy_num: Callable[[], int]
 
-        self.stop_after_sampling_all = stop_after_sampling_all
+        self.toys_sample_limit = toys_sample_limit
+        self.tot_sampled_toys = 0
 
         if sample_toys_randomly:
             self._sample_toy_num = self._sample_random_toy_num
         else:
             self._sample_toy_num = self._sample_sequential_toy_num
 
+
+        self._is_done = False
+        self._should_reset = False
+
     def  _sample_random_toy_num(self):
         return np.random.randint(0, self.num_toys)
 
-
     def _sample_sequential_toy_num(self):
-        return self.current_toy_num + 1
+        return (self.current_toy_num + 1) % self.num_toys
 
     def start(self):
+        raise DeprecationWarning("Use 'reset' instead")
         self.sched_timer.on()
 
     def step(self) -> bool:
@@ -343,21 +393,22 @@ class AutonomousMocapControl(MocapControl):
         Returns "done" signal, if True then the sampling should stop.
         """
 
-        if self.sched_timer():
+        if (not self._should_reset) and self.sched_timer():
             logging.debug("Picking new item")
-            self.sched_timer.off()
-            self._reset_stack()
-            ok = self._sample_motion()
+            self._should_reset = True # Should pick a new object
 
-            if not ok:
-                return True
-
-            self.init_motion()
+            # Notice that the timer won't trigger anymore after this
+            # if self._is_done:
+            #     return True
 
         if self.current_op is not None:
             self.move()
 
-        return False
+        return self._is_done
+    
+    @property
+    def is_done(self) -> bool:
+        return self._is_done
     
     def _close_stack(self, *args, **kwargs):
         """Activate the timer for the next motion"""
@@ -381,48 +432,107 @@ class AutonomousMocapControl(MocapControl):
     def moved_toy(self):
         return "toy" + str(self.current_toy_num)
     
-    def _sample_motion(self):
+
+    def _post_init(self, *args, **kwargs):
+        # Call sample motion as part of the stack
+        return self._sample_motion()
+    
+    def init_motion(self):
+        
+        self.stack.appendleft(self.StackEntry(self.env.data, None, 0, self._sample_toy))
+
+        super().init_motion()
+    
+    def _sample_toy(self, *args, **kwargs):
 
         self.current_toy_num = self._sample_toy_num()
 
-        if self.current_toy_num >= self.num_toys:
-            if self.stop_after_sampling_all:
-                return False
-            else:
-                self.current_toy_num = 0
-        
+        self.tot_sampled_toys += 1
 
-        moved_toy = self.moved_toy
-        
+        if self.toys_sample_limit is not None and self.tot_sampled_toys >= self.toys_sample_limit:
+            self._is_done = True
+            
+        self.set_controlled_object(self.moved_toy)
+
+        return True
+    
+    def _sample_motion(self):
+
+        # Since this function will fill the queue with operations, and might itself be called from
+        # the queue, we first need to unload the "tail" of the stack, append each motion, 
+        # and then reload the tail
+
+        motion_stack = deque()
+
         raised_frame = bf.StaticFrame(
-            frame=bf.OffsetFrame(self.env, moved_toy, "body", 
+            frame=bf.OffsetFrame(self.env, self.moved_toy, "body", 
                                 offset=self.points[0].offset,
                                 offset_in_world_coords=True)
         )
+        self.add_target(motion_stack, raised_frame, self.points[0].time, self.points[0].wait, self.points[0].check_collision)
 
         _, oy, _ = me_utils.world_pos_to_body(self.env.data, raised_frame.xpos, self.env.data.body("upper_body").id)
 
-
-        self.set_controlled_object(moved_toy)
-        self.add_target(raised_frame, self.points[0].time, self.points[0].wait, self.points[0].check_collision)
-
         _c = np.array([1,np.sign(oy),1])
 
-        for point in self.points[1:-1]:
+        motion_frame = None
+
+        for i, point in enumerate(self.points[1:-1], 1):
             if isinstance(point, MidPoint):
-                self.add_target(
-                    bf.OffsetFrame(self.env, self.offset_body, "body", 
-                                    offset=_c * point.offset,
-                    ),
+                motion_frame = bf.OffsetFrame(self.env, self.offset_body, "body", 
+                                    offset=_c * point.offset)
+                
+                self.add_target(motion_stack, motion_frame,
                     point.time, point.wait, point.check_collision
                 )
             elif isinstance(point, Oscillation):
-                self.add_oscillation(
+                self.add_oscillation(motion_stack, motion_frame,
                     point.rotation.amplitude, point.rotation.frequency,
                     point.linear.amplitude, point.linear.frequency,
                     point.rotation.time, point.check_collision
                 )
         
-        self.add_target(raised_frame, self.points[-1].time, self.points[-1].wait, self.points[-1].check_collision)
-        
+        self.add_target(motion_stack, raised_frame, self.points[-1].time, self.points[-1].wait, self.points[-1].check_collision)
+    
+        # Prepend the stack with the new motion
+        motion_stack.extend(self.stack)
+        self.stack = motion_stack
+    
         return True
+
+    @property
+    def is_done(self) -> bool:
+        return self._is_done
+
+    @is_done.setter
+    def is_done(self, value: bool):
+        raise AttributeError("Cannot modify 'is_done' attribute directly")
+    
+    @property
+    def should_reset(self) -> bool:
+        return self._should_reset
+    
+    @should_reset.setter
+    def should_reset(self, value: bool):
+        raise AttributeError("Cannot modify 'should_reset' attribute directly")
+    
+    def reset(self, num_toys=None, num_sample_toys=None):
+
+        if num_toys is not None:
+            self.num_toys = num_toys
+        if num_sample_toys is not None:
+            self.toys_sample_limit = num_sample_toys
+
+        # If done reset the toys' state
+
+        if self._is_done:
+            self._is_done = False
+            self.current_toy_num = -1
+            self.tot_sampled_toys = 0
+
+        # Otherwise simply sample a new toy (and motion)
+        self._reset_stack()
+
+        self.init_motion()
+
+        self._should_reset = False

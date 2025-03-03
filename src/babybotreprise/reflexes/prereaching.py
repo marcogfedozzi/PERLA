@@ -47,6 +47,7 @@ class PrereachingReflex:
                 reference_qpos: Dict[str, float] = None,
                 noise_params: Dict[str, Dict[str, float]] = None,
                 field_params = None, joint_ctrl_params = None,
+                vis_device: str = 'cpu'
                 ):
         
         assert scheduler_type in self.SCHEDULER_TYPES, f"Invalid scheduler type: {scheduler_type}; expected one of {self.SCHEDULER_TYPES}"
@@ -124,6 +125,7 @@ class PrereachingReflex:
         attn_params = self._default_attn_sched_params
         attn_params['dominant_eye'] = dominant_eye+'_eye'
         attn_params['default_target'] = attn_default_target
+        attn_params['device'] = vis_device
         motion_params = MOTION_PARAMS
         motion_params['weight'] = 10.0
         attn_params['motion_params'] = motion_params
@@ -243,8 +245,8 @@ class PrereachingReflex:
             self.controller.add_controller(subtree_type='legs', **self.noise_params["legs"])
         
 
-    def step(self, obs: NDArray) -> NDArray:
-        sampled_tgt = self._scheduler(obs)
+    def step(self, img_left: NDArray, img_right: NDArray) -> NDArray:
+        sampled_tgt = self._scheduler(img_left, img_right)
         if sampled_tgt is not None:
             for (target, s_tgt) in zip(self.targets.values(), sampled_tgt):
                 target.xpos = s_tgt

@@ -136,6 +136,10 @@ def get_path(path_name: str) -> ToysPath:
         path = TORSO_PATH
     elif path_name in ["eye", "supine"]:
         path = EYE_PATH
+    elif path_name in ["test",]:
+        path = TEST_PATH
+    elif path_name in ["example",]:
+        path = EXAMPLE_PATH
     else:
         raise ValueError(f"Unknown path name: {path_name}")
     
@@ -144,16 +148,16 @@ def get_path(path_name: str) -> ToysPath:
 
 TORSO_PATH = dict(
     points=[
-        MidPointR(time=(1,3), wait=(0,1), offset=MidPointR._Offset(min=(-0.1,-0.1,0.1), max=(0.1,0.1,0.3)), check_collision=False),
-        MidPointR(time=(1,3), wait=(0,1), offset=MidPointR._Offset(min=(0.3,0.1,0.0), max=(0.5,0.3,0.2)), check_collision=False),
-        MidPointR(time=(1,3), wait=(0,1), offset=MidPointR._Offset(min=(0.2,-0.1,0.0), max=(0.3,0.1,0.2)), check_collision=True),
+        MidPointR(time=(3,7), wait=(0,3), offset=MidPointR._Offset(min=(-0.1,-0.1,0.1), max=(0.1,0.1,0.3)), check_collision=False),
+        MidPointR(time=(3,7), wait=(0,3), offset=MidPointR._Offset(min=(0.3,0.1,0.0), max=(0.5,0.3,0.2)), check_collision=False),
+        MidPointR(time=(3,7), wait=(0,3), offset=MidPointR._Offset(min=(0.2,-0.1,0.0), max=(0.3,0.1,0.2)), check_collision=True),
         OscillationR(
-            rotation=OscillationR._Rotation(amplitude=(0, np.pi/3), frequency=(1, 6), time=(2, 3)),
-            linear=OscillationR._Linear(amplitude=(0.05, 0.15), frequency=(1, 3), time=(2, 3), xz_vel_noise=(0, 0.2)),
+            rotation=OscillationR._Rotation(amplitude=(0, np.pi/3), frequency=(1, 6), time=(6, 10)),
+            linear=OscillationR._Linear(amplitude=(0.05, 0.15), frequency=(1, 3), time=(6, 10), xz_vel_noise=(0, 0.2)),
             check_collision=True
         ),
-        MidPointR(time=(1,3), wait=(0,1), offset=MidPointR._Offset(min=(0.3,0.1,0.0), max=(0.5,0.3,0.2)), check_collision=False),
-        MidPointR(time=(1,3), wait=(0,1), offset=MidPointR._Offset(min=(-0.1,-0.1,0.1), max=(0.1,0.1,0.3)), check_collision=False),
+        MidPointR(time=(3,7), wait=(0,3), offset=MidPointR._Offset(min=(0.3,0.1,0.0), max=(0.5,0.3,0.2)), check_collision=False),
+        MidPointR(time=(3,7), wait=(0,3), offset=MidPointR._Offset(min=(-0.1,-0.1,0.1), max=(0.1,0.1,0.3)), check_collision=False),
     ],
     offset_body="upper_body",
     time_between_motions=3
@@ -161,16 +165,46 @@ TORSO_PATH = dict(
 
 EYE_PATH = dict(
     points=[
-        MidPointR(time=(1,3), wait=(0,1), offset=MidPointR._Offset(min=(-0.1,-0.1,0.1), max=(0.1,0.1,0.3)), check_collision=False),
-        MidPointR(time=(1,3), wait=(0,1), offset=MidPointR._Offset(min=(0.3,0.1,0.0), max=(0.5,0.3,0.2)), check_collision=False),
-        MidPointR(time=(1,3), wait=(0,1), offset=MidPointR._Offset(min=(0.2,-0.1,0), max=(0.3,0.1,0)), check_collision=True),
+        MidPointR(time=(1,5), wait=(0, 3), offset=MidPointR._Offset(min=(-0.1,-0.1,0.1), max=(0.1,0.1,0.3)), check_collision=False),
+        MidPointR(time=(3,10), wait=(0,3), offset=MidPointR._Offset(min=(0.3,0.1,0.0), max=(0.5,0.3,0.2)), check_collision=False),
+        MidPointR(time=(3,10), wait=(0,3), offset=MidPointR._Offset(min=(0.2,-0.1,0), max=(0.3,0.1,0)), check_collision=True),
         OscillationR(
-            rotation=OscillationR._Rotation(amplitude=(0, np.pi/3), frequency=(1, 6), time=(2, 3)),
-            linear=OscillationR._Linear(amplitude=(0.05, 0.15), frequency=(1, 3), time=(2, 3), xz_vel_noise=(0, 0.2)),
+            rotation=OscillationR._Rotation(amplitude=(0, np.pi/3), frequency=(1, 6), time=(3, 7)),
+            linear=OscillationR._Linear(amplitude=(0.05, 0.15), frequency=(1, 3), time=(3, 7), xz_vel_noise=(0, 0.2)),
             check_collision=True
         ),
-        MidPointR(time=(1,3), wait=(0,1), offset=MidPointR._Offset(min=(0.3,0.1,0.0), max=(0.5,0.3,0.2)), check_collision=False),
-        MidPointR(time=(1,3), wait=(0,1), offset=MidPointR._Offset(min=(-0.1,-0.1,0.1), max=(0.1,0.1,0.3)), check_collision=False),
+        MidPointR(time=(3,10), wait=(0,3), offset=MidPointR._Offset(min=(0.3,0.1,0.0), max=(0.5,0.3,0.2)), check_collision=False),
+        MidPointR(time=(3,10), wait=(0,3), offset=MidPointR._Offset(min=(-0.1,-0.1,0.1), max=(0.1,0.1,0.3)), check_collision=False),
+    ],
+    offset_body="left_eye",
+    time_between_motions=3
+)
+
+TEST_PATH = dict(
+    points=[
+        MidPointR(time=(1,1), wait=(0,0), offset=MidPointR._Offset(min=(-0.1,-0.1,0.1), max=(0.1,0.1,0.3)), check_collision=False),
+        MidPointR(time=(2,2), wait=(0,0), offset=MidPointR._Offset(min=(0.3,0.1,0.0), max=(0.5,0.3,0.2)), check_collision=False),
+        MidPointR(time=(2,2), wait=(0,0), offset=MidPointR._Offset(min=(0.2,-0.1,0), max=(0.3,0.1,0)), check_collision=True),
+        MidPointR(time=(2,2), wait=(0,0), offset=MidPointR._Offset(min=(0.3,0.1,0.0), max=(0.5,0.3,0.2)), check_collision=False),
+        MidPointR(time=(2,2), wait=(0,0), offset=MidPointR._Offset(min=(-0.1,-0.1,0.1), max=(0.1,0.1,0.3)), check_collision=False),
+    ],
+    offset_body="left_eye",
+    time_between_motions=3
+)
+
+
+EXAMPLE_PATH = dict(
+    points=[
+        MidPointR(time=(1,1), wait=(0,0), offset=MidPointR._Offset(min=(-0.1,-0.1,0.1), max=(0.1,0.1,0.3)), check_collision=False),
+        MidPointR(time=(2,5), wait=(0,0), offset=MidPointR._Offset(min=(0.3,0.1,0.0), max=(0.5,0.3,0.2)), check_collision=False),
+        MidPointR(time=(2,5), wait=(0,0), offset=MidPointR._Offset(min=(0.2,-0.1,0), max=(0.3,0.1,0)), check_collision=True),
+        OscillationR(
+            rotation=OscillationR._Rotation(amplitude=(0, np.pi/3), frequency=(1, 4), time=(3, 7)),
+            linear=OscillationR._Linear(amplitude=(0.05, 0.15), frequency=(1, 3), time=(3, 7), xz_vel_noise=(0, 0.2)),
+            check_collision=True
+        ),
+        MidPointR(time=(2,5), wait=(0,0), offset=MidPointR._Offset(min=(0.3,0.1,0.0), max=(0.5,0.3,0.2)), check_collision=False),
+        MidPointR(time=(2,5), wait=(0,0), offset=MidPointR._Offset(min=(-0.1,-0.1,0.1), max=(0.1,0.1,0.3)), check_collision=False),
     ],
     offset_body="left_eye",
     time_between_motions=3

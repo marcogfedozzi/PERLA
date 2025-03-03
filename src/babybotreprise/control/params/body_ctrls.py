@@ -201,13 +201,14 @@ WEAK_FP = {
 }
 
 LAX_FP = {
-    'head': {'misalignment':   {'k': 100, 's': 0.5, 'pow': 2},
-            'orientation':     {'k': 10, 's': 0.3, 'pow': 2, 'frame': None},}, 
-    'eyes': {'misalignment':   {'k': 500, 's': 1.0, 'pow': 1},
-            'viscosity':       {'k': [0,40]}}, 
-    'arms': {'translation':    {'k': 3, 's': 0.1, 'max': 10, 'pow': 2},
-            'misalignment':    {'k': 5, 's': 1, 'pow': 2, 'radii': [0.1, 0.3]},
-            'viscosity':       {'k': 0.2}}
+    'head': {'misalignment':   {'k': 10, 's': 0.5, 'pow': 2},
+            'orientation':     {'k': 10, 's': 0.3, 'pow': 2, 'frame': None}, 
+            'viscosity':       {'k': [0, 30]}},
+    'eyes': {'misalignment':   {'k': 30, 's': 1.0, 'pow': 1},
+            'viscosity':       {'k': [0,30]}}, 
+    'arms': {'translation':    {'k': 1, 's': 0.1, 'max': 10, 'pow': 1},
+            'misalignment':    {'k': 2, 's': 1, 'pow': 2, 'radii': [0.1, 0.3]},
+            'viscosity':       {'k': 5}}
 }
 
 # JP values: constraint values from MuJoCo API
