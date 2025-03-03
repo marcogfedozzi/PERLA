@@ -37,22 +37,23 @@ class TargetScheduler:
 	def reset(self):
 		self._caller.reset()
 
-	def __call__(self, obs) -> NDArray | None:
+	def __call__(self, *args, **kwargs) -> NDArray | None:
 
 		out = None
 
 		if self._caller():
-			out = self._exec(obs)
+			out = self._exec(*args, **kwargs)
 			self._caller.reset()
 
-		self._update(obs)
+		self._update(*args, **kwargs)
 		return out
 	
-	def _exec(self, obs) -> NDArray: 
+	def _exec(self, *args, **kwargs) -> NDArray: 
 		pass
 
-	def _update(self, obs):
+	def _update(self, *args, **kwargs):
 		pass
+
 
 
 class AttentionTargetScheduler(TargetScheduler):
@@ -71,12 +72,15 @@ class AttentionTargetScheduler(TargetScheduler):
 			orientation_params=ORIENTATION_PARAMS,
 			motion_params=MOTION_PARAMS,
 			recurrent_suppression_params=REC_SUPP_PARAMS,
-			saliency_suppression_params=SALIENCY_SUPPRESSION_PARAMS,):
+			saliency_suppression_params=SALIENCY_SUPPRESSION_PARAMS,
+			device: str = "cpu"):
 		
 		super().__init__(env, period=period, dist_args=dist_args)
  
 
-		device = "cuda" if torch.cuda.is_available() else "cpu"
+		#device = "cuda" if torch.cuda.is_available() else "cpu"
+
+		self.device = device
 		self.is_logpolar = env.VisionClass == LogPolarVision
 		self.vision_params = env.vision_params
 		self.default_target = me_utils.body_pos_to_world(self.env.data, default_target, self.env.model.body('upper_body').id)
@@ -118,7 +122,7 @@ class AttentionTargetScheduler(TargetScheduler):
 		self.superimg = None
 
 	
-	def _exec(self, obs) -> NDArray:
+	def _exec(self, *args, **kwargs) -> NDArray:
 		"""Use V1SH to find the most salient point in the dominant eye's view, then return its 3D position.
 		
 		This function returns a valid result only every 'period' seconds; otherwise returns None.
@@ -152,10 +156,10 @@ class AttentionTargetScheduler(TargetScheduler):
 		
 		return point
 
-	def _update(self, obs):
+	def _update(self, img_left, img_right):
 		"""Set te current observation as the previous image in the V1HS system."""
 		
-		img = obs[self.dominant_eye]
+		img = img_left if "left" in self.dominant_eye else img_right
 
 		if self.n_steps % self.uens != 0:
 			self.v1hs.set_previous_image(img)
@@ -170,12 +174,18 @@ class AttentionTargetScheduler(TargetScheduler):
 
 			if indexes.shape[0] > 0:
 				_, point = self.env.vision.get_3D_point(indexes[0,0], indexes[0,1], self.dominant_eye)
+				point = self._bind_point(point)
 				self.attn_win.append(point)
 			
 		self.v1hs.set_previous_image(img)
 		
-
 		self.n_steps = 1
+	
+	def reset(self):
+		super().reset()
+		self.v1hs.reset()
+		self.attn_win.clear()
+		self.n_steps = 0
 
 class RandomTargetScheduler(TargetScheduler):
 	def __init__(self, env: MIMoCustomEnv,
@@ -196,7 +206,7 @@ class RandomTargetScheduler(TargetScheduler):
 		self.rng = np.random.default_rng(seed)
 
 	
-	def _exec(self, obs) -> NDArray:
+	def _exec(self, *args) -> NDArray:
 		"""Return a random target within the workspace.
 		The target is generated in the spherical segment starting from the center and with the 
 		given aperture and radius.
@@ -241,20 +251,20 @@ class RandAttnTargetScheduler(TargetScheduler):
 		self.rand = RandomTargetScheduler(env, period=period, dist_args=dist_args, **rand_params)
 		self.attn = AttentionTargetScheduler(env, period=period, dist_args=dist_args, **attn_params)
 
-	def _exec(self, obs) -> NDArray:
+	def _exec(self, *args, **kwargs) -> NDArray:
 		"""Return a random target within the workspace with probability p, otherwise return the most salient point.
 		
 		This function returns a valid result only every 'period' seconds; otherwise returns None.
 		"""
 
 		if np.random.rand() < self.p:
-			return self.rand._exec(obs)
+			return self.rand._exec(*args, **kwargs)
 		else:
-			return self.attn._exec(obs)
+			return self.attn._exec(*args, **kwargs)
 	
-	def _update(self, obs):
-		self.rand._update(obs)
-		self.attn._update(obs)
+	def _update(self, *args, **kwargs):
+		self.rand._update(*args, **kwargs)
+		self.attn._update(*args, **kwargs)
 
 class ComplexTargetScheduler(TargetScheduler):
 	"""
@@ -291,47 +301,51 @@ class ComplexTargetScheduler(TargetScheduler):
 		self.attn = AttentionTargetScheduler(env, period=period, dist_args=dist_args, **attn_params)
 
 
-	def _exec(self, obs) -> NDArray:
+	def _exec(self, *args, **kwargs) -> NDArray:
 
 		foo = random.choices(self._foos, weights=self.weights)[0]
-		return foo(obs)
+		return foo(*args, **kwargs)
 
-	def _update(self, obs):
-		self.rand._update(obs)
-		self.attn._update(obs)
+	def _update(self, *args, **kwargs):
+		self.rand._update(*args, **kwargs)
+		self.attn._update(*args, **kwargs)
 	
-	def _get_single_attention_target(self, obs) -> NDArray:
+	def _get_single_attention_target(self, *args, **kwargs) -> NDArray:
 		"""Get a single target from the attention system and tile it to match the number of controllers."""
 
 		logging.debug("Attention") # DEBUG
 
-		return np.tile(self.attn._exec(obs), (self.num_controllers, 1))
+		return np.tile(self.attn._exec(*args, **kwargs), (self.num_controllers, 1))
 	
-	def _get_single_random_target(self, obs) -> NDArray:
+	def _get_single_random_target(self, *args, **kwargs) -> NDArray:
 		"""Get a single target from the random system and tile it to match the number of controllers."""
 
 		logging.debug("Random") # DEBUG
-		return np.tile(self.rand._exec(obs)[0], (self.num_controllers, 1)) # get only one point from the N generated
+		return np.tile(self.rand._exec(*args, **kwargs)[0], (self.num_controllers, 1)) # get only one point from the N generated
 	
-	def _get_multiple_random_targets(self, obs) -> NDArray:
+	def _get_multiple_random_targets(self, *args, **kwargs) -> NDArray:
 		"""Get N random targets from the random system."""
 
 		logging.debug("Multiple Random") # DEBUG
-		return self.rand._exec(obs)
+		return self.rand._exec(*args, **kwargs)
 	
-	def _get_first_attn_then_rand(self, obs) -> NDArray:
+	def _get_first_attn_then_rand(self, *args, **kwargs) -> NDArray:
 		"""Get the first target from the attention system and the rest from the random system."""
 
 		logging.debug("Attn+Rand") # DEBUG
 		out = np.zeros((self.num_controllers, 3), dtype=np.float64)
-		out[0] = self.attn._exec(obs)
-		out[1:] = self.rand._exec(obs)[1:]
+		out[0] = self.attn._exec(*args, **kwargs)
+		out[1:] = self.rand._exec(*args, **kwargs)[1:]
 		
 		return out
 	
-	def _get_fixed_target(self, obs) -> NDArray:
+	def _get_fixed_target(self, *args, **kwargs) -> NDArray:
 		"""Get a fixed target."""
 
 		logging.debug("Fixed")
 		return np.tile(self.fixed_tgt_pos, (self.num_controllers, 1))
 	
+	def reset(self):
+		super().reset()
+		self.rand.reset()
+		self.attn.reset()

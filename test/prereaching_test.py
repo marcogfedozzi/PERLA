@@ -1,58 +1,45 @@
+
+import hydra
+from omegaconf import DictConfig, OmegaConf
+import random
+import torch
+import os
+import logging
+import torchrl.envs
+from tqdm import tqdm
+
 import gymnasium as gym
 import numpy as np
+from matplotlib import pyplot as plt
+
+from tensordict import TensorDict
+from tensordict.nn import TensorDictModule
+
+import torchrl
+from torchrl.data import TensorDictReplayBuffer, ReplayBuffer, LazyMemmapStorage, TED2Flat
+from torchrl.collectors import SyncDataCollector
+from torchrl.envs import GymEnv, TransformedEnv, ToTensorImage, ExcludeTransform
 
 from mimoEnv.envs.custom import MIMoCustomEnv
 
 import babybotreprise as bbr
-from babybotreprise.reflexes.prereaching import PrereachingReflex
-from babybotreprise.reflexes.grasp import GraspReflex
-
-from babybotreprise.visualizers.attention_vis import AttentionVisualizer
+from babybotreprise.actors import ReflexivePolicy
 from babybotreprise.vision.utils import VisionParams
+from babybotreprise.touch.utils import TouchParams
 
-from mimoEnv.scene_composition import SceneComposer
+from babybotreprise.envs import MIMoToysEnv
+from babybotreprise.visualizers import AttentionVisualizer
 from babybotreprise.control.utils import IndexGetter
-from mimoEnv.utils import body_pos_to_world
-
-import cv2 as cv
-import matplotlib.pyplot as plt
-
-MIMo_VERSION = "v1"
-
-if MIMo_VERSION == "v2":
-	from mimoEnv.envs.custom import TOUCH_PARAMS_V2 as TOUCH_PARAMS
-else:
-	from mimoEnv.envs.custom import TOUCH_PARAMS
-
-if MIMo_VERSION == "v2":
-	from mimoEnv.envs.custom import TOUCH_PARAMS_V2 as TOUCH_PARAMS
-	from mimoEnv.envs.custom import L_CLOSED_HAND_V2 as L_CLOSED_HAND
-	from mimoEnv.envs.custom import L_OPEN_HAND_V2 as L_OPEN_HAND
-	from mimoEnv.envs.custom import L_REST_HAND_V2 as L_REST_HAND
-	from mimoEnv.envs.custom import R_CLOSED_HAND_V2 as R_CLOSED_HAND
-	from mimoEnv.envs.custom import R_OPEN_HAND_V2 as R_OPEN_HAND
-	from mimoEnv.envs.custom import R_REST_HAND_V2 as R_REST_HAND
-
-else:
-	from mimoEnv.envs.custom import TOUCH_PARAMS
-	from mimoEnv.envs.custom import L_CLOSED_HAND
-	from mimoEnv.envs.custom import L_OPEN_HAND
-	from mimoEnv.envs.custom import L_REST_HAND
-	from mimoEnv.envs.custom import R_CLOSED_HAND
-	from mimoEnv.envs.custom import R_OPEN_HAND
-	from mimoEnv.envs.custom import R_REST_HAND
 
 
 np.set_printoptions(precision=3, threshold=10000, linewidth=1000, suppress=False)
 
-IS_LOGPOLAR 	= True
-IS_LOWRES 		= True
-SHOW_ATTENTION 	= True
+SHOW_ATTENTION 	= False
 _PLOT_JOINT_OPTS = ['qpos', 'qvel', 'qacc', 'ctrl']
 
-RECORD_VIDEO 	= False
-if RECORD_VIDEO:
-	import cv2
+RECORD_VIDEO 	= True
+if RECORD_VIDEO or SHOW_ATTENTION:
+	import cv2 as cv
 
 rand_gen = False
 
@@ -62,24 +49,66 @@ rand_gen = False
 #		  trying to reach for it. I could simply multiply the control values by a constant (<1) with each timestep (with a lower limit, do not let it
 #		  reach 0)
 
-def main():
+@hydra.main(version_base="1.3.2", config_path="../config/dataset", config_name="default")
+def main(cfg: DictConfig):
 
-	np.random.seed(0)
+	np.random.seed(cfg.simulation.seed)
+	torch.manual_seed(cfg.simulation.seed)
+	random.seed(cfg.simulation.seed)
 
 	bbr.utils.set_logging()
 
-	MIMo_POSE = bbr.control.params.body_poses.get_pose("supine")
-	MIMo_CTRL = bbr.control.params.body_ctrls.get_ctrl(ctrl_field_p="lax", ctrl_joint_p="weak", ctrl_noise_p=None)
-	TOYS_PATH = bbr.control.params.toys_path.get_path("supine")
+	# -- Environment -- #
+
+	vision_params = VisionParams(**dict(cfg.env.vision))
+	touch_params = TouchParams(cfg.env.version)
+
+	env: MIMoToysEnv = TransformedEnv(
+			GymEnv("MIMoToysEnv-v0",
+				init_pose=cfg.env.pose,
+				toys_path=cfg.env.toys_path,
+				vision_params=vision_params.params, 
+				vision_class=vision_params.vision_class, 
+				proprio_params={'components': cfg.env.proprio}, 
+				touch_params=touch_params.params,
+				render_mode="rgb_array",
+				scene_params=dict(cfg.scene),
+				is_toy_control_active=True,
+				goals_in_observation=False,
+				toys_return_to_start_time=cfg.env.toys_return_to_start_time,),
+			ToTensorImage(from_int=True, 
+				 in_keys=["eye_left", "eye_right"], 
+				 out_keys=["eye_left_trsf", "eye_right_trsf"],
+				 dtype=torch.float32)
+	)
+	env: GymEnv
+	env.set_seed(cfg.simulation.seed)
+	env: MIMoCustomEnv
+
+	# -- Reflexive Policy -- #
+
+	policy: bbr.actors.reflexes.ReflexivePolicy = TensorDictModule(
+		ReflexivePolicy(env,
+			cfg.prereaching_reflex, cfg.env.control, cfg.grasp_reflex, 
+			vision_params, touch_params, 
+			vis_device=torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
+		),
+		in_keys=["eye_left_trsf", "eye_right_trsf"],
+		out_keys=["action"]
+	)
+
+	# -- Init Env -- #
+
+	with env.set_toy_control(False):
+		td: TensorDict = env.rollout(cfg.simulation.n_pre_steps)
 
 
 	PLOT_JOINTS = 'none' #'qpos'
-
 	if PLOT_JOINTS in _PLOT_JOINT_OPTS:
 		target_joint_values = {}
 		if PLOT_JOINTS == 'qpos':
 			from babybotreprise.visualizers.joint_plot import QposJointPlotter as QJointPlotter
-			target_joint_values=MIMo_POSE.target_joint_posture
+			target_joint_values=env.target_joint_posture
 		elif PLOT_JOINTS == 'qvel':
 			from babybotreprise.visualizers.joint_plot import QvelJointPlotter as QJointPlotter
 		elif PLOT_JOINTS == 'qacc':
@@ -89,83 +118,10 @@ def main():
 	else:
 		PLOT_JOINTS = None
 
-	scene_composer = SceneComposer(mimo_version=MIMo_VERSION, room_size_min=[1, 1, 0.7], room_size_max=[2, 2, 1.5], 
-								toys_num_range=[5, 10], toy_area_frustum_deg=40, toy_distance_range=[0.2, 0.6], 
-								toy_z_max=0.3, toy_scale_range=[0.015, 0.03],
-								init_mimo_pos=MIMo_POSE.init_xpos, init_mimo_quat=MIMo_POSE.init_xquat,
-								locked_position=MIMo_POSE.locked)
-	
-	
-	if rand_gen:
-		scene_composer.make_scene()
-		scene_composer.write_scene_file()
-	else:
-		scene_composer.read_scene_file()
-
-	num_toys = scene_composer.num_toys
-
-	assert num_toys > 0, "No toys in scene!"
-
-	vision_params = VisionParams(is_logpolar=IS_LOGPOLAR, is_lowres=IS_LOWRES)
-
-	env: MIMoCustomEnv = gym.make("MIMoCustom-v0", model_path=scene_composer.output_scene_file, 
-				vision_params=vision_params.params, vision_class=vision_params.vision_class, 
-				proprio_params={'components': ['torque',]}, 
-				touch_params=TOUCH_PARAMS,
-				render_mode="rgb_array" if RECORD_VIDEO else "human",
-				initial_qpos=MIMo_POSE.fixed_joint_posture,
-				)
-
-	_ = env.reset()
-
-
-	N_PRE_STEPS = 0 #200
-	N_STEPS = 10000
-
-
-	# Get simulation to stable point
-	for i in range(N_PRE_STEPS):
-		env.step(np.zeros(env.action_space.shape))
-
-	prereach_reflex = PrereachingReflex(env, 
-						head_target_name='head_target',
-						left_hand_target_name='hand_target',
-						right_hand_target_name='hand_target_1', 
-						handedness='both', dominant_eye='left', scheduler_type='complex',
-						hand_obstacle_names=['left_upper_leg', 'right_upper_leg', 'left_lower_leg', 'right_lower_leg', 'lower_body'],
-						complex_sched_weights=np.array([0.95,0.05,0.0,0,0]),
-						#complex_sched_weights=np.array([0.0,0.0,0.0,0,1]), fixed_target_pos=body_pos_to_world(env.data, [0.15, -0.05, 0.1], env.model.body('upper_body').id),
-						period=0.1, dist_args=dict(a=3, b=3),
-						reference_qpos=MIMo_POSE.target_joint_posture,
-						noise_params=MIMo_CTRL.noise_params,
-						field_params=MIMo_CTRL.field_params, 
-						joint_ctrl_params=MIMo_CTRL.joint_ctrl_params,
-						vision_params=vision_params
-					)
-
-	grasp_reflex_l = GraspReflex(env, "left_hand", 
-					contact_force_threshold=0.1, contact_disp_threshold=0.003,
-					palm_contact_time_threshold=0.1, finger_contact_time_threshold=1.0,
-					close_velocity=1, open_velocity=1, rest_velocity_coef=1.0)
-	grasp_reflex_l.store_rest_pose(L_REST_HAND)
-	grasp_reflex_l.store_open_pose(L_OPEN_HAND)
-	grasp_reflex_l.store_close_pose(L_CLOSED_HAND)
-	
-	grasp_reflex_r = GraspReflex(env, "right_hand", 
-					contact_force_threshold=0.1, contact_disp_threshold=0.003,
-					palm_contact_time_threshold=0.1, finger_contact_time_threshold=1.0,
-					close_velocity=1, open_velocity=1, rest_velocity_coef=1.0)
-	grasp_reflex_r.store_rest_pose(R_REST_HAND)
-	grasp_reflex_r.store_open_pose(R_OPEN_HAND)
-	grasp_reflex_r.store_close_pose(R_CLOSED_HAND)
-
-
-	toy_ctrl = bbr.control.AutonomousMocapControl(env, "toy_mocap", "toy_ctrl", 
-											   num_toys=num_toys, time_between_motions=TOYS_PATH.time_between_motions,
-											   offset_body=TOYS_PATH.offset_body, path_points=TOYS_PATH.points,
-											)
-
-	visualizer = AttentionVisualizer(env.vision, prereach_reflex._scheduler.attn.v1hs, normalization_thresh=0)
+	if SHOW_ATTENTION:
+		visualizer = AttentionVisualizer(env.vision, policy.prereach_reflex._scheduler.attn.v1hs, 
+								  normalization_thresh=0, vis_type="rect")
+		plt.show(block=False)
 
 	if PLOT_JOINTS:
 		jnt_plotter = QJointPlotter(env, 
@@ -174,45 +130,50 @@ def main():
 							#joint_list=MIMo_POSE.target_joint_posture.keys(), check_constraints=False), 
 						target_joint_values=target_joint_values, rangelim=30.0)
 
-	
-	
-	obs, reward, done, trunc, info = env.step(np.zeros(env.action_space.shape))
-
-
-	toy_ctrl.start()
-
 	imgs = []
 
 	indexes = IndexGetter(env.model)(subtree_type='head')
 
-	for i in range(N_STEPS):
+	td = td[-1]
 
-		toy_ctrl.step()
+	env: MIMoCustomEnv
 
-		ctrl = prereach_reflex.step(obs)
+	logging.info("Starting simulation...")
 
-		ctrl += grasp_reflex_l.step()
-		ctrl += grasp_reflex_r.step()
+	for i in range(cfg.simulation.n_steps):
 
-		obs, reward, done, trunc, info = env.step(ctrl)
+		td_waction = policy(td)
 
-		#print(ctrl[indexes['actuator_ids']])
+		# td_waction: TensorDict = td.copy()
+		# td_waction["action"] = torch.zeros(env.action_spec.shape)
+		stepped_td = env.step(td_waction)
+
+		if stepped_td["next", "truncated"]:
+			td = env.reset()
+			with env.set_toy_control(False):
+				td = env.rollout(cfg.simulation.n_pre_steps)[-1]
+			
+			policy.prereach_reflex._scheduler.reset()
+		else:
+			td = torchrl.envs.step_mdp(stepped_td)
 
 		if PLOT_JOINTS:
 			jnt_plotter.plot()
 			plt.show(block=False)
 
-		if SHOW_ATTENTION and len(prereach_reflex._scheduler.attn.attn_win) > 0:
-			point = np.median(prereach_reflex._scheduler.attn.attn_win, axis=0)
+		if SHOW_ATTENTION and len(policy.prereach_reflex._scheduler.attn.attn_win) > 0:
+			#point = np.median(policy.prereach_reflex._scheduler.attn.attn_win, axis=0)
+			point = policy.prereach_reflex.targets["head"].xpos
 			indexes = env.vision.get_2d_from_3d(point, 'eye_left')
-			superimg = prereach_reflex._scheduler.attn.superimg
-			visualizer.show(obs, superimg, 'eye_left', indexes, vis_type="rect")
-			
-			cv.waitKey(1)
+			superimg = policy.prereach_reflex._scheduler.attn.superimg
+
+			visualizer.show(td["eye_left_trsf"], superimg, "eye_left", indexes)
+			plt.show(block=False)
+			plt.pause(1e-4)
 
 		if RECORD_VIDEO:
 			img = env.render()
-			img_bgr = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
+			img_bgr = cv.cvtColor(img, cv.COLOR_RGB2BGR)
 			imgs.append(img_bgr)
 	
 		else:
@@ -221,8 +182,8 @@ def main():
 	if RECORD_VIDEO:
 		print("Saving video recording...")
 		# Define the codec and create a VideoWriter object
-		fourcc = cv2.VideoWriter_fourcc(*'mp4v')
-		out = cv2.VideoWriter('output.mp4', fourcc, 60.0, (imgs[0].shape[1], imgs[0].shape[0]))
+		fourcc = cv.VideoWriter_fourcc(*'mp4v')
+		out = cv.VideoWriter('output.mp4', fourcc, int(1/env.dt), (imgs[0].shape[1], imgs[0].shape[0]))
 
 		# Write the frames to the video file
 		for img in imgs:

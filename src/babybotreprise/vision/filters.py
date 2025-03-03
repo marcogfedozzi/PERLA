@@ -15,6 +15,7 @@ from typing import Callable, Tuple
 from babybotreprise.vision.types import GaussParams, DoGParams, GaborParams, GaussParams
 
 from math import ceil
+import math
 
 class GaussianMeta(object):
     def __init__(self, *args: Any, device: str = 'cpu', dtype: torch.dtype = torch.float32, normalized: bool = True, **kwargs: Any) -> Any:
@@ -172,6 +173,9 @@ class DoGFilter_SingleOpponent_SplitChannels(GaussianMeta, torch.nn.Conv2d):
         # stringify out to 2D, multiply by M, then reshape back to 3D
         out = torch.matmul(self.M, out.view((out.shape[-3], -1))).view((-1, out.shape[-2], out.shape[-1])) # [1,4,H,W]
         return out
+    
+    def names(self):
+        return "(r+ g-)", "(g+ r-)", "(b+ y-)", "(y+ b-)"
 
 def _get_kernel_bank(kernel_params: GaussParams | GaborParams, kernel_getter: Callable,
                     device: str | torch.device = "cpu", dtype: torch.dtype = torch.float32):
@@ -258,6 +262,10 @@ class ChromaFilter(nn.Module):
 
         return chroma_img
     
+    @property
+    def filter_names(self) -> Tuple[str]:
+        return self._dog_filter.names()
+    
 class OrientationFilter(nn.Module):
     @classmethod
     def _wrap_cv_getter(cls, foo: Callable, **kwargs):
@@ -291,6 +299,8 @@ class OrientationFilter(nn.Module):
 
         self.weight = weight
         self.device = torch.device(device)
+
+        self.thetas = params['theta']
     
     def forward(self, img) -> Any:
         """
@@ -307,6 +317,10 @@ class OrientationFilter(nn.Module):
         #       f"Min: {torch.amin(orientation_img.view((orientation_img.shape[0], -1)), dim=1)}")
 
         return orientation_img
+
+    @property
+    def filter_names(self) -> Tuple[str]:
+        return [f"{int(x*len(self.thetas)/math.pi)}/{len(self.thetas)} pi"  for x in self.thetas]
     
 class RecurrentSuppressionFilter(nn.Module):
     def __init__(self, params: DoGParams, 
@@ -344,6 +358,10 @@ class MotionFilter(nn.Module):
             size=(h,w), mode='bilinear', align_corners=False).squeeze(0) # [1, h, w]
         
         return self.weight * motion_img
+
+    @property
+    def filter_names(self) -> Tuple[str]:
+        return "t - (t-1)",
     
 
 class SaliencyFilter(nn.Module):

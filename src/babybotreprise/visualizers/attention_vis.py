@@ -4,64 +4,146 @@ from numpy.typing import NDArray
 from babybotreprise.vision.v1sh import V1SH
 from mimoVision.vision import LogPolarVision
 
-from math import ceil
+from math import ceil, floor, sqrt
+from matplotlib import pyplot as plt
+from matplotlib.image import AxesImage
+
+import torch
+from functools import partial
+from typing import List
 
 class AttentionVisualizer:
 
-    def __init__(self, mimo_vision, v1sh, shape=(256, 256), normalization_thresh=2e-2):
+    def __init__(self, mimo_vision, v1sh, shape=(256, 256), normalization_thresh=2e-2, vis_type="all"):
         self.mimo_vision = mimo_vision
         self.v1sh: V1SH = v1sh
         self.shape = shape
         self.norm_thresh = normalization_thresh
         self.min_i = 0
         self.max_i = 1
-    
-    def show(self, obs, superimg, dominant_eye, indexes, vis_type="all"):
+
+        self.vis_dict = self._get_vistypes(vis_type)
+
+        assert any(self.vis_dict.values()), f"No known visualizations selected, got {vis_type}"
+
+        self.figs, self.axes, self.ims = self._get_axes()
+
+        self._x = np.arange(self.shape[0])
+        self._y = np.arange(self.shape[1])
+
+    def _get_vistypes(self, vis_type):
+        vis_type = set(np.atleast_1d(vis_type))
+        vis_dict = {k: False for k in ["rect", "chroma", "orientation", "motion", "multi", "multirect"]}
+
+        if vis_type & {"all", "rect", "rectangles"}:
+            vis_dict["rect"] = True
+
+        if vis_type & {"all", "chroma"}:
+            vis_dict["chroma"] = True
+
+        if vis_type & {"all", "orientation"}:
+            vis_dict["orientation"] = True
+
+        if vis_type & {"all", "motion"}:
+            vis_dict["motion"] = True
+
+        if vis_type & {"multi"}:
+            vis_dict["multi"] = True
+
+        if vis_type & {"multirect"}:
+            vis_dict["multirect"] = True
+
+        return vis_dict
+
+    def _get_axes(self):
+        figs, axes, ims = {}, {}, {}
+        
+        if self.vis_dict["rect"]:
+            figs["rect"], axes["rect"] = plt.subplots(1, 1)
+            figs["rect"].suptitle('rectangles')
+
+        def _set_axes(name, channels, ax_names):
+            r = floor(sqrt(channels))
+            c = ceil(channels / r)
+
+            figs[name], axes[name] = plt.subplots(r, c)
+            figs[name].suptitle(name)
+
+            axes[name] = np.atleast_1d(axes[name])
+
+            for i, a in enumerate(axes[name].flatten()):
+                if i >= channels:
+                    a.axis('off')
+                    continue
+                a.set_xticks([])
+                a.set_yticks([])
+                a.set_title(ax_names[i])
+
+        if self.vis_dict["chroma"]:
+            _set_axes("chroma", self.v1sh.chroma_channels, self.v1sh.chroma_names)
+
+        if self.vis_dict["orientation"]:
+            _set_axes("orientation", self.v1sh.orientation_channels, self.v1sh.orientation_names)
+        
+        if self.vis_dict["motion"]:
+            _set_axes("motion", self.v1sh.motion_channels, self.v1sh.motion_names)
+            
+        if self.vis_dict["multi"]:
+            figs["multi"], axes["multi"] = plt.subplots(1, 1)
+            figs["multi"].suptitle('multi')
+
+        
+        if self.vis_dict["multirect"]:
+            figs["multirect"], axes["multirect"] = plt.subplots(1, 1)
+            figs["multirect"].suptitle('multirect')
+
+        for k in figs.keys():
+            figs[k].tight_layout()
+            axes[k] = np.atleast_1d(axes[k]).flatten()
+            
+            ims[k] = [a.imshow(np.zeros(shape=self.shape, dtype=np.float32), cmap='gray') for a in axes[k]]
+                
+        return figs, axes, ims
+
+    def show(self, img: torch.Tensor, superimg: torch.Tensor, dominant_eye, indexes):
         # img       [ np.uint8 ]
         # superimg  [np.float32]
 
-        _h, _w = obs[dominant_eye].shape[:2]
+        _h, _w = img.shape[:2]
         sh = self.shape[0] / _h
         sw = self.shape[1] / _w 
 
-        img = cv.resize(obs[dominant_eye], self.shape, interpolation=cv.INTER_NEAREST)
+        img = self.v1sh._to_np(img)
+        superimg = self.v1sh._to_np(superimg)
+
+        img = cv.resize(img, self.shape, interpolation=cv.INTER_NEAREST)
         superimg = cv.resize(superimg.astype(np.float32), self.shape, interpolation=cv.INTER_LINEAR)
 
         self.min_i, self.max_i = np.min(superimg), np.max(superimg)
 
-        _f = False
+        if self.vis_dict["rect"]:
+            self.ims["rect"][0].set_data(self._get_rectangles(img, indexes, border_len=11, sh=sh, sw=sw, dominant_eye=dominant_eye))
 
-        if vis_type in ["all", "rect", "rectangles"]:
-            self._show_rectangles(img, indexes, border_len=11, sh=sh, sw=sw, dominant_eye=dominant_eye)
-            _f = True
+        for k in ("chroma", "orientation", "motion"):
+            if self.vis_dict[k]:
+                self._set_ims(getattr(self.v1sh, f"get_{k}")(superimg), k)
 
-        if vis_type in ["all", "chroma"]:
-            self._show_chroma(self.v1sh.get_chroma(superimg), text='(super) Chroma', num=-1)
-            _f = True
-
-        if vis_type in ["all", "orientation"]:
-            self._show_orientation(self.v1sh.get_orientation(superimg), text='(super) Orientation', num=-1)
-            _f = True
+        if self.vis_dict["multi"]:
+            img = self._show_multi(superimg, num=-1)[..., None].repeat(3, axis=2)
+            self.ims["multi"][0].set_array(img)
         
-        if vis_type in ["all", "motion"]:
-            self._show_motion(self.v1sh.get_motion(superimg), text='(super) Motion', num=-1)
-            _f = True
-        
-        if vis_type in ["multi"]:
-            self._show_multi(superimg, text='(super) Multi', num=-1)
-            _f = True
-        
-        if vis_type in ["multirect"]:
-            filtered_img = (img.astype(np.float32) * self._get_single_img(superimg)[..., None]).astype(np.uint8)
-            self._show_rectangles(filtered_img, indexes, border_len=11, sh=sh, sw=sw, dominant_eye=dominant_eye)
-            _f = True
-
-        assert _f, f"Visualization unknown for type: {vis_type}"
+        if self.vis_dict["multirect"]:
+            filtered_img = (img.astype(np.float32) * self._get_single_img(superimg)[..., None])
+            self.ims["multirect"][0].set_array(self._get_rectangles(filtered_img, indexes, border_len=11, sh=sh, sw=sw, dominant_eye=dominant_eye))
 
 
-    def _show_img(self, img, num=0, text="img"):
-        img = img
-        cv.imshow(f'{text}-{num}', cv.resize(cv.cvtColor((img*255).astype(np.uint8)), cv.COLOR_RGB2BGR))
+    def _set_ims(self, img, vis_type):
+        h, w, c = img.shape
+        #img = (img + 1) / 2  # normalize from [-1, 1] to [0, 1]
+        img = self._normalize(img, img.min(), img.max())
+
+        for i in range(c):
+            self.ims[vis_type][i].set_data(img[..., i].astype(np.float32)[..., None].repeat(3, axis=2))
 
     def _get_single_img(self, superimg):
         chroma = self._normalize(self.v1sh.get_chroma(superimg))
@@ -72,95 +154,35 @@ class AttentionVisualizer:
         max_o = np.max(orientation, axis=2)
         max_m = np.max(motion, axis=2)
 
-        return self._normalize(np.maximum(np.maximum(max_c, max_o), max_m))
+        _min = np.min([max_c, max_o, max_m])
+        _max = np.max([max_c, max_o, max_m])
 
-    def _show_multi(self, superimg, num=0, text='multi'):
+        return self._normalize(np.maximum(np.maximum(max_c, max_o), max_m), _min, _max)
+
+    def _show_multi(self, superimg, num=0):
         # create a single 2D img with the max of each channel
 
-        cv.imshow(f'{text}-{num}', self._get_single_img(superimg))
+        return self._get_single_img(superimg)
 
-    def _show_eye(self, obs, left=True):
-        eye = 'left' if left else 'right'
-
-        lpcart = cv.warpPolar(obs[f'eye_{eye}'], (256, 256), (128, 128), 128, 
-                        cv.WARP_INVERSE_MAP+cv.WARP_POLAR_LOG+cv.WARP_FILL_OUTLIERS+cv.INTER_NEAREST)
-
-        cv.imshow(f'eye_{eye}_lp', cv.cvtColor(obs[f'eye_{eye}'], cv.COLOR_RGB2BGR))
-        cv.imshow(f'eye_{eye}_cart', cv.cvtColor(lpcart, cv.COLOR_RGB2BGR))
-
-        return lpcart
-    
-    def _normalize(self, img):
-        _m, _M = self.min_i, self.max_i #img.min(), img.max()
+    def _normalize(self, img, min = None, max = None):
+        _m = min if min is not None else self.min_i
+        _M = max if max is not None else self.max_i
         if _M - _m < self.norm_thresh:
             return np.ones_like(img)*0.5
         
         return (img - _m) / (_M - _m)
 
-    def _show_chroma(self, img, num = 0, text="chroma"):
-        h, w, c = img.shape
-        #img = (img + 1) / 2  # normalize from [-1, 1] to [0, 1]
-        img = self._normalize(img)
-
-        _m, _M = img.min(), img.max()
-        img = (img - _m) / (_M - _m)
-
-        n_rows = 2
-        n_cols = 4
-
-        new_img = np.zeros((n_rows*h, n_cols*w, 1), dtype=np.uint8)
-
-        for i in range(0,n_rows,2):
-            for j in range(n_cols):
-                new_img[i*h:(i+1)*h, j*w:(j+1)*w, 0] = (img[..., j]*255).astype(np.uint8)
-                new_img[(i+1)*h:(i+2)*h, j*w:(j+1)*w, 0] = ((1-img[..., j])*255).astype(np.uint8)
-
-        cv.imshow(f'{text}-{num}', new_img)
-
-    def _show_orientation(self, img, num = 0, text='orientation'):
-
-        h, w, c = img.shape
-        # img = (img + 1) / 2  # normalize from [-1, 1] to [0, 1]
-        img = self._normalize(img)
-
-
-        if c == 1:
-            cv.imshow(f'orientation-{num}', (img[:, :, 0]*255).astype(np.uint8))
-            return
-
-        n_cols = 4
-        n_rows = 2*ceil(c/n_cols)
-
-        new_img = np.zeros((n_rows*h, n_cols*w, 1), dtype=np.uint8)
-
-        for i in range(0,n_rows,2):
-            for j in range(n_cols):
-                if i*n_rows//2+j >= c:
-                    break
-                new_img[i*h:(i+1)*h, j*w:(j+1)*w, 0] = (img[:, :, i//2*n_cols+j]*255).astype(np.uint8)
-                
-                new_img[(i+1)*h:(i+2)*h, j*w:(j+1)*w, 0] = ((1-img[:, :, i//2*n_cols+j])*255).astype(np.uint8)
-
-        cv.imshow(f'{text}-{num}', new_img)
-
-    def _show_motion(self, img, num=0, text='motion'):
-        #img = (img + 1)/2
-        img = self._normalize(img)
-
-        cv.imshow(f'{text}-{num}', cv.cvtColor((img*255).astype(np.uint8), cv.COLOR_RGB2BGR))
-
-    def _show_rectangles(self, img: NDArray, indexes: NDArray, border_len=3 , sh=1, sw=1, dominant_eye='eye_left'):
+    def _get_rectangles(self, img: NDArray, indexes: NDArray, border_len=3 , sh=1, sw=1, dominant_eye='eye_left'):
 
         # remember OpenCV defines points in the format [cols, rows], [x,y]
         # but images are accessed [row, col], [y, x]
 
-        img = img.copy()
+        img = (img.copy()*255).astype(np.uint8)
         indexes = (np.atleast_2d(indexes)*np.array([sh, sw])).astype(np.uint8)
         w, h = img.shape[:2]
 
         for idx in indexes:
             x, y = idx
-
 
             if isinstance(self.mimo_vision, LogPolarVision):
                 indexes = self.mimo_vision.get_logpolar_from_cartesian_2D(x, y, dominant_eye)
@@ -178,5 +200,4 @@ class AttentionVisualizer:
         cv.line(img, (img.shape[1]//2, img.shape[0]//2-10), (img.shape[1]//2, img.shape[0]//2+10), (255,255,255), 2)
         cv.line(img, (img.shape[1]//2-10, img.shape[0]//2), (img.shape[1]//2+10, img.shape[0]//2), (255,255,255), 2)
 
-
-        cv.imshow("rectangles", cv.cvtColor(img, cv.COLOR_RGB2BGR))
+        return img.astype(np.float32)/255.0
