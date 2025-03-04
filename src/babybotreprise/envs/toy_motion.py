@@ -1,5 +1,6 @@
 import os
 import numpy as np
+from numpy.typing import NDArray
 
 from mimoEnv.envs.mimo_env import MIMoEnv, DEFAULT_PROPRIOCEPTION_PARAMS, SCENE_DIRECTORY
 import mimoEnv.utils as env_utils
@@ -104,7 +105,18 @@ class MIMoToysEnv(MIMoCustomEnv):
 		if self._is_toy_control_active:
 			self.toy_ctrl.step()
 
-		return super().step(action)
+		obs, reward, terminated, truncated, info = super().step(action)
+
+		if self._is_toy_control_active:
+			info["toy_id"] 		= np.atleast_1d(self.toy_ctrl.current_toy_num).astype(np.int32)
+			info["toy_xpos"] 	= self.toy_ctrl.toy_xpos.astype(np.float32)
+			info["toy_xquat"] 	= self.toy_ctrl.toy_xquat.astype(np.float32)
+		else:
+			info["toy_id"] 		= -np.ones((1), dtype=np.int32)
+			info["toy_xpos"] 	= np.zeros(3, dtype=np.float32)
+			info["toy_xquat"] 	= np.asarray([1, 0, 0, 0], dtype=np.float32)
+
+		return obs, reward, terminated, truncated, info
 	
 	def is_truncated(self):
 		return self.toy_ctrl.should_reset or super().is_truncated()
@@ -144,3 +156,27 @@ class MIMoToysEnv(MIMoCustomEnv):
 	@property
 	def current_toy_num(self):
 		return self.toy_ctrl.current_toy_num
+	
+
+	def sample_goal(self):
+		""" A dummy function returning an empty array of shape (0,).
+
+		Returns:
+			numpy.ndarray: An empty size 0 array.
+		"""
+		return super().sample_goal().astype(np.float32)
+
+	def get_achieved_goal(self):
+		"""Dummy function returning an empty array with the same shape as the goal.
+
+		Returns:
+			numpy.ndarray: An empty size 0 array.
+		"""
+		return super().get_achieved_goal().astype(np.float32)
+	
+	def is_success(self, achieved_goal, desired_goal):
+		"""Wrap in np.atleast_1d to ensure that the output is always an array"""
+		return np.atleast_1d(super().is_success(achieved_goal, desired_goal))
+	
+	def is_failure(self, achieved_goal, desired_goal):
+		return np.atleast_1d(super().is_failure(achieved_goal, desired_goal))

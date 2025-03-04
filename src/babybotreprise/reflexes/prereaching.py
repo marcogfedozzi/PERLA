@@ -252,3 +252,11 @@ class PrereachingReflex:
                 target.xpos = s_tgt
 
         return self.controller.step()
+    
+    @property
+    def targets_xpos(self) -> Dict[str, NDArray]:
+        return {k: v.xpos for k, v in self.targets.items()}
+    
+    @property
+    def targets_xquat(self) -> Dict[str, NDArray]:
+        return {k: v.xquat for k, v in self.targets.items()}

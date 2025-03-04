@@ -341,6 +341,21 @@ class MocapControl:
             return result
         return wrapper
 
+    @property
+    def toy_xpos(self):
+        return self.mocap.xpos
+    @property
+    def toy_xquat(self):
+        return self.mocap.xquat
+    
+    @toy_xpos.setter
+    def toy_xpos(self, value: NDArray):
+        raise AttributeError("Cannot set toy_xpos directly")
+    
+    @toy_xquat.setter
+    def toy_xquat(self, value: NDArray):    
+        raise AttributeError("Cannot set toy_xquat directly")
+
 
 class AutonomousMocapControl(MocapControl):
     """
@@ -396,10 +411,6 @@ class AutonomousMocapControl(MocapControl):
         if (not self._should_reset) and self.sched_timer():
             logging.debug("Picking new item")
             self._should_reset = True # Should pick a new object
-
-            # Notice that the timer won't trigger anymore after this
-            # if self._is_done:
-            #     return True
 
         if self.current_op is not None:
             self.move()

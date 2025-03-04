@@ -30,7 +30,7 @@ from babybotreprise.touch.utils import TouchParams
 from babybotreprise.envs import MIMoToysEnv
 from babybotreprise.visualizers import AttentionVisualizer
 from babybotreprise.control.utils import IndexGetter
-
+from torchrl.envs.libs.gym import GymWrapper
 
 np.set_printoptions(precision=3, threshold=10000, linewidth=1000, suppress=False)
 
@@ -62,7 +62,7 @@ def main(cfg: DictConfig):
 
 	vision_params = VisionParams(**dict(cfg.env.vision))
 	touch_params = TouchParams(cfg.env.version)
-
+	
 	env: MIMoToysEnv = TransformedEnv(
 			GymEnv("MIMoToysEnv-v0",
 				init_pose=cfg.env.pose,
@@ -81,9 +81,8 @@ def main(cfg: DictConfig):
 				 out_keys=["eye_left_trsf", "eye_right_trsf"],
 				 dtype=torch.float32)
 	)
-	env: GymEnv
 	env.set_seed(cfg.simulation.seed)
-	env: MIMoCustomEnv
+	env.auto_register_info_dict()
 
 	# -- Reflexive Policy -- #
 
@@ -94,8 +93,9 @@ def main(cfg: DictConfig):
 			vis_device=torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
 		),
 		in_keys=["eye_left_trsf", "eye_right_trsf"],
-		out_keys=["action"]
+		out_keys=["action", "targets_xpos", "targets_xquat"]
 	)
+	
 
 	# -- Init Env -- #
 
@@ -180,7 +180,7 @@ def main(cfg: DictConfig):
 			env.render()
 		
 	if RECORD_VIDEO:
-		print("Saving video recording...")
+		logging.info("Saving video recording...")
 		# Define the codec and create a VideoWriter object
 		fourcc = cv.VideoWriter_fourcc(*'mp4v')
 		out = cv.VideoWriter('output.mp4', fourcc, int(1/env.dt), (imgs[0].shape[1], imgs[0].shape[0]))
