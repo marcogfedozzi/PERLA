@@ -46,9 +46,6 @@ from babybotreprise.touch.utils import TouchParams
 
 @hydra.main(version_base="1.3.2", config_path="../config/dataset", config_name="default")
 def main(cfg: DictConfig):
-
-	# TODO: move seeding to env and/ or collector
-
 	np.random.seed(cfg.simulation.seed)
 	random.seed(cfg.simulation.seed)
 
@@ -73,6 +70,8 @@ def main(cfg: DictConfig):
 				 out_keys=["eye_left_trsf", "eye_right_trsf"],
 				 dtype=torch.float32)
 	)
+	env.set_seed(cfg.simulation.seed)
+	env.auto_register_info_dict()
 	
 	# -- Reflexive Policy -- #
 
@@ -83,7 +82,8 @@ def main(cfg: DictConfig):
 			vis_device=torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
 		),
 		in_keys=["eye_left_trsf", "eye_right_trsf"],
-		out_keys=["action"]
+		out_keys=["action", "targets_xpos", "target_xquat"]
+
 	)
 
 	# -- Init Env -- #
@@ -110,11 +110,10 @@ def main(cfg: DictConfig):
 	# See https://pytorch.org/rl/0.7/reference/data.html#ted-format
 
 	# See https://pytorch.org/rl/0.7/reference/generated/torchrl.data.TED2Flat.html#torchrl.data.TED2Flat
-	# for datastorage format
+	# for datastorage format <-- currently not working, reason unclear
 
 	# See here https://github.com/pytorch/rl/tree/main/torchrl/data/datasets for examples on datasets provided
 	# as custom ReplayBuffers
-
 
 	aux_data = {}
 	

@@ -1,5 +1,6 @@
 import numpy as np
 from tensordict import TensorDict
+from typing import Dict, Tuple
 
 import babybotreprise as bbr
 from babybotreprise.reflexes.prereaching import PrereachingReflex
@@ -51,14 +52,14 @@ class ReflexivePolicy(nn.Module):
 		self.grasp_reflex_r.store_close_pose(touch_params.r_closed_hand)
 
 
-	def forward(self, img_left: Tensor, img_right: Tensor) -> Tensor:
+	def forward(self, img_left: Tensor, img_right: Tensor) -> Tuple[Tensor, Dict[str, Tensor]]:
 
 		ctrl = self.prereach_reflex.step(img_left, img_right)
 
 		ctrl += self.grasp_reflex_l.step()
 		ctrl += self.grasp_reflex_r.step()
 
-		return ctrl
+		return ctrl, self.prereach_reflex.targets_xpos, self.prereach_reflex.targets_xquat
 	
 	@property
 	def active_joints(self) -> JointGroup:
