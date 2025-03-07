@@ -1,4 +1,4 @@
-__all__ = ['vision', 'control', 'visualizers', 'reflexes']
+__all__ = ['actors', 'vision', 'touch', 'control', 'visualizers', 'reflexive_actor', 'utils', 'envs']
  
 def __dir__():
     return __all__

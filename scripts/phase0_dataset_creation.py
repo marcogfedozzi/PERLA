@@ -17,7 +17,6 @@
 #
 # 
 
-
 import hydra
 from omegaconf import DictConfig, OmegaConf
 import random
@@ -26,30 +25,33 @@ import os
 import logging
 from tqdm import tqdm
 
-import gymnasium as gym
 import numpy as np
 
-from tensordict import TensorDict
 from tensordict.nn import TensorDictModule
 
-import torchrl
 from torchrl.data import TensorDictReplayBuffer, ReplayBuffer, LazyMemmapStorage, TED2Flat
 from torchrl.collectors import SyncDataCollector
-from torchrl.envs import GymEnv, TransformedEnv, ToTensorImage, ExcludeTransform
-
-from mimoEnv.envs.custom import MIMoCustomEnv
+from torchrl.envs import GymEnv, TransformedEnv, ToTensorImage, ExcludeTransform, RenameTransform
 
 import babybotreprise as bbr
 from babybotreprise.actors import ReflexivePolicy
 from babybotreprise.vision.utils import VisionParams
 from babybotreprise.touch.utils import TouchParams
 
+# TODO: see https://pytorch.org/rl/0.6/reference/data.html#checkpointing-replay-buffers to compress saved information
+
+def memory_stats():
+	print(torch.cuda.memory_allocated()/1024**2)
+	print(torch.cuda.memory_reserved()/1024**2)
+
 @hydra.main(version_base="1.3.2", config_path="../config/dataset", config_name="default")
 def main(cfg: DictConfig):
+	memory_stats()
+
 	np.random.seed(cfg.simulation.seed)
 	random.seed(cfg.simulation.seed)
 
-	bbr.utils.set_logging()
+	bbr.utils.set_logging(cfg.log_level)
 
 	vision_params = VisionParams(**dict(cfg.env.vision))
 	touch_params = TouchParams(cfg.env.version)
@@ -62,6 +64,7 @@ def main(cfg: DictConfig):
 				proprio_params={'components': cfg.env.proprio}, 
 				touch_params=touch_params.params,
 				render_mode="rgb_array",
+				frame_skip=cfg.simulation.frame_skip,
 				scene_params=dict(cfg.scene),
 				is_toy_control_active=True,
 				goals_in_observation=False),
@@ -72,6 +75,9 @@ def main(cfg: DictConfig):
 	)
 	env.set_seed(cfg.simulation.seed)
 	env.auto_register_info_dict()
+
+	orig_keys, split_keys = env.split_keys(env.fake_tensordict())
+	env.append_transform(RenameTransform(orig_keys, split_keys))
 	
 	# -- Reflexive Policy -- #
 
@@ -83,18 +89,15 @@ def main(cfg: DictConfig):
 		),
 		in_keys=["eye_left_trsf", "eye_right_trsf"],
 		out_keys=["action", "targets_xpos", "target_xquat"]
-
 	)
+	#policy = torchrl.envs.utils.RandomPolicy(env.action_spec)
 
-	# -- Init Env -- #
-
-	td: TensorDict = env.rollout(cfg.simulation.n_pre_steps)
 
 	# -- Preparation -- #
 
 	os.makedirs(cfg.dataset.path, exist_ok=True)
 
-	run_dir_name =  f"scene_{cfg.simulation.seed}"
+	run_dir_name =  cfg.dataset.name
 	dirpath = os.path.join(cfg.dataset.path, run_dir_name)
 	os.makedirs(dirpath, exist_ok=True)
 
@@ -116,21 +119,22 @@ def main(cfg: DictConfig):
 	# as custom ReplayBuffers
 
 	aux_data = {}
-	
-	aux_data["trajectory_lengths"] = torch.zeros(
-		num_trajectories, 
-		dtype=torch.int32
-	)
 
-	aux_data["active_joints"] = policy.active_joints
+	try:
+		aux_data["active_joints"] = policy.active_joints
+	except AttributeError:
+		logging.warning("Policy does not have active_joints attribute. Ignore this is random policy is being used.")
+		pass
+	aux_data.update(env.scene_data)
 
 	buffer = TensorDictReplayBuffer(storage=LazyMemmapStorage(cfg.simulation.n_steps))
 
-	# QAppears on documentation, but is not implemente in the mem storage
+	# Appears on documentation, but is not implemente in the mem storage
 	# buffer.register_save_hook(TED2Flat())
 
 	# NOTE: could use "interruptor" argument of SyncDataCollector to stop the collection
 	# after having sampled all objects
+
 
 	collector = SyncDataCollector(
 		env, policy,
@@ -140,7 +144,10 @@ def main(cfg: DictConfig):
 		postproc=ExcludeTransform(
 			"eye_left_trsf", "eye_right_trsf", 
 			("next", "eye_left_trsf"), ("next", "eye_right_trsf"),
+			"achieved_goal", "desired_goal",
+			("next", "achieved_goal"), ("next", "desired_goal"),
 			"collector"),
+		init_random_frames=cfg.simulation.n_pre_steps
 	)
 
 	pbar = tqdm(total=collector.total_frames)
@@ -149,13 +156,23 @@ def main(cfg: DictConfig):
 		buffer.extend(data)
 		buffer.dump(dirpath)
 
-
 	torch.save(aux_data, aux_path)
 	
 	with open(os.path.join(dirpath, "config.yaml"), "w") as f:
 			OmegaConf.save(cfg, f)
-	
+
 	logging.info("Completed data collection")
+
+	collector.shutdown()
+	buffer.empty()
+
+	del env
+	del policy
+	del buffer
+	del collector
+	
+	memory_stats()
+	print("# ---------------- #")
 
 if __name__ == "__main__":
 	main()

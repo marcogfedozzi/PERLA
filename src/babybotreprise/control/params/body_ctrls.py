@@ -6,6 +6,7 @@ from typing import Dict, Tuple
 
 from functools import partial
 from babybotreprise.control.frames import Frame
+from copy import deepcopy
 
 class BodyCtrl:
 
@@ -75,60 +76,62 @@ class BodyCtrl:
 
 def get_ctrl(ctrl_name: str = None, 
              ctrl_field_p: str = None, ctrl_joint_p: str = None, ctrl_noise_p: str = None) -> BodyCtrl:
-    params = {}
+    _params = {}
 
     assert (ctrl_name is not None) or ctrl_field_p is not None or ctrl_joint_p is not None or ctrl_noise_p is not None, "Either ctrl_name or all three ctrl params must be provided."
 
     if ctrl_name is not None:
         if ctrl_name in ["default"]:
-            params = DEFAULT
+            _params = DEFAULT
         elif ctrl_name in ["strong_muscles", "strong"]:
-            params = STRONG_MUSCLES
+            _params = STRONG_MUSCLES
         elif ctrl_name in ["weak_muscles", "weak"]:
-            params = WEAK_MUSCLES
+            _params = WEAK_MUSCLES
         elif ctrl_name in ["strong_pose", "pose"]:
-            params = STRONG_POSE
+            _params = STRONG_POSE
         elif ctrl_name in ["noisy", "noise"]:
-            params = NOISY
+            _params = NOISY
         else:
             raise ValueError(f"Unknown ctrl name: {ctrl_name}")
     else:
         if ctrl_field_p in ["strong"]:
-            params['field_params'] = STRONG_FP
+            _params['field_params'] = STRONG_FP
         elif ctrl_field_p in ["weak"]:
-            params['field_params'] = WEAK_FP
+            _params['field_params'] = WEAK_FP
         elif ctrl_field_p in ["lax"]:
-            params['field_params'] = LAX_FP
+            _params['field_params'] = LAX_FP
         elif ctrl_field_p in ["arm"]:
-            params['field_params'] = ARM_CTRL_FP
+            _params['field_params'] = ARM_CTRL_FP
         elif ctrl_field_p in ["prone"]:
-            params['field_params'] = PRONE_FP
+            _params['field_params'] = PRONE_FP
         elif ctrl_field_p is None:
-            params['field_params'] = {}
+            _params['field_params'] = {}
         else:
             raise ValueError(f"Unknown ctrl_field_p name: {ctrl_field_p}")
 
         if ctrl_joint_p in ["strong"]:
-            params['joint_ctrl_params'] = STRONG_JP
+            _params['joint_ctrl_params'] = STRONG_JP
         elif ctrl_joint_p in ["weak"]:
-            params['joint_ctrl_params'] = WEAK_JP
+            _params['joint_ctrl_params'] = WEAK_JP
         elif ctrl_joint_p in ["legs"]:
-            params['joint_ctrl_params'] = LEGS_JP
+            _params['joint_ctrl_params'] = LEGS_JP
         elif ctrl_joint_p is None:
-            params['joint_ctrl_params'] = {}
+            _params['joint_ctrl_params'] = {}
         else:
             raise ValueError(f"Unknown ctrl_joint_p name: {ctrl_joint_p}")
 
         if ctrl_noise_p in ["strong"]:
-            params['noise_params'] = STRONG_NP
+            _params['noise_params'] = STRONG_NP
         elif ctrl_noise_p in ["weak"]:
-            params['noise_params'] = WEAK_NP
+            _params['noise_params'] = WEAK_NP
         elif ctrl_noise_p in ["consistent"]:
-            params['noise_params'] = CONSISTENT_NP
+            _params['noise_params'] = CONSISTENT_NP
         elif ctrl_noise_p is None:
-            params['noise_params'] = {}
+            _params['noise_params'] = {}
         else:
             raise ValueError(f"Unknown ctrl_noise_p name: {ctrl_noise_p}")
+        
+    params = deepcopy(_params)
     
     return BodyCtrl(**params)
 

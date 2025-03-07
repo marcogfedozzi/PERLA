@@ -18,8 +18,15 @@ class cTimer:
 		def time_passed(self):
 			return self.sim_data.time - self.time
 		
+		def time_passed_lim(self):
+			return min(self.time_passed(), self.T)
+		
 		def time_passed_frac(self):
 			return self.time_passed() / self.T
+		
+		def time_passed_frac_lim(self):
+			return self.time_passed_lim() / self.T
+		
 			
 		def time_left(self):
 			return self.T - (self.sim_data.time - self.time)

@@ -95,7 +95,7 @@ class StaticFrame(iFrame):
 	def xquat(self, value: NDArray):
 		assert value.shape == (4,), f"Expected shape (4,), got {value.shape}"
 		setattr(self, '_xquat', value)
-		setattr(self, '_xmat', R.from_quat(me_utils.quat_wfirst(value)).as_matrix())
+		setattr(self, '_xmat', R.from_quat(me_utils.quat_wlast(value)).as_matrix())
 
 	@jac.setter
 	def jac(self, value: NDArray):

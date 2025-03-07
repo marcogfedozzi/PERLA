@@ -226,6 +226,7 @@ class MocapControl:
     def _reach_point(self, f: iFrame, t: cTimer, v: float = 0, slerp: Slerp = None):
 
         delta_t = t.time_left()
+        time_passed = t.time_passed_lim()
 
         dt = self.env.dt
 
@@ -244,8 +245,7 @@ class MocapControl:
         # Compute the rotation
         
         # use Slerp to interpolate between the current orientation and the target orientation, after time dt from now
-        self.mocap.xquat = me_utils.quat_wfirst(slerp(t.time_passed()).as_quat())
-
+        self.mocap.xquat = me_utils.quat_wfirst(slerp(time_passed).as_quat())
         return False
     
     def add_linear_oscillation(self, amplitude: float, frequency: float, time: float, xz_vel_noise: Tuple[float, float] = (0, 0)):
@@ -254,13 +254,14 @@ class MocapControl:
     def _oscillate_linear(self, amplitude: float, frequency: float, xz_vel_noise: Tuple[float, float] = (0, 0)):
         def foo(f: iFrame, t: cTimer):
             delta_t = t.time_left()
+            time_passed_frac = t.time_passed_frac_lim()
 
             dt = self.dt_timer.dt
 
             if delta_t <= dt:
                 return True
 
-            self.v = amplitude * np.cos(2 * np.pi * frequency * t.time_passed_frac()) * frequency * 2 * np.pi / t.T
+            self.v = amplitude * np.cos(2 * np.pi * frequency * time_passed_frac) * frequency * 2 * np.pi / t.T
 
             frame_to_world_ori = f.xmat
 
@@ -278,13 +279,15 @@ class MocapControl:
     def _oscillate_rotation(self, amplitude: float, frequency: float):
         def foo(f: iFrame, t: cTimer):
             delta_t = t.time_left()
+            time_passed_frac = t.time_passed_frac_lim()
+
 
             dt = self.dt_timer.dt
 
             if delta_t <= dt:
                 return True
 
-            w = amplitude * np.cos(2 * np.pi * frequency * t.time_passed_frac()) * frequency * 2 * np.pi / t.T
+            w = amplitude * np.cos(2 * np.pi * frequency * time_passed_frac) * frequency * 2 * np.pi / t.T
             # rotate the mocap arund the local x axis (assumed to be aligned with the target)
 
             r = R.from_quat(me_utils.quat_wlast(self.mocap.xquat)) *  R.from_rotvec(np.array([w*dt, 0, 0]))
@@ -391,7 +394,7 @@ class AutonomousMocapControl(MocapControl):
 
 
         self._is_done = False
-        self._should_reset = False
+        #self._should_reset = False
 
     def  _sample_random_toy_num(self):
         return np.random.randint(0, self.num_toys)
@@ -400,7 +403,6 @@ class AutonomousMocapControl(MocapControl):
         return (self.current_toy_num + 1) % self.num_toys
 
     def start(self):
-        raise DeprecationWarning("Use 'reset' instead")
         self.sched_timer.on()
 
     def step(self) -> bool:
@@ -408,19 +410,18 @@ class AutonomousMocapControl(MocapControl):
         Returns "done" signal, if True then the sampling should stop.
         """
 
-        if (not self._should_reset) and self.sched_timer():
+        if self.sched_timer():
             logging.debug("Picking new item")
-            self._should_reset = True # Should pick a new object
+            self.sched_timer.off()
+            self._reset_stack()
+
+            self.init_motion()
 
         if self.current_op is not None:
             self.move()
 
         return self._is_done
-    
-    @property
-    def is_done(self) -> bool:
-        return self._is_done
-    
+
     def _close_stack(self, *args, **kwargs):
         """Activate the timer for the next motion"""
 
@@ -460,7 +461,7 @@ class AutonomousMocapControl(MocapControl):
 
         self.tot_sampled_toys += 1
 
-        if self.toys_sample_limit is not None and self.tot_sampled_toys >= self.toys_sample_limit:
+        if self.toys_sample_limit is not None and self.tot_sampled_toys > self.toys_sample_limit:
             self._is_done = True
             
         self.set_controlled_object(self.moved_toy)
@@ -519,6 +520,7 @@ class AutonomousMocapControl(MocapControl):
     def is_done(self, value: bool):
         raise AttributeError("Cannot modify 'is_done' attribute directly")
     
+    """
     @property
     def should_reset(self) -> bool:
         return self._should_reset
@@ -547,3 +549,4 @@ class AutonomousMocapControl(MocapControl):
         self.init_motion()
 
         self._should_reset = False
+    """

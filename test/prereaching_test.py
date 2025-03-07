@@ -17,8 +17,9 @@ from tensordict.nn import TensorDictModule
 
 import torchrl
 from torchrl.data import TensorDictReplayBuffer, ReplayBuffer, LazyMemmapStorage, TED2Flat
+from torchrl.data import Binary, UnboundedContinuous, Composite, Categorical
 from torchrl.collectors import SyncDataCollector
-from torchrl.envs import GymEnv, TransformedEnv, ToTensorImage, ExcludeTransform
+from torchrl.envs import GymEnv, TransformedEnv, ToTensorImage, ExcludeTransform, default_info_dict_reader, Compose, RenameTransform
 
 from mimoEnv.envs.custom import MIMoCustomEnv
 
@@ -30,14 +31,15 @@ from babybotreprise.touch.utils import TouchParams
 from babybotreprise.envs import MIMoToysEnv
 from babybotreprise.visualizers import AttentionVisualizer
 from babybotreprise.control.utils import IndexGetter
-from torchrl.envs.libs.gym import GymWrapper
+
+from torchrl.envs.gym_like import BaseInfoDictReader
 
 np.set_printoptions(precision=3, threshold=10000, linewidth=1000, suppress=False)
 
-SHOW_ATTENTION 	= False
+SHOW_ATTENTION 	= 	False
 _PLOT_JOINT_OPTS = ['qpos', 'qvel', 'qacc', 'ctrl']
 
-RECORD_VIDEO 	= True
+RECORD_VIDEO 	= False
 if RECORD_VIDEO or SHOW_ATTENTION:
 	import cv2 as cv
 
@@ -75,6 +77,7 @@ def main(cfg: DictConfig):
 				scene_params=dict(cfg.scene),
 				is_toy_control_active=True,
 				goals_in_observation=False,
+				frame_skip=cfg.simulation.frame_skip,
 				toys_return_to_start_time=cfg.env.toys_return_to_start_time,),
 			ToTensorImage(from_int=True, 
 				 in_keys=["eye_left", "eye_right"], 
@@ -83,25 +86,26 @@ def main(cfg: DictConfig):
 	)
 	env.set_seed(cfg.simulation.seed)
 	env.auto_register_info_dict()
+	orig_keys, split_keys = env.split_keys(env.fake_tensordict())
+	env.append_transform(RenameTransform(orig_keys, split_keys))
 
 	# -- Reflexive Policy -- #
 
-	policy: bbr.actors.reflexes.ReflexivePolicy = TensorDictModule(
+	policy: bbr.actors.reflexive_actor.ReflexivePolicy = TensorDictModule(
 		ReflexivePolicy(env,
 			cfg.prereaching_reflex, cfg.env.control, cfg.grasp_reflex, 
 			vision_params, touch_params, 
 			vis_device=torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
 		),
 		in_keys=["eye_left_trsf", "eye_right_trsf"],
-		out_keys=["action", "targets_xpos", "targets_xquat"]
+		out_keys=["action", "targets"]
 	)
-	
+
 
 	# -- Init Env -- #
 
-	with env.set_toy_control(False):
-		td: TensorDict = env.rollout(cfg.simulation.n_pre_steps)
-
+	#with env.set_toy_control(False):
+	#	td: TensorDict = env.rollout(cfg.simulation.n_pre_steps)
 
 	PLOT_JOINTS = 'none' #'qpos'
 	if PLOT_JOINTS in _PLOT_JOINT_OPTS:
@@ -144,8 +148,6 @@ def main(cfg: DictConfig):
 
 		td_waction = policy(td)
 
-		# td_waction: TensorDict = td.copy()
-		# td_waction["action"] = torch.zeros(env.action_spec.shape)
 		stepped_td = env.step(td_waction)
 
 		if stepped_td["next", "truncated"]:
@@ -178,6 +180,9 @@ def main(cfg: DictConfig):
 	
 		else:
 			env.render()
+
+		if td["done"]:
+			break
 		
 	if RECORD_VIDEO:
 		logging.info("Saving video recording...")

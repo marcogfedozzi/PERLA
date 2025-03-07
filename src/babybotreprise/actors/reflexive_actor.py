@@ -59,7 +59,8 @@ class ReflexivePolicy(nn.Module):
 		ctrl += self.grasp_reflex_l.step()
 		ctrl += self.grasp_reflex_r.step()
 
-		return ctrl, self.prereach_reflex.targets_xpos, self.prereach_reflex.targets_xquat
+
+		return ctrl, self.prereach_reflex.targets_pose
 	
 	@property
 	def active_joints(self) -> JointGroup:

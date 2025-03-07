@@ -1,3 +1,5 @@
-__all__ = ["grasp"]
+__all__ = ["grasp", "prereaching", "utils"]
 
 from .grasp import *
+from .prereaching import *
+from .utils import *

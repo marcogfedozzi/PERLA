@@ -99,6 +99,7 @@ def main():
 		idx, batch = frame
 		im1.set_array(func(batch["eye_left"][0]))
 		im2.set_array(func(batch["eye_right"][0]))
+
 		fig.suptitle(f"Frame {idx}")
 		return [im1, im2]
 
