@@ -6,7 +6,7 @@ env:
   proprio:
     - torque
   pose: supine
-  toys_path: example
+  toys_path: test
   toys_return_to_start_time: 3
   control:
     ctrl_field_p: lax
@@ -31,9 +31,10 @@ scene:
   - 0.03
 
 simulation:
-  n_pre_steps: 200
+  n_pre_steps: 0
   n_steps: 10000
-  seed: 42
+  seed: 0
+  frame_skip: 1
 
 prereaching_reflex:
   handedness: both
@@ -61,3 +62,6 @@ dataset:
   frames_per_batch: 100
   max_trajectory_length: 10000
   path: ${hydra:runtime.cwd}/data
+  name: scene_${simulation.seed}
+
+log_level: INFO

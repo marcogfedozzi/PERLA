@@ -3,7 +3,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from mimoEnv.envs.mimo_env import MIMoEnv, DEFAULT_PROPRIOCEPTION_PARAMS, SCENE_DIRECTORY
-import mimoEnv.utils as env_utils
+import mimoEnv.utils as me_utils
 from mimoActuation.actuation import SpringDamperModel
 
 
@@ -17,10 +17,13 @@ from mimoEnv.envs.custom import MIMoCustomEnv, SELFBODY_XML, TOUCH_PARAMS
 from mimoEnv.scene_composition import SceneComposer
 
 
+
 import babybotreprise as bbr
 from babybotreprise.control.params import BodyPose, ToysPath
-from typing import Optional
+from babybotreprise.control.frames import Frame
+from typing import Optional, Dict
 from contextlib import contextmanager
+
 
 class MIMoToysEnv(MIMoCustomEnv):
 	def __init__(self,
@@ -43,6 +46,7 @@ class MIMoToysEnv(MIMoCustomEnv):
 				 scene_params={},
 				 is_toy_control_active=False,
 				 toys_return_to_start_time=-1,
+				 reference_body_name="mimo_location",
 				 **kwargs,
 	):
 		
@@ -56,7 +60,7 @@ class MIMoToysEnv(MIMoCustomEnv):
 								locked_position=self.init_pose.locked,
 								**scene_params)
 		
-		self.scene_composer.make_scene()
+		self.scene_data = self.scene_composer.make_scene()
 		self.scene_composer.write_scene_file()
 
 		super().__init__(self.scene_composer.output_scene_file,
@@ -77,12 +81,24 @@ class MIMoToysEnv(MIMoCustomEnv):
 		
 		self.reset_after_every_object = reset_after_every_object
 		self._is_toy_control_active = is_toy_control_active
-	
+		if self._is_toy_control_active:
+			self.toy_ctrl.start() # start the countdown
 
+		self.ref_bname = reference_body_name
+		self.ref_bid = me_utils.get_body_id(self.model, body_name=self.ref_bname)
+
+		# ----- EEFs ----- #
+
+		self.HEAD_SUBSET = ['head', 'left_eye', 'right_eye']		
+		self.HAND_SUBSET = ["left_hand", "right_hand"]
+
+		self.eefs = {h: Frame(self, f"eef:{h}", "site", heading=np.asarray([1, 0, 0])) for h in self.HEAD_SUBSET}
+		self.eefs.update({h: Frame(self, f"eef:{h}", "site", heading=np.asarray([0, (-1)**('right' in h), 0])) for h in self.HAND_SUBSET})
+
+	
+	"""
 	def reset_model(self):
-		"""
 		Generate a new random environment and reset the toys controller
-		"""
 
 		obs = super().reset_model()
 
@@ -92,10 +108,17 @@ class MIMoToysEnv(MIMoCustomEnv):
 		# To see how to modify a scene at runtime in MuJoCo>=3.2.5
 
 		# NOTE: this will silently restart the sampling if all toys are sampled at least once 
-		if self._is_toy_control_active:
-			self.toy_ctrl.reset()
+		#if self._is_toy_control_active:
+		#	self.toy_ctrl.reset()
 
 		return obs
+	"""
+
+	def _rel_xpos(self, xpos):
+		return me_utils.world_pos_to_body(self.data, xpos, self.ref_bid).astype(np.float32)
+	
+	def _rel_xquat(self, xquat):
+		return me_utils.world_quat_to_body(self.data, xquat, self.ref_bid).astype(np.float32)
 
 	def step(self, action):
 		"""
@@ -109,17 +132,21 @@ class MIMoToysEnv(MIMoCustomEnv):
 
 		if self._is_toy_control_active:
 			info["toy_id"] 		= np.atleast_1d(self.toy_ctrl.current_toy_num).astype(np.int32)
-			info["toy_xpos"] 	= self.toy_ctrl.toy_xpos.astype(np.float32)
-			info["toy_xquat"] 	= self.toy_ctrl.toy_xquat.astype(np.float32)
+			info["toy_xpos"] 	= self._rel_xpos(self.toy_ctrl.toy_xpos)
+			info["toy_xquat"] 	= self._rel_xquat(self.toy_ctrl.toy_xquat)
 		else:
 			info["toy_id"] 		= -np.ones((1), dtype=np.int32)
 			info["toy_xpos"] 	= np.zeros(3, dtype=np.float32)
 			info["toy_xquat"] 	= np.asarray([1, 0, 0, 0], dtype=np.float32)
+		
+		info.update(self.eef_pose)
 
 		return obs, reward, terminated, truncated, info
 	
+	"""
 	def is_truncated(self):
 		return self.toy_ctrl.should_reset or super().is_truncated()
+	"""
 	
 	@property
 	def is_toy_control_active(self) -> bool:
@@ -155,7 +182,7 @@ class MIMoToysEnv(MIMoCustomEnv):
 	
 	@property
 	def current_toy_num(self):
-		return self.toy_ctrl.current_toy_num
+		return self.toy_ctrl.current_toy_num if self._is_toy_control_active else -1
 	
 
 	def sample_goal(self):
@@ -176,7 +203,32 @@ class MIMoToysEnv(MIMoCustomEnv):
 	
 	def is_success(self, achieved_goal, desired_goal):
 		"""Wrap in np.atleast_1d to ensure that the output is always an array"""
-		return np.atleast_1d(super().is_success(achieved_goal, desired_goal))
+		return np.atleast_1d(self.toy_ctrl.is_done)
+		#return np.atleast_1d(super().is_success(achieved_goal, desired_goal))
 	
 	def is_failure(self, achieved_goal, desired_goal):
 		return np.atleast_1d(super().is_failure(achieved_goal, desired_goal))
+	
+	@property
+	def eef_pose(self) -> Dict[str, Dict[str, NDArray]]:
+		d = {f"eef_{k}_xpos": self._rel_xpos(v.xpos) for k, v in self.eefs.items()}
+		d.update({f"eef_{k}_xquat": self._rel_xquat(v.xquat) for k, v in self.eefs.items()})
+		return d
+	
+	@classmethod
+	def split_keys(cls, d: Dict):
+		
+		orig_keys = []
+		split_keys = []
+
+		for k in d.keys():
+			if k.startswith("eef"):
+				orig_keys.append(k)
+				s = k.split("_")
+				split_keys.append((s[0], "_".join(s[1:-1]), s[-1]))
+			if k.startswith("toy"):
+				orig_keys.append(k)
+				s = k.split("_")
+				split_keys.append(tuple(s))
+
+		return orig_keys, split_keys

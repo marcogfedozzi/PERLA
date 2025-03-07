@@ -58,7 +58,7 @@ class PrereachingReflex:
 
         default_ctrl = bbr.control.body_ctrls.get_ctrl("default")
 
-        self.field_params = field_params if field_params is not None else default_ctrl.field_params
+        _field_params = field_params if field_params is not None else default_ctrl.field_params
         self.noise_params = noise_params if noise_params is not None else default_ctrl.noise_params
         self.jnt_ctrl_params = joint_ctrl_params if joint_ctrl_params is not None else default_ctrl.joint_ctrl_params
         
@@ -204,11 +204,11 @@ class PrereachingReflex:
 
 
         # HEAD + EYEs Fields
-        for k, v in self.field_params.items():
+        self.field_params = {}
+        for k, v in _field_params.items():
             self.field_params[k] = preprocess_field_params(v)
 
         # EYEs Fields
-
         if 'orientation' in self.field_params['head']:
             if self.field_params['head']['orientation']['frame'] is None:
                 self.field_params['head']['orientation']['frame'] = Frame(env, "world", "worldbody", np.array([0,0,1]))
@@ -260,3 +260,11 @@ class PrereachingReflex:
     @property
     def targets_xquat(self) -> Dict[str, NDArray]:
         return {k: v.xquat for k, v in self.targets.items()}
+    
+    @property
+    def targets_pose(self) -> Dict[str, Dict[str, NDArray]]:
+        return {k: {"xpos": v.xpos, "xquat": v.xquat} for k, v in self.targets.items()} 
+    
+    @property
+    def eef_pose(self) -> Dict[str, Dict[str, NDArray]]:
+        return {k: {"xpos": v.xpos, "xquat": v.xquat} for k, v in self.eefs.items()}
