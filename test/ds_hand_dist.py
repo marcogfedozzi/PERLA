@@ -19,7 +19,7 @@ import hydra
 from scipy.spatial.transform import Rotation as R
 import mimoEnv.utils as me_utils
 
-from typing import List
+from typing import List, Tuple
 import re
 
 
@@ -72,7 +72,7 @@ def read_dist(scene_name: str):
 	return dists
 
 def get_scene_name(is_rand: bool = False, 
-				   seed: int | None = None, weights: List | None = None,
+				   seed:  Tuple[int, int] | List[int] | int | None = None, weights: List | None = None,
 				   fp: str | None = None, jp: str | None = None,
 				   np: str | None = None, tp: str | None = None):
 	
@@ -84,13 +84,19 @@ def get_scene_name(is_rand: bool = False,
 	outname = prefix
 
 	pattern = f"^{prefix}"
-	pattern += "_s" + (str(seed) if seed is not None else '\d+')
+	if seed is None or (isinstance(seed, list)) or (isinstance(seed, tuple) and len(seed) == 2):
+		pattern += "_s\d+"
+	elif isinstance(seed, int):
+		pattern += f"_s{seed}"
+	else:
+		raise NotImplementedError("Seed can only be a single int or a list of two ints specifying a range")
+
 	if not is_rand:
 		if weights is not None:
 			wp = "_".join(map(lambda x: str(x).replace('.', ''), weights))
 			outname += "_w" + wp
 		else:
-			wp = "_w" + "_".join(['\d+' for _ in range(5)])
+			wp =  "_".join(['\d+' for _ in range(5)])
 
 		pattern += "_w" +  wp
 
@@ -103,9 +109,27 @@ def get_scene_name(is_rand: bool = False,
 
 	pattern += "$"
 
-	return filter(lambda x: re.match(pattern, x) and os.path.isdir(os.path.join(dirpath, x)), os.listdir(dirpath)), outname
+	def _filt(x):
+		flag = True
+		flag &= os.path.isdir(os.path.join(dirpath, x))
+		flag &= re.match(pattern, x) is not None
 
-def make_graph(scene_names: List[str], scene_limit: int | None = None, save_name: str | None = None):
+		if seed is not None and (isinstance(seed, list) or (isinstance(seed, tuple) and len(seed) == 2)):
+			_s = re.search(r"_s(\d+)_", x)
+			if _s is None:
+				flag = False
+			else:
+				seed_number = int(re.search(r"_s(\d+)_", x).group(1))
+				if isinstance(seed, tuple):
+					flag &= seed[0] <= seed_number <= seed[1]
+				elif isinstance(seed, list):
+					flag &= seed_number in seed
+
+		return flag
+
+	return sorted(filter(_filt, os.listdir(dirpath))), outname
+
+def make_graph(scene_names: List[str], scene_limit: int | None = None, save_name: str | None = None, show_fig: bool = True):
 
 	fig, axes= plt.subplots(2, 2)
 	axes = axes.flatten()
@@ -127,12 +151,12 @@ def make_graph(scene_names: List[str], scene_limit: int | None = None, save_name
 		axes[0].plot(d, label=scene_name)
 		dists.append(d)
 
-	print(f"Number of scenes: {i}")
+	print(f"Number of scenes: {i+1}")
 
 	dists = np.stack(dists, axis=0)[:,skip:]
 	_mean, _std = np.mean(dists, axis=0), np.std(dists)
 
-	axes[1].fill_between(np.arange(len(dists[0])), _mean-_std, _mean+_std, alpha=0.5)
+	axes[1].fill_between(np.arange(len(dists[0])), np.clip(_mean-_std, 0, 1), _mean+_std, alpha=0.5)
 	axes[1].plot(np.arange(len(dists[0])), _mean, label="mean")
 
 	# Add legend to axes[0] and move it outside of the axes limits
@@ -147,16 +171,28 @@ def make_graph(scene_names: List[str], scene_limit: int | None = None, save_name
 
 	plt.subplots_adjust(hspace=0.5)
 
-	#plt.show()
-
 	if save_name is not None:
 		plt.savefig(save_name)
 
+	if show_fig:
+		plt.show()
 
 if __name__ == "__main__":
 
-	scene_names, pattern = get_scene_name(is_rand=False, weights=[1,0,0,0,0])
+	weights = [
+		[1, 0, 0, 0, 0],
+		[0, 1, 0, 0, 0],
+		[0, 0, 1, 0, 0],
+		[0.8, 0.05, 0.1, 0.05, 0]
+	]
 
-	save_name = pattern+".png"
+	for _w in weights:
+		for _fp in ["l", "s"]:
+			for _np in ["d", "c"]:
+				scene_names, pattern = get_scene_name(is_rand=False, seed=(42, 46), weights=_w, fp=_fp, np=_np)
 
-	make_graph(scene_names, save_name=save_name)
+				save_name = os.path.join("plots", pattern+".png")
+
+				make_graph(scene_names, save_name=save_name, show_fig=False)
+
+				print(f"Saved {save_name}")
