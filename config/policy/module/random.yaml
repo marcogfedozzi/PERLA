@@ -1,0 +1,3 @@
+_target_: babybotreprise.actors.random_actor.RandomActor
+
+env: null

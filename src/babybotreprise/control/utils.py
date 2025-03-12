@@ -3,7 +3,7 @@ __all__ = ['IndexGetter']
 import numpy as np
 import mujoco
 
-from typing import List, Tuple, Dict, TypedDict
+from typing import TypedDict
 from numpy.typing import NDArray
 
 import mimoEnv.utils as me_utils

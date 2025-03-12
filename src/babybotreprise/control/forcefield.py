@@ -7,7 +7,7 @@ from typing import List, Dict
 
 from functools import partial
 
-from babybotreprise.control.frames import Frame, ControllableFrame
+from babybotreprise.control.frames import Frame
 from abc import ABC, abstractmethod 
 
 class XField(ABC):

@@ -5,13 +5,10 @@ from numpy.typing import NDArray
 import torch
 from mimoEnv.envs import MIMoCustomEnv
 import mimoEnv.utils as me_utils
-from mimoVision.vision import LogPolarVision, SimpleVision
+from mimoVision.vision import LogPolarVision
 
 import babybotreprise as bbr
-from babybotreprise.vision.utils import (
-		LOGPOLAR_VISION_PARAMS, CHROMA_PARAMS, ORIENTATION_PARAMS, 
-		MOTION_PARAMS, REC_SUPP_PARAMS, SALIENCY_SUPPRESSION_PARAMS,
-)
+from babybotreprise.vision import V1SH
 from babybotreprise.control.timers import GeneratorTimer
 from babybotreprise.control.utils import median_distanced
 
@@ -23,6 +20,7 @@ import numpy as np
 from numpy.typing import NDArray
 import logging
 import random
+from functools import partial
 
 
 class TargetScheduler:
@@ -33,6 +31,10 @@ class TargetScheduler:
 		self._caller = GeneratorTimer()(env.data, period, dist_args, trigger_on_start=trigger_on_start)
 
 		self.env = env
+
+	def init(self, *args, **kwargs):
+		"""Some target schedulers will need to be init after the original instantiation."""
+		pass
 
 	def reset(self):
 		self._caller.reset()
@@ -54,11 +56,18 @@ class TargetScheduler:
 	def _update(self, *args, **kwargs):
 		pass
 
+	def is_attn(self):
+		return False
+	
+	def is_rand(self):
+		return False
+
 
 
 class AttentionTargetScheduler(TargetScheduler):
 	def __init__(self, 
 			env: MIMoCustomEnv, 
+			v1sh: V1SH,
 			period: float = None, dist_args: float = None,
 			dominant_eye: str = "eye_left", 
 			default_target: NDArray = np.array([0.2, 0.0, 0.25]),
@@ -67,20 +76,10 @@ class AttentionTargetScheduler(TargetScheduler):
 			update_every_n_steps: int = 1,
 			window_len: int = 10,
 			window_persist: bool = False,
-			head_eef_site_name: str = 'eef:head',
-			chroma_params=CHROMA_PARAMS,
-			orientation_params=ORIENTATION_PARAMS,
-			motion_params=MOTION_PARAMS,
-			recurrent_suppression_params=REC_SUPP_PARAMS,
-			saliency_suppression_params=SALIENCY_SUPPRESSION_PARAMS,
-			device: str = "cpu"):
+			head_eef_site_name: str = 'eef:head',):
 		
 		super().__init__(env, period=period, dist_args=dist_args)
  
-
-		#device = "cuda" if torch.cuda.is_available() else "cpu"
-
-		self.device = device
 		self.is_logpolar = env.VisionClass == LogPolarVision
 		self.vision_params = env.vision_params
 		self.default_target = me_utils.body_pos_to_world(self.env.data, default_target, self.env.model.body('upper_body').id)
@@ -93,7 +92,6 @@ class AttentionTargetScheduler(TargetScheduler):
 
 		self.head_eef = head_eef_site_name
 
-
 		assert dominant_eye in ["eye_left", "eye_right", "left", "right", "left_eye", "right_eye"], f"Invalid dominant eye: {dominant_eye}"
 
 		self.dominant_eye = "eye_left" if "left" in dominant_eye else "eye_right"
@@ -102,20 +100,16 @@ class AttentionTargetScheduler(TargetScheduler):
 			padding_mode = "toroidal"
 		else:
 			padding_mode = "replicate"
+
+		# ---- V1SH Filter ---- #
 		
-		# WARN: remember this is active when you'll start the learning process!
-		torch.autograd.set_grad_enabled(False)
-		
-		self.v1hs = bbr.vision.V1SH(padding_mode=padding_mode,
-						chroma_params=chroma_params,
-						orientation_params=orientation_params,
-						motion_params=motion_params,
-						recurrent_suppression_params=recurrent_suppression_params,
-						saliency_suppression_params=saliency_suppression_params,
-						device=device,
-						dtype=torch.half if device == "cuda" else torch.float32
+		self.v1hs = v1sh(
+			padding_mode=padding_mode, 
+			height=env.vision.camera_parameters[self.dominant_eye]["height"], 
+			width=env.vision.camera_parameters[self.dominant_eye]["width"]
 		)
-		# Attention Window
+		
+		# ---- Attention Window ---- #
 
 		self.attn_win = deque(maxlen=window_len)
 		self.attn_win_persist = window_persist
@@ -166,7 +160,10 @@ class AttentionTargetScheduler(TargetScheduler):
 			self.n_steps += 1
 			return
 
-		out = self.v1hs(img)
+		with torch.no_grad():
+			# Filter the image
+			out = self.v1hs(img)
+
 		if out is not None:
 			values, indexes, self.superimg = out
 
@@ -186,6 +183,9 @@ class AttentionTargetScheduler(TargetScheduler):
 		self.v1hs.reset()
 		self.attn_win.clear()
 		self.n_steps = 0
+	
+	def is_attn(self):
+		return True
 
 class RandomTargetScheduler(TargetScheduler):
 	def __init__(self, env: MIMoCustomEnv,
@@ -232,6 +232,9 @@ class RandomTargetScheduler(TargetScheduler):
 		point = me_utils.body_pos_to_world(self.env.data, point+self.offset, self.env.model.body('upper_body').id)
 
 		return point
+	
+	def is_rand(self):
+		return True
 
 
 class RandAttnTargetScheduler(TargetScheduler):
@@ -265,6 +268,12 @@ class RandAttnTargetScheduler(TargetScheduler):
 	def _update(self, *args, **kwargs):
 		self.rand._update(*args, **kwargs)
 		self.attn._update(*args, **kwargs)
+	
+	def is_rand(self):
+		return True
+	
+	def is_attn(self):
+		return True
 
 class ComplexTargetScheduler(TargetScheduler):
 	"""
@@ -275,14 +284,16 @@ class ComplexTargetScheduler(TargetScheduler):
 	- the first target from the attention system and the rest from the random system.
 	"""
 
-	def __init__(self, env: MIMoCustomEnv, weights: NDArray | None, num_controllers: int,
-			rand_params: Dict, attn_params: Dict, fixed_tgt = np.array([0.3, 0.0, 0.5]),
+	def __init__(self, env: MIMoCustomEnv, weights: NDArray | None,
+			rand_sched: RandomTargetScheduler, attn_sched: AttentionTargetScheduler, fixed_tgt = np.array([0.3, 0.0, 0.5]),
 			period: float = None, dist_args: float = None, trigger_on_start=False
 			):
 		
 		super().__init__(env, period=period, dist_args=dist_args, trigger_on_start=trigger_on_start)
 
-		self.fixed_tgt_pos = fixed_tgt
+
+		self.fixed_tgt_pos = me_utils.body_pos_to_world(self.env.data, fixed_tgt, self.env.model.body('upper_body').id) if fixed_tgt is not None else None
+
 		self._foos = [
 			self._get_single_attention_target, 
 			self._get_single_random_target, 
@@ -293,20 +304,38 @@ class ComplexTargetScheduler(TargetScheduler):
 
 		assert weights is None or len(weights) == len(self._foos), "Invalid number of weights"
 		self.weights = weights / np.sum(weights)
+		self.num_controllers = None
+
+		self.rand = partial(rand_sched, env=env, period=period, dist_args=dist_args)
+		self.attn = partial(attn_sched, env=env, period=period, dist_args=dist_args)
+
+		# Force to initialize the scheduler by passing the num_controllers
+		# before doing anything with it 
+		def _notinit(*args, **kwargs):
+			raise NotImplementedError("Target scheduler not initialized")
+
+		self._exec = _notinit
+		self._update = _notinit
+
+	def init(self, num_controllers: int):
 		self.num_controllers = num_controllers
-		
-		rand_params['num_points'] = num_controllers
-		self.rand = RandomTargetScheduler(env, period=period, dist_args=dist_args, **rand_params)
+		self.rand = self.rand(num_points=self.num_controllers)
+		self.attn = self.attn()
+		self._exec = self._exec_init
+		self._update = self._update_init
 
-		self.attn = AttentionTargetScheduler(env, period=period, dist_args=dist_args, **attn_params)
 
-
-	def _exec(self, *args, **kwargs) -> NDArray:
+	def _exec_init(self, *args, **kwargs) -> NDArray:
+		if self.num_controllers is None:
+			raise RuntimeError("Target scheduler not initialized")
 
 		foo = random.choices(self._foos, weights=self.weights)[0]
 		return foo(*args, **kwargs)
 
-	def _update(self, *args, **kwargs):
+	def _update_init(self, *args, **kwargs):
+		if self.num_controllers is None:
+			raise RuntimeError("Target scheduler not initialized")
+
 		self.rand._update(*args, **kwargs)
 		self.attn._update(*args, **kwargs)
 	
@@ -349,3 +378,9 @@ class ComplexTargetScheduler(TargetScheduler):
 		super().reset()
 		self.rand.reset()
 		self.attn.reset()
+
+	def is_attn(self):
+		return self.weights[0] > 0 and all(w == 0 for w in self.weights[1:])
+	
+	def is_rand(self):
+		return self.weights[1] > 0 and all(w == 0 for w in self.weights[:1] + self.weights[2:])

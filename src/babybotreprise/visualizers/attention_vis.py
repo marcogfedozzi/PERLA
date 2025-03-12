@@ -6,11 +6,8 @@ from mimoVision.vision import LogPolarVision
 
 from math import ceil, floor, sqrt
 from matplotlib import pyplot as plt
-from matplotlib.image import AxesImage
 
 import torch
-from functools import partial
-from typing import List
 
 class AttentionVisualizer:
 

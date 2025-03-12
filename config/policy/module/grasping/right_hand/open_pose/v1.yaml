@@ -1,0 +1,4 @@
+robot:right_fingers: ${oc.select:'policy.module.grasping.left_hand.open_pose.robot:left_fingers'}
+
+# see the reason for the oc.select OmegaConf resolver here: 
+#https://omegaconf.readthedocs.io/en/latest/custom_resolvers.html#oc-select

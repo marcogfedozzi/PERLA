@@ -1,7 +1,6 @@
-__all__ = ["get_pose", "BodyPose"]
+__all__ = ["BodyPose"]
 
 import numpy as np
-from numpy.typing import NDArray
 from typing import Dict, Tuple
 
 
@@ -51,7 +50,7 @@ class BodyPose:
     def locked(self, value):
         raise AttributeError("Cannot set locked directly.")
     
-
+"""
 def get_pose(pose_name: str) -> BodyPose:
     pose = {}
     if pose_name in ["sitting", "sit"]:
@@ -167,4 +166,5 @@ LYING_PRONE_POSITION = dict(
     init_xquat = [0, 0.70710678, 0., -0.70710678]
 )
 
-LYING_SIDE_POSITION = ...
+LYING_SIDE_POSITION = ..."
+"""

@@ -1,0 +1,25 @@
+defaults:
+  - _self_
+  - target_scheduler: default
+  - field_params: lax
+  - noise_params: default
+  - joint_ctrl_params: weak
+
+_target_: babybotreprise.reflexes.prereaching.PrereachingReflex
+_partial_: true
+
+target_scheduler: null
+
+env: null
+head_target_name: head_target
+left_hand_target_name: hand_target
+right_hand_target_name: hand_target_1
+handedness: both
+dominant_eye: ${simulation.dominant_eye}
+hand_obstacle_names: []
+head_obstacle_names: []
+reference_qpos: null
+
+field_params: null
+noise_params: null
+joint_ctrl_params: null

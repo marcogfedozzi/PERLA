@@ -1,0 +1,14 @@
+head:
+  noise_var: 0.0
+  noise_lambda: 1.0
+eyes:
+  noise_var: 0.0
+  noise_lambda: 1.0
+arms:
+  noise_var: 0.0
+  noise_lambda: 1.0
+legs:
+  noise_var: 0.0
+  noise_lambda: 1.0
+
+name: default

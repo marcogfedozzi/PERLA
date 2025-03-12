@@ -172,11 +172,11 @@ def main():
 	torch.autograd.set_grad_enabled(False)
 	
 	v1hs = bbr.vision.V1SH(padding_mode=padding_mode,
-						chroma_params=CHROMA_PARAMS,
-						orientation_params=ORIENTATION_PARAMS,
-						motion_params=MOTION_PARAMS,
-						recurrent_suppression_params=REC_SUPP_PARAMS,
-						saliency_suppression_params=SALIENCY_SUPPRESSION_PARAMS,
+						chroma=CHROMA_PARAMS,
+						orientation=ORIENTATION_PARAMS,
+						motion=MOTION_PARAMS,
+						recurrent_suppression=REC_SUPP_PARAMS,
+						saliency_suppression=SALIENCY_SUPPRESSION_PARAMS,
 						device=device,
 						dtype=torch.half if device == "cuda" else torch.float32
 	)

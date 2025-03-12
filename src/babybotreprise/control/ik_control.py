@@ -4,7 +4,7 @@ import mujoco
 import mimoEnv.envs.mimo_env as me
 from babybotreprise.control.eef_point import EEFPoint
 from babybotreprise.control.utils import IndexGetter
-from babybotreprise.control.jnt_control import JointController, ConstraintJointController
+from babybotreprise.control.jnt_control import ConstraintJointController
 from babybotreprise.control.utils import JointGroup
 
 from typing import Dict, List

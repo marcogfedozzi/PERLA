@@ -1,0 +1,9 @@
+_target_: babybotreprise.control.target_scheduler.RandomTargetScheduler
+_partial_: true
+
+offset: [0.0, 0.0, 0.1]
+polar_aperture: ${pi_times:0.33}
+azimuth_aperture: ${pi_times:0.25}
+radius: 0.5
+num_points: -1
+seed: ${simulation.seed}

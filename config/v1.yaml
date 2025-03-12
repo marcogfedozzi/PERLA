@@ -1,0 +1,35 @@
+defaults:
+  - policy: default
+  - env: default
+  - _self_
+  - policy/module/grasping/left_hand/close_pose: v1
+  - policy/module/grasping/left_hand/open_pose:  v1
+  - policy/module/grasping/left_hand/rest_pose:  v1
+  - policy/module/grasping/right_hand/close_pose: v1
+  - policy/module/grasping/right_hand/open_pose:  v1
+  - policy/module/grasping/right_hand/rest_pose:  v1
+  - env/env/touch_params: v1
+  #- override policy/module/prereaching/target_scheduler/weights: attn
+
+simulation:
+  n_pre_steps: 0
+  n_steps: 10000
+  seed: 0
+  frame_skip: 1
+  dominant_eye: left
+
+env:
+  env:
+    frame_skip: ${simulation.frame_skip}
+    render_mode: rgb_array
+    MIMo_version: v1
+
+policy:
+  module:
+    prereaching:
+      target_scheduler:
+        attn_sched:
+          dominant_eye: eye_left
+        #weights: [1, 0, 0, 0, 0]
+
+loglevel: info
