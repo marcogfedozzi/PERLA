@@ -26,8 +26,14 @@ build
 *.pickle
 output.mp4
 data
+videos
 
 # Hydra logs
 
 outputs
 multirun
+
+# Extra
+
+rename.py
+main.py

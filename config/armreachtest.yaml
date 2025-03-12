@@ -1,0 +1,27 @@
+defaults:
+  - v1
+  - _self_
+  - override policy/module/prereaching/field_params: strong
+  - override policy/module/prereaching/joint_ctrl_params: strong
+  - override policy/module/prereaching/target_scheduler/weights: fixed
+  - override policy/module/prereaching/noise_params: default
+  - override env/env/init_pose: sitting
+
+plot_joints: null
+record_video: false
+n_reps: 10
+
+simulation:
+  n_pre_steps: 200
+  n_steps: 2000
+
+env:
+  env:
+    render_mode: rgb_array
+    is_toy_control_active: false
+
+policy:
+  module:
+    prereaching:
+      target_scheduler:
+        fixed_tgt: [0, 0, 0] # sampled and overwritten in code

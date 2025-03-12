@@ -189,7 +189,7 @@ if __name__ == "__main__":
 	for _w in weights:
 		for _fp in ["l", "s"]:
 			for _np in ["d", "c"]:
-				scene_names, pattern = get_scene_name(is_rand=False, seed=(42, 46), weights=_w, fp=_fp, np=_np)
+				scene_names, pattern = get_scene_name(is_rand=False, seed=(42, 46), weights=_w, fp=_fp, np=_np, jp='d')
 
 				save_name = os.path.join("plots", pattern+".png")
 

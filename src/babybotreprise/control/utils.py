@@ -47,14 +47,18 @@ class IndexGetter:
 
 	def __call__(self, 
 			  subtree_type=None, root_body_id=None, joint_list=None, 
-			  check_constraints: bool = True, include_root: bool = True) -> JointGroup:
+			  check_constraints: bool = True, include_root: bool = True) -> JointGroup | None:
 
 		assert (subtree_type is not None) + (joint_list is not None) + (root_body_id is not None) == 1, \
 			"Only one of subtree_type, joint_list or root_body_id must be provided"
 
 
 		if subtree_type is not None:
-			assert subtree_type in self.SUBTREE_TYPES, f"Invalid subtree type: {subtree_type}, expected one of {self.SUBTREE_TYPES}"
+			#assert subtree_type in self.SUBTREE_TYPES, f"Invalid subtree type: {subtree_type}, expected one of {self.SUBTREE_TYPES}"
+			if not (subtree_type in self.SUBTREE_TYPES):
+				# Silently ignore the wrong subtree type
+				return None
+			
 			_filter = self._get_predef_filter(subtree_type)
 
 		elif root_body_id is not None:

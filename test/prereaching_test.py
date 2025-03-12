@@ -39,7 +39,7 @@ _PLOT_JOINT_OPTS = ['qpos', 'qvel', 'qacc', 'ctrl']
 def main(cfg: DictConfig):
 	bbr.utils.set_logging(cfg.loglevel)
 
-	if cfg.record_video or cfg.show_attention:
+	if cfg.video.record or cfg.show_attention:
 		import cv2 as cv
 
 	np.random.seed(cfg.simulation.seed)
@@ -54,7 +54,6 @@ def main(cfg: DictConfig):
 	# -- Policy -- #
 
 	policy: ReflexivePolicy = bbr.utils.make_policy(cfg, env)
-
 
 	# -- Init Env -- #
 
@@ -94,14 +93,18 @@ def main(cfg: DictConfig):
 							#joint_list=MIMo_POSE.target_joint_posture.keys(), check_constraints=False), 
 						target_joint_values=target_joint_values, rangelim=30.0)
 
-	imgs = []
-
+	
 	indexes = IndexGetter(env.model)(subtree_type='head')
 
 	env: MIMoCustomEnv
 
 	logging.info("Starting simulation...")
 
+	if cfg.video.record:
+		logging.info("Saving video recording...")
+		# Define the codec and create a VideoWriter object
+		fourcc = cv.VideoWriter_fourcc(*'mp4v')
+		out = cv.VideoWriter(os.path.join("videos", cfg.logging.name+".mp4"), fourcc, int(1/(env.dt*cfg.simulation.frame_skip)), (500, 500))
 
 	pbar = tqdm(total=cfg.simulation.n_steps, desc="Simulation Progress", unit="step")
 
@@ -134,10 +137,10 @@ def main(cfg: DictConfig):
 			plt.show(block=False)
 			plt.pause(1e-4)
 
-		if cfg.record_video:
+		if cfg.video.record and i > cfg.video.start_after and i < cfg.video.start_after + cfg.video.record_for:
 			img = env.render()
 			img_bgr = cv.cvtColor(img, cv.COLOR_RGB2BGR)
-			imgs.append(img_bgr)
+			out.write(img_bgr)
 	
 		else:
 			env.render()
@@ -147,18 +150,13 @@ def main(cfg: DictConfig):
 		if td["done"]:
 			break
 		
-	if cfg.record_video:
-		logging.info("Saving video recording...")
-		# Define the codec and create a VideoWriter object
-		fourcc = cv.VideoWriter_fourcc(*'mp4v')
-		out = cv.VideoWriter('output.mp4', fourcc, int(1/env.dt), (imgs[0].shape[1], imgs[0].shape[0]))
-
-		# Write the frames to the video file
-		for img in imgs:
-			out.write(img)
-
-		# Release the VideoWriter object
+	
+	# Release the VideoWriter object
+	if cfg.video.record:
 		out.release()
+		logging.info(f"Video recording {cfg.logging.name} saved.")
+
+	pbar.close()
 
 
 if __name__ == "__main__":

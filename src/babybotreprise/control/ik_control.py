@@ -264,3 +264,17 @@ class MultiController:
 				tot_jgroup[key] = np.concatenate((tot_jgroup[key], value))[idxs]
 
 		return tot_jgroup
+	
+class SmoothMultiController(MultiController):
+	"""Smooth the control signal with a low-pass filter."""
+
+	def __init__(self, env: me.MIMoEnv, alpha: float = 0.5):
+		super().__init__(env)
+		self.alpha = alpha
+		self.prev_ctrl = np.zeros((self.env.model.nu), dtype=np.float64)
+
+	def step(self):
+		ctrl = super().step()
+		ctrl = self.alpha * ctrl + (1 - self.alpha) * self.prev_ctrl
+		self.prev_ctrl = ctrl
+		return ctrl

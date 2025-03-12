@@ -129,6 +129,9 @@ class ConstraintJointController(JointController):
 
 		for key in params.keys():
 			_idxs = IndexGetter(self.model)(subtree_type=key)
+			if _idxs is None: # deal with potentially extra parameters
+				continue
+
 			for jnt_name in _idxs['joint_names']:
 				_i = self.inv_map.get(jnt_name, None)
 				if _i is None: continue
