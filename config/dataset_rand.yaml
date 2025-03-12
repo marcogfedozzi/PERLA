@@ -1,0 +1,8 @@
+defaults:
+  - dataset
+  - override policy/module: random
+  - _self_
+
+dataset: 
+  prefix: randscene
+

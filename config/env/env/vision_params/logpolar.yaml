@@ -1,0 +1,6 @@
+eye_left:
+  width:  256
+  height: 256
+  maxRadius: 128
+
+eye_right: ${oc.select:.eye_left}

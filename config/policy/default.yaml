@@ -1,0 +1,15 @@
+defaults:
+  - _self_
+  - module: reflexes
+
+_target_: tensordict.nn.TensorDictModule
+module: null
+
+in_keys:
+  - eye_left_trsf
+  - eye_right_trsf
+out_keys:
+  - action
+  - targets
+
+_convert_: partial

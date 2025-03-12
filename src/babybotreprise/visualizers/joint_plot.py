@@ -1,14 +1,11 @@
 import numpy as np
 
-import babybotreprise as bbr
 from mimoEnv.envs.mimo_env import MIMoEnv
 
 from babybotreprise.control.utils import JointGroup
-from collections import deque
 
 from matplotlib import pyplot as plt
 from matplotlib.collections import LineCollection
-from matplotlib import ticker
 
 from numpy.typing import NDArray
 from abc import ABC, abstractmethod

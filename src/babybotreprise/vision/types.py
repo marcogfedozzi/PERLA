@@ -1,4 +1,4 @@
-from typing import TypedDict, List, Tuple
+from typing import TypedDict, List
 
 class GaussParams(TypedDict):
     kernel_size:   int

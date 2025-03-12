@@ -14,7 +14,6 @@ from functools import partial
 from typing import Callable, Tuple
 from babybotreprise.vision.types import GaussParams, DoGParams, GaborParams, GaussParams
 
-from math import ceil
 import math
 
 class GaussianMeta(object):
@@ -266,6 +265,10 @@ class ChromaFilter(nn.Module):
     def filter_names(self) -> Tuple[str]:
         return self._dog_filter.names()
     
+    @property
+    def kernel_size(self):
+        return self._dog_filter.kernel_size[0]
+    
 class OrientationFilter(nn.Module):
     @classmethod
     def _wrap_cv_getter(cls, foo: Callable, **kwargs):
@@ -283,12 +286,7 @@ class OrientationFilter(nn.Module):
             partial(self._wrap_cv_getter, foo=cv.getGaborKernel),
             device=device, dtype=dtype
         ) # [num_combinations, ksize, ksize]
-        #self.kernel_bank = torch.tensor(
-        #    self._wrap_cv_getter(foo=cv.getGaborKernel, **params),
-        #    device=device, dtype=dtype, requires_grad=False
-        #).unsqueeze(0) # [1, ksize, ksize]
 
-        #self._dog_filter = DoGFilter_SingleOpponent_SingleChannel(positive_gauss=inner_gauss_params, negative_gauss=outer_gauss_params)
         self.filter = nn.Conv2d(
             1, self.kernel_bank.shape[0], params['kernel_size'],
             padding=0, bias=False,
@@ -307,11 +305,6 @@ class OrientationFilter(nn.Module):
         img: [1, h, w,] greyscale
         """
         
-        # TODO: 
-        # a. convolve img with entire bank
-        # b. downsample img (still pyrDown?)
-        # 
-
         orientation_img = self.weight * 2 * self.filter(img) # [batch, num_combinations, h, w]
         # print(f"Max: {torch.amax(orientation_img.view((orientation_img.shape[0], -1)), dim=1)}", 
         #       f"Min: {torch.amin(orientation_img.view((orientation_img.shape[0], -1)), dim=1)}")
@@ -321,6 +314,11 @@ class OrientationFilter(nn.Module):
     @property
     def filter_names(self) -> Tuple[str]:
         return [f"{int(x*len(self.thetas)/math.pi)}/{len(self.thetas)} pi"  for x in self.thetas]
+
+    @property
+    def kernel_size(self) -> int:
+        return self.filter.kernel_size[0]
+
     
 class RecurrentSuppressionFilter(nn.Module):
     def __init__(self, params: DoGParams, 
@@ -522,7 +520,9 @@ class SoftmaxSaliencyFilter(SaliencyFilter):
         self.temperature = temperature
     
     def forward(self, img: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+
         best_salient_values, best_salient_indexes = super().forward(img)
+
         if len(best_salient_indexes) <= 1:
             return best_salient_values, best_salient_indexes
 

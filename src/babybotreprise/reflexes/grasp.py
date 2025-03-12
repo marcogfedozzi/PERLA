@@ -1,5 +1,4 @@
 import mimoEnv.envs
-import mujoco
 import mimoEnv
 
 import numpy as np
@@ -9,7 +8,6 @@ import babybotreprise.control.utils as bb_utils
 
 from math import ceil
 
-from functools import partial
 from typing import Dict
 
 class GraspReflex():
@@ -43,7 +41,10 @@ class GraspReflex():
 				palm_contact_time_threshold: float = 0.5, back_contact_time_threshold: float | None = None, finger_contact_time_threshold: float | None = None,
 				close_velocity: float = 0.1, open_velocity: float = -0.1,
 				minimum_finger_contacts: int = 1,
-				rest_velocity_coef: float = 1.0):
+				rest_velocity_coef: float = 1.0,
+				rest_pose: Dict[str, float] = None,
+				close_pose: Dict[str, float] = None,
+				open_pose: Dict[str, float] = None,):
 		self.env = env
 		self.body_name = body_name
 		self.body_id = env.model.body(body_name).id
@@ -56,6 +57,7 @@ class GraspReflex():
 		self.back_contact_time_threshold = back_contact_time_threshold if back_contact_time_threshold is not None else palm_contact_time_threshold
 		self.fngr_contact_time_threshold = finger_contact_time_threshold if finger_contact_time_threshold is not None else palm_contact_time_threshold
 		
+
 		_palm_win_size = int(ceil(self.palm_contact_time_threshold / self.env.model.opt.timestep))
 		_back_win_size = int(ceil(self.back_contact_time_threshold / self.env.model.opt.timestep))
 		_fngr_win_size = int(ceil(self.fngr_contact_time_threshold / self.env.model.opt.timestep))
@@ -83,10 +85,13 @@ class GraspReflex():
 		self._hand_type = self.HANDTYPES.V2 if len(self.actuator_ids) > 1 else self.HANDTYPES.V1
 
 		# Rest pose
-		self.rest_pose = np.zeros_like(self.jnt_ids)
-		self.close_pose = np.zeros_like(self.jnt_ids)
-		self.open_pose = np.zeros_like(self.jnt_ids)
-
+		
+		if rest_pose is not None:
+			self.store_rest_pose(rest_pose)
+		if close_pose is not None:
+			self.store_close_pose(close_pose)
+		if open_pose is not None:
+			self.store_open_pose(open_pose)
 
 		# Set velocities
 		
@@ -236,33 +241,6 @@ class GraspReflex():
 					velocities[idx] *= 0.4
 	
 		return velocities
-	#
-	# def _close_grasp(self):
-	# 	"""Send velocity commands to finger actuators.
-	# 	NOTE: the this does not take care of stopping the fingers when they are in contact with an object, 
-	# 	as it is handled by the step function. 
-	# 	"""
-	# 	
-	# 	ctrl = np.zeros((self.env.model.nu), dtype=np.float64)
-	# 	ctrl[self.actuator_ids] = -self.close_velocity
-	# 	return ctrl
-
-	# def _open_grasp(self):
-	# 	
-	# 	ctrl = np.zeros((self.env.model.nu), dtype=np.float64)
-	# 	ctrl[self.actuator_ids] = +self.open_velocity
-	# 	return ctrl
-	
-	# def _rest(self):
-	# 	"""Bring fingers back to the rest pose"""
-	# 
-	# 	err = self.rest_pose - self.env.data.qpos[self.qpos_ids]
-	# 	vel = err * self.rest_velocity_coef
-	# 
-	# 	ctrl = np.zeros((self.env.model.nu), dtype=np.float64)
-	# 	ctrl[self.actuator_ids] = vel
-	# 
-	# 	return ctrl
 	
 	def _reach_config(self, target_pose, vel):
 		"""Reach the desired configuration"""

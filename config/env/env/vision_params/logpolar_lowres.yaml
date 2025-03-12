@@ -1,0 +1,7 @@
+eye_left:
+  width:  64
+  height: 64
+  maxRadius: 32
+  logFraction: 0.25
+
+eye_right: ${oc.select:.eye_left}

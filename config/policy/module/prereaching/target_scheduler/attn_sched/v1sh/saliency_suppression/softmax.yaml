@@ -1,0 +1,14 @@
+_target_: babybotreprise.vision.filters.SoftmaxSaliencyFilter
+_partial_: true
+
+downsample_iterations: null
+threshold: 0.01
+n_salient_points: 5
+temperature: 1e-4
+
+params:
+  _target_: babybotreprise.vision.types.GaussParams
+  kernel_size: 45 # 15
+  sigma: 9 # 5
+
+_convert_: all

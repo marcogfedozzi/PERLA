@@ -1,5 +1,4 @@
 
-import time
 import numpy as np
 from collections import deque
 from mujoco import MjData

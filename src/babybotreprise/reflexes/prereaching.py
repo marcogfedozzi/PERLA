@@ -1,10 +1,9 @@
 from mimoEnv.envs import MIMoCustomEnv
 
 import babybotreprise as bbr
-from babybotreprise.control.target_scheduler import ComplexTargetScheduler
+from babybotreprise.control.target_scheduler import TargetScheduler
 from babybotreprise.control.frames import Frame, ControllableFrame
 import babybotreprise.control.forcefield as ff
-from babybotreprise.vision.utils import VisionParams
 
 from typing import Dict, List
 import logging
@@ -12,59 +11,40 @@ import logging
 import numpy as np
 from numpy.typing import NDArray
 
-from babybotreprise.vision.utils import (
-		LOGPOLAR_VISION_PARAMS, CHROMA_PARAMS, ORIENTATION_PARAMS, 
-		MOTION_PARAMS, REC_SUPP_PARAMS, SALIENCY_SUPPRESSION_PARAMS,
-)
-from babybotreprise.control.params.body_ctrls import DEFAULT
-
 from functools import partial
 import re
 
 class PrereachingReflex:
 
-    SCHEDULER_TYPES = ['attention', 'random', 'random_separate', 'complex', 'fixed']
     HANDEDNESS      = ['left', 'right', 'both', 'none']
     EYE_DOMINANCE   = ['left', 'right']
     DEFAULT_COMPLEX_SCHEDULER_WEIGHTS = np.array([0.5, 0.2, 0.1, 0.2])
 
-    _default_rand_sched_params = dict(offset=np.array([0.0, 0.0, 0.1]),
-			polar_aperture=np.pi/3, azimuth_aperture=np.pi/8, radius=0.5, 
-			num_points=-1, seed=42)
-    _default_attn_sched_params = dict(dominant_eye=None, min_distance=0.1, max_distance=1.2,
-                           default_target=None, update_every_n_steps=1, window_persist=True)
-
-    def __init__(self, env: MIMoCustomEnv, head_target_name: str,
-                vision_params: VisionParams,
-                left_hand_target_name: str | None = None, right_hand_target_name: str | None = None,
-                period = None, dist_args = None,
-                handedness: str = 'left', dominant_eye: str = 'left',
-                scheduler_type: str = 'attention', complex_sched_weights: NDArray = DEFAULT_COMPLEX_SCHEDULER_WEIGHTS,
-                hand_obstacle_names: List[str] = [],
-                head_obstacle_names: List[str] = [],
-                fixed_target_pos: NDArray | None = None,
-                attn_default_target: NDArray = np.array([0.2, 0.0, 0.1]),
-                reference_qpos: Dict[str, float] = None,
-                noise_params: Dict[str, Dict[str, float]] = None,
-                field_params = None, joint_ctrl_params = None,
-                vis_device: str = 'cpu'
+    def __init__(self, env: MIMoCustomEnv, 
+                target_scheduler: TargetScheduler,
+                head_target_name: str,
+                left_hand_target_name: str,
+                right_hand_target_name: str,
+                handedness: str,
+                dominant_eye: str,
+                head_obstacle_names: List[str],
+                hand_obstacle_names: List[str],
+                reference_qpos: Dict[str, float],
+                field_params: Dict[str, Dict] = None,
+                noise_params: Dict[str, Dict] = None,
+                joint_ctrl_params: Dict[str, Dict] = None,
                 ):
         
-        assert scheduler_type in self.SCHEDULER_TYPES, f"Invalid scheduler type: {scheduler_type}; expected one of {self.SCHEDULER_TYPES}"
         assert handedness in self.HANDEDNESS, f"Invalid handedness: {handedness}; expected one of {self.HANDEDNESS}"
         assert dominant_eye in self.EYE_DOMINANCE, f"Invalid dominant eye: {dominant_eye}; expected one of {self.EYE_DOMINANCE}"
         
         self.env = env
 
-        default_ctrl = bbr.control.body_ctrls.get_ctrl("default")
-
-        _field_params = field_params if field_params is not None else default_ctrl.field_params
-        self.noise_params = noise_params if noise_params is not None else default_ctrl.noise_params
-        self.jnt_ctrl_params = joint_ctrl_params if joint_ctrl_params is not None else default_ctrl.joint_ctrl_params
+        _field_params = field_params
+        self.noise_params = noise_params
+        self.jnt_ctrl_params = joint_ctrl_params
         
         self.HEAD_SUBSET = ['head', 'left_eye', 'right_eye']
-        #self.HEAD_SUBSET = ['left_eye', 'right_eye']
-        #self.HEAD_SUBSET = ['head']
         
         self.HAND_SUBSET = []
 
@@ -74,15 +54,22 @@ class PrereachingReflex:
         if handedness == 'left' or handedness == 'both':
             self.HAND_SUBSET.append('left_hand')
 
+
+        # ----- Scheduler ----- #
+
+        self._scheduler: TargetScheduler = target_scheduler(env=env) # WARN: not initialized yet
+
         # ---- Targets ----- #        
+
         self.head_target_name = head_target_name
         self.num_controllers = 1
 
 
-        if scheduler_type in ['attention', 'random']:
+        if self._scheduler.is_attn() or self._scheduler.is_rand():
             self.left_hand_target_name = head_target_name   if handedness != 'right' else None
             self.right_hand_target_name = head_target_name  if handedness != 'left'  else None
             logging.debug(f"Using the same target for {handedness} hand{'s' if handedness == 'both' else ''} and head")
+        
         elif handedness in ['left', 'right', 'both']:
             assert handedness != 'left' or left_hand_target_name is not None, "Left hand target name must be provided"
             assert handedness != 'right' or right_hand_target_name is not None, "Right hand target name must be provided"
@@ -105,6 +92,8 @@ class PrereachingReflex:
                 else:
                     self.num_controllers = 3
 
+        self._scheduler.init(num_controllers=self.num_controllers)
+        
         self.ref_qpos = reference_qpos
 
         self.targets: Dict[str, ControllableFrame] = {}
@@ -119,39 +108,6 @@ class PrereachingReflex:
         self.obstacles = {}
         self.obstacles['hand'] = [Frame(env, name, "body") for name in hand_obstacle_names]
         self.obstacles['head'] = [Frame(env, name, "body") for name in head_obstacle_names]
-
-        # ----- Scheduler ----- #
-   
-        attn_params = self._default_attn_sched_params
-        attn_params['dominant_eye'] = dominant_eye+'_eye'
-        attn_params['default_target'] = attn_default_target
-        attn_params['device'] = vis_device
-        motion_params = MOTION_PARAMS
-        motion_params['weight'] = 10.0
-        attn_params['motion_params'] = motion_params
-        attn_params.update(vision_params.kernels_params)
-
-        chroma_params = CHROMA_PARAMS
-        #chroma_params['weight'] = 10.0
-        attn_params['chroma_params'] = chroma_params
-
-        self.complex_sched_weights = complex_sched_weights
-
-        if scheduler_type == 'attention':
-            self.complex_sched_weights = [1, 0, 0, 0, 0]
-        elif scheduler_type == 'random':
-            self.complex_sched_weights = [0, 1, 0, 0, 0]
-        elif scheduler_type == 'random_separate':
-            self.complex_sched_weights = [0, 0, 1, 0, 0]
-        elif scheduler_type == 'fixed':
-            self.complex_sched_weights = [0, 0, 0, 0, 1]
-
-        self._scheduler = ComplexTargetScheduler(env=env, period=period, dist_args=dist_args,
-                                                weights=self.complex_sched_weights, 
-                                                fixed_tgt=fixed_target_pos,
-                                                num_controllers=self.num_controllers,
-                                                rand_params=self._default_rand_sched_params,
-                                                attn_params=attn_params,  trigger_on_start=True)
 
         # ----- EEFs ----- #
         self.eefs = {h: Frame(env, f"eef:{h}", "site", heading=np.asarray([1, 0, 0])) for h in self.HEAD_SUBSET}
@@ -168,7 +124,7 @@ class PrereachingReflex:
 
                 if 'repulsive' in func_name:
                     is_repulsive = True
-                    func_name = re.sub(r'repulsive[^a-zA-Z]*', '', func_name)
+                    #func_name = re.sub(r'repulsive[^a-zA-Z]*', '', func_name)
                 else:
                     is_repulsive = func_params.pop("is_repulsive", False) # in case it's already expressed
 
@@ -206,6 +162,8 @@ class PrereachingReflex:
         # HEAD + EYEs Fields
         self.field_params = {}
         for k, v in _field_params.items():
+            if not isinstance(v, dict):
+                continue
             self.field_params[k] = preprocess_field_params(v)
 
         # EYEs Fields

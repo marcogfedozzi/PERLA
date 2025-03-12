@@ -1,0 +1,14 @@
+legs:
+  noise_var: 2.0
+  noise_lambda: 0.1
+eyes:
+  noise_var: 0.01
+  noise_lambda: 0.1
+head:
+  noise_var: 0.2
+  noise_lambda: 0.01
+arms:
+  noise_var: 0.3
+  noise_lambda: 0.05
+
+name: strong

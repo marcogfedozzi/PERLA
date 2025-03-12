@@ -1,0 +1,13 @@
+_convert_: all
+
+scales:
+  upper_body: 0.1
+  head: 0.1
+  left_upper_arm: 0.1
+  left_lower_arm: 0.1
+  right_hand: 0.01
+  left_hand: 0.01
+  right_fingers: 0.01
+  left_fingers: 0.01
+touch_function: force_vector
+response_function: spread_linear

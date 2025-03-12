@@ -1,0 +1,35 @@
+_target_: babybotreprise.control.params.body_poses.BodyPose
+
+fixed_joint_posture: {}
+target_joint_posture:
+  # Elbows generally flexed
+  robot:right_shoulder_horizontal: 0.63
+  robot:right_shoulder_ad_ab: 0.0
+  robot:right_shoulder_rotation: -0.20
+  robot:right_elbow: -2.46
+  robot:right_hand1: 1.57
+
+  robot:left_shoulder_horizontal: 0.63
+  robot:left_shoulder_ad_ab: 0.0
+  robot:left_shoulder_rotation: -0.20
+  robot:left_elbow: -2.46
+  robot:left_hand1: 1.57
+
+  # Lower extremities generally flexed and rotated outward
+  robot:right_hip1: -1.6
+  robot:right_hip2: -0.154
+  robot:right_hip3: 0.25
+  robot:right_knee: -2.0
+  robot:right_foot1: -0.558
+
+  robot:left_hip1: -1.6
+  robot:left_hip2: -0.154
+  robot:left_hip3: 0.25
+  robot:left_knee: -2.0
+  robot:left_foot1: -0.558
+
+  robot:right_toes: 0.5
+  robot:left_toes: 0.5
+  
+init_xpos: [0.0579584, -0.00157173, 0.2]
+init_xquat: [0, 0.70710678, 0., -0.70710678]

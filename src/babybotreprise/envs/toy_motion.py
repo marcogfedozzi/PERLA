@@ -1,67 +1,63 @@
-import os
 import numpy as np
 from numpy.typing import NDArray
 
-from mimoEnv.envs.mimo_env import MIMoEnv, DEFAULT_PROPRIOCEPTION_PARAMS, SCENE_DIRECTORY
 import mimoEnv.utils as me_utils
 from mimoActuation.actuation import SpringDamperModel
 
+from mimoTouch.touch import TrimeshTouch
+from mimoVision.vision import SimpleVision
+from mimoVestibular.vestibular import SimpleVestibular
+from mimoProprioception.proprio import SimpleProprioception
 
-from mimoTouch.touch import TrimeshTouch, Touch
-from mimoVision.vision import SimpleVision, Vision
-from mimoVestibular.vestibular import SimpleVestibular, Vestibular
-from mimoProprioception.proprio import SimpleProprioception, Proprioception
-from mimoEnv.envs.dummy import MIMoDummyEnv
-
-from mimoEnv.envs.custom import MIMoCustomEnv, SELFBODY_XML, TOUCH_PARAMS
+from mimoEnv.envs.custom import MIMoCustomEnv
 from mimoEnv.scene_composition import SceneComposer
+from babybotreprise.control import AutonomousMocapControl as AMCtrl
 
 
-
-import babybotreprise as bbr
-from babybotreprise.control.params import BodyPose, ToysPath
+from babybotreprise.control.params import BodyPose
 from babybotreprise.control.frames import Frame
-from typing import Optional, Dict
+from typing import Dict
 from contextlib import contextmanager
-
 
 class MIMoToysEnv(MIMoCustomEnv):
 	def __init__(self,
-				 init_pose: str ="supine",
-				 toys_path: Optional[str] = None,
-				 frame_skip: int =1,
-				 proprio_params=DEFAULT_PROPRIOCEPTION_PARAMS,
-				 touch_params=TOUCH_PARAMS,
-				 vision_params=None,
+				 init_pose: BodyPose,
+
+				 vision_params: Dict,
+				 proprio_params: Dict,
+				 scene_composer: SceneComposer,
+				 toy_controller: AMCtrl,
+				 touch_params: Dict,
+
+				 frame_skip: int = 1,
+
 				 vestibular_params=None,
 				 actuation_model=SpringDamperModel,
+				 vision_class=SimpleVision,
 				 goals_in_observation=True,
 				 done_active=True,
 				 proprio_class=SimpleProprioception,
 				 touch_class=TrimeshTouch,
-				 vision_class=SimpleVision,
 				 vestibular_class=SimpleVestibular,
 				 MIMo_version="v1",
 				 reset_after_every_object=False,
-				 scene_params={},
 				 is_toy_control_active=False,
-				 toys_return_to_start_time=-1,
 				 reference_body_name="mimo_location",
 				 **kwargs,
 	):
 		
 		self.ver = MIMo_version
-		self.init_pose: BodyPose = bbr.control.params.body_poses.get_pose(init_pose)
-		self.toys_path: ToysPath = bbr.control.params.toys_path.get_path(toys_path if toys_path else init_pose)
+		self.init_pose: BodyPose = init_pose
 
-		self.scene_composer = SceneComposer(mimo_version=self.ver,
-								init_mimo_pos=self.init_pose.init_xpos,
-								init_mimo_quat=self.init_pose.init_xquat,
-								locked_position=self.init_pose.locked,
-								**scene_params)
+		self.scene_composer: SceneComposer = scene_composer(
+			mimo_version=self.ver,
+			init_mimo_pos=self.init_pose.init_xpos,
+			init_mimo_quat=self.init_pose.init_xquat,
+			locked_position=self.init_pose.locked)
 		
 		self.scene_data = self.scene_composer.make_scene()
 		self.scene_composer.write_scene_file()
+
 
 		super().__init__(self.scene_composer.output_scene_file,
 				 self.init_pose.fixed_joint_posture,
@@ -71,13 +67,9 @@ class MIMoToysEnv(MIMoCustomEnv):
 
 		# WARN: self.toy_ctrl needs to be reset before usage, as it is initialized
 		# with num_toys=-1, as the scene file is not yet created at this point.
-		self.toy_ctrl = bbr.control.AutonomousMocapControl(self, "toy_mocap", "toy_ctrl", 
-											   num_toys=self.num_toys, time_between_motions=self.toys_path.time_between_motions,
-											   offset_body=self.toys_path.offset_body, path_points=self.toys_path.points,
-											   sample_toys_randomly=False,
-											   return_to_init_time=toys_return_to_start_time,
-											   toys_sample_limit=1 if reset_after_every_object else self.num_toys
-											)
+		self.toy_ctrl: AMCtrl = toy_controller(env=self, num_toys=self.num_toys,
+									toys_sample_limit=1 if reset_after_every_object else self.num_toys
+								)
 		
 		self.reset_after_every_object = reset_after_every_object
 		self._is_toy_control_active = is_toy_control_active
@@ -94,25 +86,6 @@ class MIMoToysEnv(MIMoCustomEnv):
 
 		self.eefs = {h: Frame(self, f"eef:{h}", "site", heading=np.asarray([1, 0, 0])) for h in self.HEAD_SUBSET}
 		self.eefs.update({h: Frame(self, f"eef:{h}", "site", heading=np.asarray([0, (-1)**('right' in h), 0])) for h in self.HAND_SUBSET})
-
-	
-	"""
-	def reset_model(self):
-		Generate a new random environment and reset the toys controller
-
-		obs = super().reset_model()
-
-		# WARN: cannot reset the env scene, I would need to reload the file
-		# and probably re-initialize the env.
-		# Look at: https://mujoco.readthedocs.io/en/stable/programming/modeledit.html
-		# To see how to modify a scene at runtime in MuJoCo>=3.2.5
-
-		# NOTE: this will silently restart the sampling if all toys are sampled at least once 
-		#if self._is_toy_control_active:
-		#	self.toy_ctrl.reset()
-
-		return obs
-	"""
 
 	def _rel_xpos(self, xpos):
 		return me_utils.world_pos_to_body(self.data, xpos, self.ref_bid).astype(np.float32)
@@ -142,11 +115,6 @@ class MIMoToysEnv(MIMoCustomEnv):
 		info.update(self.eef_pose)
 
 		return obs, reward, terminated, truncated, info
-	
-	"""
-	def is_truncated(self):
-		return self.toy_ctrl.should_reset or super().is_truncated()
-	"""
 	
 	@property
 	def is_toy_control_active(self) -> bool:

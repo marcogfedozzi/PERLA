@@ -1,0 +1,27 @@
+defaults:
+  - v1
+  #- override policy/module: random
+  - _self_
+  #- override policy/module/prereaching/target_scheduler/weights: fixed
+  - override policy/module/prereaching/field_params: strong
+  - override policy/module/prereaching/target_scheduler/weights: attn
+  - override policy/module/prereaching/noise_params: consistent
+
+show_attention: false
+show_attention_type: rect
+plot_joints: null
+record_video: true
+
+simulation:
+  n_pre_steps: 200
+  n_steps: 2000
+
+env:
+  env:
+    render_mode: rgb_array
+
+policy:
+  module:
+    prereaching:
+      target_scheduler:
+        fixed_tgt: [0.3, 0.0, 0.1]

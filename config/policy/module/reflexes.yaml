@@ -1,0 +1,10 @@
+defaults:
+  - _self_
+  - prereaching: default
+  - grasping: default
+
+_target_: babybotreprise.actors.reflexive_actor.ReflexivePolicy
+
+env: null # add at init time
+prereaching:  null
+grasping:     null

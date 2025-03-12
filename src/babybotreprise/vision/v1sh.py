@@ -5,28 +5,30 @@ from typing import Any
 
 import torch
 from torchvision.transforms.functional import rgb_to_grayscale, center_crop
-# import torchvision.transforms.v2 as T
 
 import numpy as np
 from numpy.typing import NDArray
 from torch import nn
 
 from functools import partial
-from typing import Dict, Tuple
-from babybotreprise.vision.types import GaussParams, DoGParams, GaborParams, GaussParams
-from .filters import ChromaFilter, OrientationFilter, MotionFilter, RecurrentSuppressionFilter, SoftmaxSaliencyFilter
+from typing import Tuple
+from babybotreprise.vision.filters import ChromaFilter, OrientationFilter, MotionFilter, RecurrentSuppressionFilter, SoftmaxSaliencyFilter, SaliencyFilter
+
+import logging
 
 class V1SH(nn.Module):
     def __init__(self,
-                chroma_params:      Dict[str, float | DoGParams],
-                orientation_params: Dict[str, float | GaborParams],
-                motion_params:      Dict[str, float],
-                recurrent_suppression_params: Dict[str, float | DoGParams],
-                saliency_suppression_params: Dict[str, float | GaussParams],
+                chroma:      ChromaFilter,
+                orientation: OrientationFilter,
+                motion:      MotionFilter,
+                recurrent_suppression: RecurrentSuppressionFilter,
+                saliency_suppression: SaliencyFilter,
+                downsample_iterations: int,
+                height: int, width: int,
                 padding_mode=None,
                 chroma_orientation_weight=1, orientation_motion_weight=1,
                 output_images: bool = False,
-                device: str | torch.device ="cpu",
+                device: str | torch.device = "cpu",
                 dtype: torch.dtype = torch.float32
                 ) -> None:
         """
@@ -40,13 +42,31 @@ class V1SH(nn.Module):
 
         super().__init__()
 
+        self.height = height
+        self.width = width
+
         self.previous_image = None
         self.output_images = output_images
 
         self.device = torch.device(device)
         self.dtype = dtype
 
-        self.border_len = max([c['params']['kernel_size'] for c in (chroma_params, orientation_params)])//2
+
+        # ---- Chroma filter ---- #
+        self.chroma_filter: ChromaFilter = chroma(device=self.device, dtype=self.dtype)
+        
+        # ---- Orientation filter ---- #
+        self.orientation_filter: OrientationFilter = orientation(device=self.device, dtype=self.dtype)
+
+        # ---- Motion filter ---- #
+        self.motion_filter = motion(device=self.device, dtype=self.dtype)
+
+        self.chroma_orientation_weight = chroma_orientation_weight
+        self.orientation_motion_weight = orientation_motion_weight
+
+        # ---- Padding ---- #
+
+        self.border_len = max([c.kernel_size for c in (self.chroma_filter, self.orientation_filter)])//2
 
         self.padding_mode = "const" if padding_mode is None else padding_mode
         
@@ -55,6 +75,19 @@ class V1SH(nn.Module):
         
         if self.padding_mode == "toroidal":
             self._pad = self._toroidal_pad
+
+            # make sure that the downsample iterations are not too high
+            # or the toroidal padding will try to wrap multiple times around
+            # the image
+            s = min(self.height, self.width)
+            for i in range(downsample_iterations+1):
+                if s < self.border_len:
+                    logging.debug(f"Downsample iterations reduced to {i}")
+                    break
+                s = s//2
+
+            downsample_iterations = i-1
+
         else: 
             self._pad = partial(
                 torch.nn.functional.pad,
@@ -62,25 +95,17 @@ class V1SH(nn.Module):
                 mode=self.padding_mode,
                 value=0
             )
+
+        self.downsample_iterations = downsample_iterations
         
         tot_w = 0
 
-        for params in (chroma_params, orientation_params, motion_params):
-            tot_w += params['weight'] 
-        
-        for params in (chroma_params, orientation_params, motion_params):
-            params['weight'] /= tot_w
-        
-        ## Chroma filter ##
-        self.chroma_filter = ChromaFilter(**chroma_params, device=self.device, dtype=self.dtype)
-        
-        # Orientation filter
-        self.orientation_filter = OrientationFilter(**orientation_params, device=self.device, dtype=self.dtype)
+        for filt in (self.chroma_filter, self.orientation_filter, self.motion_filter):
+            tot_w += filt.weight
 
-        self.motion_filter = MotionFilter(**motion_params, device=self.device, dtype=self.dtype)
-
-        self.chroma_orientation_weight = chroma_orientation_weight
-        self.orientation_motion_weight = orientation_motion_weight
+        for filt in (self.chroma_filter, self.orientation_filter, self.motion_filter):
+            filt.weight /= tot_w
+        
 
         ### Out Tensor order ###
 
@@ -93,19 +118,17 @@ class V1SH(nn.Module):
         self._motion_indexes        = np.arange(self._chroma_len + self._orientation_len, self._chroma_len + self._orientation_len+self._motion_len)
 
         # Recurrent Suppression
-        self.recurrent_suppression_filter = RecurrentSuppressionFilter(
-            **recurrent_suppression_params, device=self.device, dtype=self.dtype
-        )
+        self.recurrent_suppression_filter = recurrent_suppression(device=self.device, dtype=self.dtype)
         ##
 
         self._tot_channels = self._chroma_len + self._orientation_len + self._motion_len
 
 
-        self.saliency_filter = SoftmaxSaliencyFilter(**saliency_suppression_params,device=self.device, dtype=self.dtype)
-        self.downsample_iterations = self.saliency_filter.downsample_iterations
+        self.saliency_filter = saliency_suppression(downsample_iterations=self.downsample_iterations, device=self.device, dtype=self.dtype)
+        
         self.n_salient_points = self.saliency_filter.n_salient_points
 
-        print(f"V1HS initialized on {self.device}")
+        logging.debug(f"V1HS initialized on {self.device}")
 
     @property
     def chroma_names(self) -> Tuple[str]:
@@ -157,6 +180,7 @@ class V1SH(nn.Module):
         return new_img
 
     def _filter_image(self, img: torch.Tensor) -> torch.Tensor:
+        
         c, h, w = img.shape
 
         img = self._pad(img, [self.border_len,]*4)

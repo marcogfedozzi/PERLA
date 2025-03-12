@@ -1,0 +1,11 @@
+_target_: babybotreprise.vision.filters.ChromaFilter
+_partial_: true
+
+weight: 1.0
+params:
+  _target_: babybotreprise.vision.types.DoGParams
+  kernel_size: 15
+  inner_sigma: 1
+  outer_sigma: 5
+
+_convert_: all

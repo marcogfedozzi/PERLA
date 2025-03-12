@@ -1,0 +1,4 @@
+_target_: babybotreprise.vision.filters.MotionFilter
+_partial_: true
+
+weight: 1.0

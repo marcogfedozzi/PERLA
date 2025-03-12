@@ -11,7 +11,7 @@ import mimoEnv.utils as me_utils
 from functools import partial
 from scipy.spatial.transform import Rotation as R
 
-from abc import ABC, abstractmethod
+from abc import ABC
 
 class iFrame(ABC):
 	

@@ -1,0 +1,50 @@
+defaults:
+  - v1
+  - _self_
+  - override env/env/toy_controller/toys_path: eye
+  - override hydra/launcher: joblib
+
+simulation:
+  n_steps: 10000
+
+dataset: 
+  path: ${hydra:runtime.cwd}/data
+  prefix: scene
+  attn_weights_pretty: ${to_str:${policy.module.prereaching.target_scheduler.weights}}
+  name: ${dataset.prefix}_s${simulation.seed}_w${dataset.attn_weights_pretty}_fp${get_c:${policy.module.prereaching.field_params.name}}_jp${get_c:${policy.module.prereaching.joint_ctrl_params.name}}_np${get_c:${policy.module.prereaching.noise_params.name}}_tp${get_c:${env.env.toy_controller.toys_path.name}}
+
+buffer:
+  _target_: torchrl.data.TensorDictReplayBuffer
+
+  batch_size: 1
+
+  storage:
+    _target_: torchrl.data.LazyMemmapStorage
+    max_size: ${simulation.n_steps}
+  
+  checkpointer:
+    _target_: torchrl.data.NestedStorageCheckpointer
+    #_target_: torchrl.data.TensorStorageCheckpointer
+    #_target_: torchrl.data.FlatStorageCheckpointer
+    #_target_: torchrl.data.H5StorageCheckpointer
+    #h5_kwargs:
+    #  rdcc_nbytes: 8388608
+
+collector:
+  _target_: torchrl.collectors.SyncDataCollector
+
+  frames_per_batch: 100
+  total_frames: ${simulation.n_steps}
+  max_frames_per_traj: ${simulation.n_steps}
+
+
+hydra:
+  sweeper:
+    params:
+      simulation.seed: range(42, 47)
+      policy/module/prereaching/target_scheduler/weights: attn,rand,mixed,rand_multi
+      policy/module/prereaching/noise_params: consistent,default
+      policy/module/prereaching/field_params: lax,strong
+  launcher:
+    n_jobs: 1
+    max_nbytes: 1M

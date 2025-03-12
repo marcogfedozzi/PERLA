@@ -1,7 +1,6 @@
-__all__ = ["get_path", "ToysPath"]
+__all__ = ["ToysPath"]
 
 import numpy as np
-from numpy.typing import NDArray
 from typing import Dict, Tuple, List
 from random import uniform
 from dataclasses import dataclass
@@ -63,14 +62,16 @@ class Oscillation:
     check_collision: bool
 
 class ToysPath:
-    def __init__(self, points: List[MidPointR | OscillationR], time_between_motions: float, offset_body: str):
+    def __init__(self, points: Dict[str, MidPointR | OscillationR], time_between_motions: float, offset_body: str, name: str = ""):
         self._points = self._sample_points_from_ranges(points)
+
+        self.name = name
         self._time_between_motions = time_between_motions
         self._offset_body = offset_body
 
-    def _sample_points_from_ranges(self, points: List[MidPointR | OscillationR]) -> List[MidPoint | Oscillation]:
+    def _sample_points_from_ranges(self, points: Dict[str, MidPointR | OscillationR]) -> List[MidPoint | Oscillation]:
         sampled_points = []
-        for point in points:
+        for k, point in points.items():
             if isinstance(point, MidPointR):
                 sampled_points.append(
                     MidPoint(
@@ -130,6 +131,7 @@ class ToysPath:
     def offset_body(self, value: str):
         raise AttributeError("Cannot set offset_body directly.")
 
+"""
 def get_path(path_name: str) -> ToysPath:
     path = {}
     if path_name in ["torso", "sitting"]:
@@ -209,3 +211,4 @@ EXAMPLE_PATH = dict(
     offset_body="left_eye",
     time_between_motions=3
 )
+"""

@@ -24,74 +24,38 @@ import torch
 import os
 import logging
 from tqdm import tqdm
+import gc
+import ctypes
 
 import numpy as np
 
-from tensordict.nn import TensorDictModule
 
-from torchrl.data import TensorDictReplayBuffer, ReplayBuffer, LazyMemmapStorage, TED2Flat
+from torchrl.data import TensorDictReplayBuffer, H5StorageCheckpointer
 from torchrl.collectors import SyncDataCollector
-from torchrl.envs import GymEnv, TransformedEnv, ToTensorImage, ExcludeTransform, RenameTransform
+from torchrl.envs import ExcludeTransform
 
 import babybotreprise as bbr
 from babybotreprise.actors import ReflexivePolicy
-from babybotreprise.vision.utils import VisionParams
-from babybotreprise.touch.utils import TouchParams
+from babybotreprise.envs import MIMoToysEnv
 
 # TODO: see https://pytorch.org/rl/0.6/reference/data.html#checkpointing-replay-buffers to compress saved information
 
-def memory_stats():
-	print(torch.cuda.memory_allocated()/1024**2)
-	print(torch.cuda.memory_reserved()/1024**2)
 
-@hydra.main(version_base="1.3.2", config_path="../config/dataset", config_name="default")
+@hydra.main(version_base="1.3.2", config_path="../config", config_name="dataset")
 def main(cfg: DictConfig):
-	memory_stats()
+	bbr.utils.set_logging(cfg.loglevel)
 
 	np.random.seed(cfg.simulation.seed)
+	torch.manual_seed(cfg.simulation.seed)
 	random.seed(cfg.simulation.seed)
 
-	bbr.utils.set_logging(cfg.log_level)
+	# -- Environment -- #
 
-	vision_params = VisionParams(**dict(cfg.env.vision))
-	touch_params = TouchParams(cfg.env.version)
+	env: MIMoToysEnv = bbr.utils.make_env(cfg)
 
-	env: GymEnv = TransformedEnv(
-			GymEnv("MIMoToysEnv-v0",
-				init_pose=cfg.env.pose,
-				vision_params=vision_params.params, 
-				vision_class=vision_params.vision_class, 
-				proprio_params={'components': cfg.env.proprio}, 
-				touch_params=touch_params.params,
-				render_mode="rgb_array",
-				frame_skip=cfg.simulation.frame_skip,
-				scene_params=dict(cfg.scene),
-				is_toy_control_active=True,
-				goals_in_observation=False),
-			ToTensorImage(from_int=True, 
-				 in_keys=["eye_left", "eye_right"], 
-				 out_keys=["eye_left_trsf", "eye_right_trsf"],
-				 dtype=torch.float32)
-	)
-	env.set_seed(cfg.simulation.seed)
-	env.auto_register_info_dict()
+	# -- Policy -- #
 
-	orig_keys, split_keys = env.split_keys(env.fake_tensordict())
-	env.append_transform(RenameTransform(orig_keys, split_keys))
-	
-	# -- Reflexive Policy -- #
-
-	policy = TensorDictModule(
-		ReflexivePolicy(env, 
-			cfg.prereaching_reflex, cfg.env.control, cfg.grasp_reflex, 
-			vision_params, touch_params, 
-			vis_device=torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
-		),
-		in_keys=["eye_left_trsf", "eye_right_trsf"],
-		out_keys=["action", "targets_xpos", "target_xquat"]
-	)
-	#policy = torchrl.envs.utils.RandomPolicy(env.action_spec)
-
+	policy: ReflexivePolicy = bbr.utils.make_policy(cfg, env)
 
 	# -- Preparation -- #
 
@@ -127,28 +91,27 @@ def main(cfg: DictConfig):
 		pass
 	aux_data.update(env.scene_data)
 
-	buffer = TensorDictReplayBuffer(storage=LazyMemmapStorage(cfg.simulation.n_steps))
+	# -- Buffer -- #
 
+	buffer: TensorDictReplayBuffer = hydra.utils.instantiate(cfg.buffer, storage=dict(scratch_dir=os.path.join(dirpath, 'storage')))
 	# Appears on documentation, but is not implemente in the mem storage
 	# buffer.register_save_hook(TED2Flat())
+	# it is, however, called under the hood when setting a checkpointer for the buffer
 
-	# NOTE: could use "interruptor" argument of SyncDataCollector to stop the collection
-	# after having sampled all objects
+	# -- Collector -- #
 
-
-	collector = SyncDataCollector(
-		env, policy,
-		frames_per_batch=cfg.dataset.frames_per_batch,
-		total_frames=cfg.simulation.n_steps,
-		max_frames_per_traj=cfg.dataset.max_trajectory_length,
-		postproc=ExcludeTransform(
-			"eye_left_trsf", "eye_right_trsf", 
-			("next", "eye_left_trsf"), ("next", "eye_right_trsf"),
-			"achieved_goal", "desired_goal",
-			("next", "achieved_goal"), ("next", "desired_goal"),
-			"collector"),
-		init_random_frames=cfg.simulation.n_pre_steps
+	collector: SyncDataCollector = hydra.utils.instantiate(cfg.collector, create_env_fn=env, policy=policy,
+				postproc=ExcludeTransform(
+					"eye_left_trsf", "eye_right_trsf", 
+					("next", "eye_left_trsf"),
+					("next", "eye_right_trsf"), 
+					"achieved_goal", "desired_goal",
+					("next", "achieved_goal"),
+					("next", "desired_goal"),
+					"collector")
 	)
+
+	# -- Collection -- #
 
 	pbar = tqdm(total=collector.total_frames)
 	for i, data in enumerate(collector):
@@ -156,23 +119,32 @@ def main(cfg: DictConfig):
 		buffer.extend(data)
 		buffer.dump(dirpath)
 
+	# -- Saving -- #
+
 	torch.save(aux_data, aux_path)
 	
 	with open(os.path.join(dirpath, "config.yaml"), "w") as f:
 			OmegaConf.save(cfg, f)
 
 	logging.info("Completed data collection")
+	logging.info(f"Data is stored in {dirpath}")
+	
+
+	# -- Cleanup -- #
+	# probably not needed, but just in case
 
 	collector.shutdown()
 	buffer.empty()
 
-	del env
-	del policy
-	del buffer
 	del collector
+	del buffer
+	del policy
+	del env
+
+	gc.collect()
 	
-	memory_stats()
 	print("# ---------------- #")
 
 if __name__ == "__main__":
+	bbr.utils.register_resolvers()
 	main()

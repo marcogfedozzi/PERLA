@@ -1,0 +1,18 @@
+defaults:
+  - _self_
+  - env: default
+
+_target_: torchrl.envs.transforms.TransformedEnv
+
+env: null
+  
+transform:
+  _target_: torchrl.envs.ToTensorImage
+  from_int: true
+  in_keys:
+    - eye_left
+    - eye_right
+  out_keys:
+    - eye_left_trsf
+    - eye_right_trsf
+  dtype: ${type:torch.float32}

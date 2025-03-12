@@ -11,24 +11,28 @@ import matplotlib.pyplot as plt
 import numpy as np
 import cv2 as cv
 
-from babybotreprise.vision.utils import VisionParams
-from babybotreprise.touch.utils import TouchParams
 from hydra import compose, initialize
 from omegaconf import OmegaConf
 from mimoEnv.envs.mimo_env import SCENE_DIRECTORY
+from mimoVision.vision import LogPolarVision
 
 from torch.utils.data import DataLoader
 
 from tensordict import TensorDict
+from torchrl.data import ReplayBuffer, SamplerWithoutReplacement
+import hydra
+
+import tqdm
 
 from functools import partial
 
-def unwrap_lp(img, eye="eye_left", vision_params=None):
+def unwrap_lp(img, eye, vision_params=None):
 	img = img.squeeze().numpy()
+	vp = vision_params[eye]
 	img = cv.warpPolar(img,
-						maxRadius=vision_params[eye]["maxRadius"],
-						dsize=(vision_params[eye]["width"], vision_params[eye]["height"]),
-						center=(vision_params[eye]["width"] / 2, vision_params[eye]["height"] / 2),
+						maxRadius=vp["maxRadius"],
+						dsize=(vp["width"], vp["height"]),
+						center=(vp["width"] / 2, vp["height"] / 2),
 						flags=cv.WARP_POLAR_LOG + cv.WARP_INVERSE_MAP + cv.WARP_FILL_OUTLIERS
 					)
 	return img
@@ -40,7 +44,7 @@ def unwrap_lp(img, eye="eye_left", vision_params=None):
 # The two can be mapped using the qpos_ids in the active_joints dictionary (for qpos)
 # and "actuator_ids" for the actions
 
-scene_name = "scene_42"
+scene_name = "scene_s43_w1_0_0_0_0_fpl_jpw_npd_tpe"
 
 def main():
 	file_dir = os.path.dirname(os.path.abspath(__file__))
@@ -50,43 +54,38 @@ def main():
 		cfg = compose(config_name="config")
 
 	
-	vision_params = VisionParams(**dict(cfg.env.vision))
-	touch_params = TouchParams(cfg.env.version)
-	MIMo_POSE = bbr.control.params.body_poses.get_pose(cfg.env.pose)
-
 	assert os.path.exists(dirpath), f"Directory {dirpath} does not exist"
 
 	aux_data = torch.load(os.path.join(dirpath, "aux_data.pt"))
 
 	print(aux_data.keys())
 
-	traj_len = aux_data["trajectory_lengths"]
+	# Load using the same replay buffer used for dumping
 
-	data: TensorDict = TensorDict.load_memmap(os.path.join(dirpath, "storage"))
+	buffer: ReplayBuffer = hydra.utils.instantiate(cfg.buffer, batch_size=1)
+	buffer.load(os.path.join(dirpath))
 
-	proprio = data["observation"]
-	print(proprio.shape)
+	buffer.set_sampler(SamplerWithoutReplacement(drop_last=True, shuffle=False))
+	buffer._batch_size = 1
+	print(buffer._batch_size)
 
-	print(data.shape)
+	print(buffer["eye_left"].shape)
 
-	print(vision_params.params)
+	print(buffer["observation"].shape)
 
-	batch_size = 1
 
-	train_dl = DataLoader(data, batch_size=batch_size, shuffle=False, collate_fn=lambda x: x)
-
-	eye_left_frames 	= data["eye_left"]
-	eye_right_frames 	= data["eye_right"]
+	eye_left_frames 	= buffer["eye_left"]
+	eye_right_frames 	= buffer["eye_right"]
 
 	# Create a figure and axes
 	fig, (ax1, ax2) = plt.subplots(1, 2)
 	fig.suptitle("Frame 0")
 
-	func = partial(unwrap_lp, vision_params=vision_params.params) if vision_params.is_logpolar else lambda x: x
+	func = partial(unwrap_lp, vision_params=dict(cfg.env.env.vision_params)) if cfg.env.env.vision_class==LogPolarVision else lambda x: x
 
 	# Initialize the two image plots
-	im1 = ax1.imshow(func(eye_left_frames[0]))
-	im2 = ax2.imshow(func(eye_right_frames[0]))
+	im1 = ax1.imshow(func(eye_left_frames[0], eye="eye_left"))
+	im2 = ax2.imshow(func(eye_right_frames[0], eye="eye_right"))
 
 	ax1.set_xticks([])
 	ax1.set_yticks([])
@@ -95,20 +94,24 @@ def main():
 
 	fig.tight_layout()
 
+	pbar = tqdm.tqdm(total=len(buffer), desc="Processing frames")
+
 	def update(frame):
 		idx, batch = frame
-		im1.set_array(func(batch["eye_left"][0]))
-		im2.set_array(func(batch["eye_right"][0]))
+		pbar.update(1)
+		im1.set_array(func(batch["eye_left"][0], eye="eye_left"))
+		im2.set_array(func(batch["eye_right"][0], eye="eye_right"))
 
 		fig.suptitle(f"Frame {idx}")
 		return [im1, im2]
+	
 
-	ani = FuncAnimation(fig, update, frames=enumerate(train_dl), interval=5)
+	#ani = FuncAnimation(fig, update, frames=range(len(buffer)), interval=5)
+	ani = FuncAnimation(fig, update, frames=enumerate(buffer), interval=5)
 	ani.save(os.path.join(dirpath, "dataset_read.mp4"), writer='ffmpeg', fps=200)
 
-	#plt.show()
-
-
+	# plt.show()
 
 if __name__ == "__main__":
+	bbr.utils.register_resolvers()
 	main()

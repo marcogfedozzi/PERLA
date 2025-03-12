@@ -1,11 +1,9 @@
 import numpy as np
 
-import mujoco
 import mimoEnv.envs.mimo_env as me
-from babybotreprise.control.eef_point import EEFPoint
 from babybotreprise.control.utils import IndexGetter
 
-from typing import Dict, List
+from typing import Dict
 
 from numpy.typing import NDArray
 

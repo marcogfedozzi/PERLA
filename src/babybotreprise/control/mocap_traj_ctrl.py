@@ -5,7 +5,7 @@ from babybotreprise.control.frames import iFrame, ControllableFrame, StaticFrame
 from babybotreprise.control.timers import GeneratorTimer, DeltaTimer, cTimer, flagTimer
 import babybotreprise.control.frames as bf
 from babybotreprise.control.params.toys_path import MidPoint, Oscillation
-
+from babybotreprise.control.params import ToysPath
 
 import mimoEnv.envs.mimo_env as me
 import mimoEnv.utils as me_utils
@@ -13,7 +13,7 @@ import mimoEnv.utils as me_utils
 from scipy.spatial.transform import Rotation as R
 from scipy.spatial.transform import Slerp
 
-from typing import List, Tuple, Dict
+from typing import Tuple
 from numpy.typing import NDArray
 from collections import deque
 
@@ -367,19 +367,19 @@ class AutonomousMocapControl(MocapControl):
     """
 
     def __init__(self, env: me.MIMoEnv, mocap_name: str, equality_name: str, 
-                 time_between_motions: float, num_toys: int,
-                 path_points: List[MidPoint | Oscillation], offset_body: str = "upper_body",
-                 sample_toys_randomly = True, toys_sample_limit = None, return_to_init_time: float = -1
-                 ):
+                num_toys: int,
+                toys_path: ToysPath,
+                sample_toys_randomly = True, toys_sample_limit = None, return_to_init_time: float = -1
+                ):
         super().__init__(env, mocap_name, equality_name, return_to_init_time=return_to_init_time)
 
         self.stack: deque
 
-        self.sched_timer = flagTimer(env.data, time_between_motions*0.9)
-        self.wait_before_eq_toggle = time_between_motions*0.1
+        self.sched_timer = flagTimer(env.data, toys_path.time_between_motions*0.9)
+        self.wait_before_eq_toggle = toys_path.time_between_motions*0.1
         self.num_toys = num_toys
-        self.offset_body = offset_body
-        self.points = path_points
+        self.offset_body = toys_path.offset_body
+        self.points = toys_path.points
         self.current_toy_num  = -1
 
         self._sample_toy_num: Callable[[], int]
