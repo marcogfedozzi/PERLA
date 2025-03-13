@@ -101,7 +101,7 @@ def main(cfg: DictConfig):
 	logging.info("Starting simulation...")
 
 	if cfg.video.record:
-		logging.info("Saving video recording...")
+		logging.info("Starting video recording...")
 		# Define the codec and create a VideoWriter object
 		fourcc = cv.VideoWriter_fourcc(*'mp4v')
 		out = cv.VideoWriter(os.path.join("videos", cfg.logging.name+".mp4"), fourcc, int(1/(env.dt*cfg.simulation.frame_skip)), (500, 500))

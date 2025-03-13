@@ -6,6 +6,7 @@ defaults:
   - override policy/module/prereaching/joint_ctrl_params: default
   - override policy/module/prereaching/noise_params: default
   - override policy/module/prereaching/target_scheduler/weights: attn
+  - override policy/module/prereaching/controller: multi
 
 show_attention: false
 show_attention_type: rect
@@ -18,7 +19,7 @@ video:
 
 simulation:
   n_pre_steps: 200
-  n_steps: 2000
+  n_steps: 1500
   frame_skip: 1
 
 env:
@@ -31,5 +32,3 @@ policy:
       target_scheduler:
         fixed_tgt: [0.3, 0.0, 0.1]
         period: 0.1
-      controller:
-        alpha: 1

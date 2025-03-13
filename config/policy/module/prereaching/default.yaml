@@ -4,7 +4,7 @@ defaults:
   - field_params: lax
   - noise_params: default
   - joint_ctrl_params: default
-  - controller: smooth
+  - controller: multi
 
 _target_: babybotreprise.reflexes.prereaching.PrereachingReflex
 _partial_: true

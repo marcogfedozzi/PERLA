@@ -26,6 +26,7 @@ build
 *.pickle
 output.mp4
 data
+data_tmp
 videos
 
 # Hydra logs

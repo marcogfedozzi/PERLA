@@ -44,7 +44,8 @@ def unwrap_lp(img, eye, vision_params=None):
 # The two can be mapped using the qpos_ids in the active_joints dictionary (for qpos)
 # and "actuator_ids" for the actions
 
-scene_name = "scene_s43_w1_0_0_0_0_fpl_jpw_npd_tpe"
+#scene_name = "scene_s42_w0_1_0_0_0_fpl_jpd_npc_tpe_sp025"
+scene_name = "scene_s42_w08_005_01_005_0_fpl_jpd_npc_tpe_sp1"
 
 def main():
 	file_dir = os.path.dirname(os.path.abspath(__file__))

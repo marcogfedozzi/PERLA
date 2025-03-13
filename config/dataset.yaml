@@ -3,9 +3,16 @@ defaults:
   - _self_
   - override env/env/toy_controller/toys_path: eye
   - override hydra/launcher: joblib
+  - override policy/module/prereaching/controller: smooth
 
 simulation:
-  n_steps: 10000
+  n_steps: 12000
+
+policy:
+  module:
+    prereaching:
+      controller:
+        alpha: 0.5
 
 dataset: 
   path: ${hydra:runtime.cwd}/data
@@ -39,7 +46,9 @@ hydra:
   sweeper:
     params:
       simulation.seed: range(42, 47)
-      policy/module/prereaching/target_scheduler/weights: attn,rand,mixed,rand_multi
+      policy.module.prereaching.target_scheduler.period: 0.25,1
+      
+      policy/module/prereaching/target_scheduler/weights: rand,mixed,rand_multi
       policy/module/prereaching/noise_params: consistent,default
       policy/module/prereaching/field_params: lax,strong
       policy/module/prereaching/joint_ctrl_params: default
