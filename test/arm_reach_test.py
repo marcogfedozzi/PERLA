@@ -13,6 +13,7 @@ from typing import Dict, List
 
 import cv2 as cv
 import matplotlib.pyplot as plt
+from matplotlib.axes import Axes
 import os
 import hydra
 from omegaconf import DictConfig, OmegaConf, open_dict
@@ -22,6 +23,8 @@ from numpy.typing import NDArray
 import torch
 import random
 import mimoEnv.utils as me_utils
+from scipy.spatial.transform import Rotation as R
+
 
 
 np.set_printoptions(precision=3, threshold=10000, linewidth=1000, suppress=False)
@@ -32,11 +35,11 @@ from babybotreprise.control.frames import Frame
 import logging
 
 def misalignment(eef: Frame, target_xpos: NDArray) -> float:
-	xpos    = eef.xpos
-	xmat    = eef.xmat
-	k       = eef.k
+	xpos    = eef.xpos 	# world coords
+	xmat    = eef.xmat 	# world coords
+	k       = eef.k 	# frame coords
 
-	w_k_eef = xmat @ k
+	w_k_eef = xmat @ k  
 	d = target_xpos - xpos
 	d_versor = d / np.linalg.norm(d)
 	
@@ -46,6 +49,26 @@ def misalignment(eef: Frame, target_xpos: NDArray) -> float:
 	theta = np.arcsin(cp_norm)
 	
 	return theta
+
+def hand_fovr_distance(env, td: TensorDict, dominant_hand="left", dominant_eye="left") -> float:
+	"""Compute the distance between the hand and the 'Fovea Ray' """
+
+	assert dominant_hand in ["left", "right"], "dominant_hand must be 'left' or 'right'"
+	assert dominant_eye in ["left", "right"], "dominant_eye must be 'left' or 'right'"
+	
+	#p0 = td["eef", dominant_hand+"_hand", "xpos"]
+	#p0 = me_utils.body_pos_to_world(env.data, p0, me_utils.get_body_id(env.model, body_name="upper_body"))
+	#p0 = td["eef", "right_eye", "xpos"]
+	#p0 = me_utils.world_pos_to_body(env.data, td["trgets", dominant_hand+"_hand", "xpos"], me_utils.get_body_id(env.model, body_name="upper_body"))
+	p0 = td["targets", "head", "xpos"].numpy() # world pos
+	
+	p1 = td["eef", dominant_eye+"_eye", "xpos"]
+	p1 = me_utils.body_pos_to_world(env.data, p1, me_utils.get_body_id(env.model, body_name="upper_body"))
+
+	p1_xquat = td["eef", dominant_eye+"_eye", "xquat"]
+	p1_xmat = R.from_quat(me_utils.quat_wfirst_b(p1_xquat)).as_matrix()
+	t = p1_xmat[..., 0]#
+	return bbr.reflexes.utils.get_line_distance(p0, p1, t_line=t)
 
 @hydra.main(version_base="1.3.2", config_path="../config", config_name="armreachtest")
 def main(cfg: DictConfig):
@@ -66,10 +89,14 @@ def main(cfg: DictConfig):
 
 	# -- Figures -- #
 
-	fig, ax = plt.subplots(1, 2, figsize=(12, 6))
-	hand_xpos_err = np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64)
-	head_msln_err = np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64)
+	fig, ax = plt.subplots(2, 2, figsize=(12, 6))
 
+	ax = ax.flatten()
+	ax[3].set_axis_off()
+
+	hand_xpos_err 	= np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64)
+	hand_msln_err 	= np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64)
+	hand_fovr_err 	= np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64)
 	
 	if cfg.video.record:
 		logging.info("Starting video recording...")
@@ -84,11 +111,14 @@ def main(cfg: DictConfig):
 		for j in range(cfg.n_reps):
 			print(f"Step {j}")
 			td = env.reset()
+			td = env.rollout(cfg.simulation.n_pre_steps)[-1]
 
-			rand_target = np.random.normal(np.array([0.06, 0.06, 0.05]), np.array([0.03, 0.1, 0.05]))
-
-			#rand_target[0] = np.clip(rand_target[0], 0.1, 0.3)
-			#rand_target[2] = np.clip(rand_target[0], 0.03, 0.12)
+			if cfg.fixed_target is None:
+				rand_target = np.random.normal(np.array([0.16, 0.08, 0.05]), np.array([0.03, 0.1, 0.05]))
+				rand_target[0] = np.clip(rand_target[0], 0.1, 0.3)
+				rand_target[2] = np.clip(rand_target[0], 0.03, 0.12)
+			else:
+				rand_target = np.asarray(cfg.fixed_target)
 
 			w_target = body_pos_to_world(env.data, rand_target, env.model.body('upper_body').id)
 
@@ -98,9 +128,9 @@ def main(cfg: DictConfig):
 
 			policy.prereach_reflex._scheduler.reset()
 
-			td = env.rollout(cfg.simulation.n_pre_steps)[-1]
 
 			print(f"Target: {rand_target}")
+
 
 			# Deactivate contacts to avoid self-collision
 			geoms = me_utils.get_geoms_for_body_tree(env.model, env.model.body('left_hand').id)
@@ -119,9 +149,11 @@ def main(cfg: DictConfig):
 					td = torchrl.envs.step_mdp(stepped_td)
 
 					hand_xpos_err[j, i] = np.linalg.norm(rand_target - td["eef", "left_hand", "xpos"].numpy())
-					head_msln_err[j, i] = misalignment(policy.prereach_reflex.eefs["left_hand"], rand_target)
+					hand_msln_err[j, i] = misalignment(policy.prereach_reflex.eefs["left_hand"], w_target)
+					hand_fovr_err[j, i] = hand_fovr_distance(env, td, dominant_hand="left", dominant_eye="left")
 
 					step_pbar.update()
+					#step_pbar.write(str(hand_fovr_err[j, i]))
 
 					if cfg.video.record and i > cfg.video.start_after and i < cfg.video.start_after + cfg.video.record_for:
 						img = env.render()
@@ -131,46 +163,46 @@ def main(cfg: DictConfig):
 					if env.env.render_mode == "human":
 						env.render()
 
-			ax[0].plot(hand_xpos_err[j], label=str(j))
-			ax[1].plot(head_msln_err[j], label=str(j))
+			ax[0].plot(hand_xpos_err[j], label=str(j), alpha=0.1, ls="--")
+			ax[1].plot(hand_msln_err[j], label=str(j), alpha=0.1, ls="--")
+			ax[2].plot(hand_fovr_err[j], label=str(j), alpha=0.1, ls="--")
 
 			trial_pbar.update()
-					#env.render()
-					
+
 	
 	# Release the VideoWriter object
 	if cfg.video.record:
 		out.release()
 		logging.info(f"Video recording {cfg.logging.name} saved.")
 
+	# -- Plotting -- #
 
-	
-	xpos_m = np.mean(hand_xpos_err, axis=0)
-	xpos_std = np.std(hand_xpos_err, axis=0)
+	def plot_mean_std(x: NDArray, ax:Axes, xlabel="Steps", ylabel="Error (m)", title="", ylim=None):
+		m = np.mean(x, axis=0)
+		std = np.std(x, axis=0)
 
-	ax[0].plot(xpos_m, label="Mean")
-	ax[0].fill_between(np.arange(cfg.simulation.n_steps), np.clip(xpos_m - xpos_std, 0, None), xpos_m + xpos_std, alpha=0.5)
+		ax.plot(m, label="Mean", color="tab:blue")
+		ax.fill_between(np.arange(cfg.simulation.n_steps), np.clip(m - std, 0, None), m + std, alpha=0.5)
+		ax.set_title(title)
+		ax.set_xlabel(xlabel)
+		ax.set_ylabel(ylabel)
+		if ylim is not None:
+			ax.set_ylim(ylim)
 
-	# add labels to axes
-	ax[0].set_title("Hand Translation Error")
-	ax[0].set_xlabel("Steps")
-	ax[0].set_ylabel("Error (m)")
-	ax[0].set_ylim(0, 0.4)
 
-	msln_m = np.mean(head_msln_err, axis=0)
-	msln_std = np.std(head_msln_err, axis=0)
+	plot_mean_std(hand_xpos_err, ax[0], ylabel="Error (m)", title="Hand Translation Error", ylim=(0, 0.4))
 
-	ax[1].plot(msln_m, label="Mean")
-	ax[1].fill_between(np.arange(cfg.simulation.n_steps), msln_m - msln_std, msln_m + msln_std, alpha=0.5)
-	ax[1].set_title("Head Alignment Error")
-	ax[1].set_xlabel("Steps")
-	ax[1].set_ylabel("Error (rad)")
+	plot_mean_std(hand_msln_err, ax[1], ylabel="Error (rad)", title="Hand Alignment Error")
 
-	fig.suptitle(f"Head and Hand Control Error (N_REP={cfg.n_reps})")
+	plot_mean_std(hand_fovr_err, ax[2], ylabel="Distance (m)", title="Hand Fovea Ray Distance", ylim=(0, 0.4))
 
-	fig.savefig(os.path.join("plots", f"ctrl_err_{cfg.logging.name}.png"))
+	plt.subplots_adjust(hspace=0.5)
 
-	#plt.show()
+	fig.suptitle(f"Hand Control Error (N_REP={cfg.n_reps})")
+
+	fig.savefig(os.path.join("plots", f"{cfg.logging.name}2.png"))
+
+	plt.show()
 
 
 if __name__ == "__main__":

@@ -1,14 +1,14 @@
 defaults:
   - test
   - _self_
-  - override policy/module/prereaching/field_params: armreach
+  - override policy/module/prereaching/field_params: lax
   - override policy/module/prereaching/joint_ctrl_params: default
   - override policy/module/prereaching/target_scheduler/weights: fixed
-  - override policy/module/prereaching/noise_params: default
+  - override policy/module/prereaching/noise_params: consistent
   - override env/env/init_pose: sitting
 
-plot_joints: null
 n_reps: 10
+fixed_target: null # [0.2, 0.08, 0.05] # null
 
 simulation:
   n_pre_steps: 100
@@ -16,7 +16,7 @@ simulation:
 
 env:
   env:
-    render_mode: human
+    render_mode: rgb_array
     is_toy_control_active: false
 
 policy:
@@ -28,3 +28,10 @@ policy:
 
 video:
   record: false
+
+logging:
+  name: "hnd_ctrl_s${simulation.seed}\
+        _fp${get_c:${policy.module.prereaching.field_params.name}}\
+        _jp${get_c:${policy.module.prereaching.joint_ctrl_params.name}}\
+        _np${get_c:${policy.module.prereaching.noise_params.name}}\
+        _nreps${n_reps}"

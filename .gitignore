@@ -1,40 +1,43 @@
 ## Saved Models ##
 models
 
-
 ## Logs ##
 MUJOCO_LOG.TXT
 
 
-## Conda Environment
+## Conda Environment ##
 .env
 .t_env
 tmp-mujoco3
 
-## Python Package
+## Python Package ##
 
 __pycache__
 *.egg-info
 build
 
-## Imgs
+## Imgs ##
 
 *.jpg
 *.png
 
-# Large Files
+## Large Files ##
 *.pickle
 output.mp4
 data
-data_tmp
+data_local
 videos
 
-# Hydra logs
+## Hydra logs ##
 
 outputs
 multirun
 
-# Extra
+## Extra ##
 
 rename.py
 main.py
+
+# Local Utils ##
+
+mount_data.sh

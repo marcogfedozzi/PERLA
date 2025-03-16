@@ -74,7 +74,8 @@ def read_dist(scene_name: str):
 def get_scene_name(is_rand: bool = False, 
 				   seed:  Tuple[int, int] | List[int] | int | None = None, weights: List | None = None,
 				   fp: str | None = None, jp: str | None = None,
-				   np: str | None = None, tp: str | None = None):
+				   np: str | None = None, tp: str | None = None,
+				   sp: int | None = None):
 	
 	file_dir = os.path.dirname(os.path.abspath(__file__))
 	dirpath = os.path.join(file_dir, "..",  "data")
@@ -106,6 +107,13 @@ def get_scene_name(is_rand: bool = False,
 			else:
 				param = '\w'
 			pattern += f"_{name}" + param
+
+		if sp is not None:
+			outname += f"_sp" + str(sp).replace('.', '')
+			pattern += f"_sp" + str(sp).replace('.', '')
+		else:
+			sp = '\d+'
+			pattern += f"_sp" + sp
 
 	pattern += "$"
 
@@ -180,7 +188,7 @@ def make_graph(scene_names: List[str], scene_limit: int | None = None, save_name
 if __name__ == "__main__":
 
 	weights = [
-		[1, 0, 0, 0, 0],
+		#[1, 0, 0, 0, 0],
 		[0, 1, 0, 0, 0],
 		[0, 0, 1, 0, 0],
 		[0.8, 0.05, 0.1, 0.05, 0]
@@ -189,10 +197,11 @@ if __name__ == "__main__":
 	for _w in weights:
 		for _fp in ["l", "s"]:
 			for _np in ["d", "c"]:
-				scene_names, pattern = get_scene_name(is_rand=False, seed=(42, 46), weights=_w, fp=_fp, np=_np, jp='d')
+				for _sp in [0.25, 1]:
+					scene_names, pattern = get_scene_name(is_rand=False, seed=(42, 47), weights=_w, fp=_fp, np=_np, jp='d', sp=_sp)
+				
+					save_name = os.path.join("plots", pattern+".png")
 
-				save_name = os.path.join("plots", pattern+".png")
+					make_graph(scene_names, save_name=save_name, show_fig=False)
 
-				make_graph(scene_names, save_name=save_name, show_fig=False)
-
-				print(f"Saved {save_name}")
+					print(f"Saved {save_name}")

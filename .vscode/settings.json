@@ -1,0 +1,15 @@
+{
+    "files.exclude": {
+        "data": true
+    },
+    "files.watcherExclude": {
+        "data": true
+    },
+    "python.analysis.exclude": [
+        "./data",
+        "./data_local"
+    ],
+    "python.analysis.diagnosticSeverityOverrides": {
+        "reportShadowedImports": false
+    }
+}

@@ -15,7 +15,7 @@ policy:
         alpha: 0.5
 
 dataset: 
-  path: ${hydra:runtime.cwd}/data
+  path: ${hydra:runtime.cwd}/data_local
 
 buffer:
   _target_: torchrl.data.TensorDictReplayBuffer
