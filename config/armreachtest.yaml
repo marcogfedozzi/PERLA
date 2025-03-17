@@ -7,7 +7,7 @@ defaults:
   - override policy/module/prereaching/noise_params: consistent
   - override env/env/init_pose: sitting
 
-n_reps: 10
+n_reps: 5
 fixed_target: null # [0.2, 0.08, 0.05] # null
 
 simulation:
