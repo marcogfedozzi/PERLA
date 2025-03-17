@@ -8,11 +8,28 @@
         "data_local": true
     },
     "python.analysis.exclude": [
+        "**/__pycache__",
+        "./.git",
+        "./.env",
+        "./.t_env",
         "./data",
         "./data_local",
         "./outputs",
         "./multirun",
         "./videos",
+        "./plots"
+    ],
+    "python.analysis.ignore": [
+        "**/__pycache__",
+        "./.git",
+        "./.env",
+        "./.t_env",
+        "./data",
+        "./data_local",
+        "./outputs",
+        "./multirun",
+        "./videos",
+        "./plots"
     ],
     "python.analysis.diagnosticSeverityOverrides": {
         "reportShadowedImports": false

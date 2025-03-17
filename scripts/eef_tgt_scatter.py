@@ -17,7 +17,7 @@ from itertools import cycle
 
 from torchrl.data import ReplayBuffer, SamplerWithoutReplacement
 
-from utils import get_scene_name
+from babybotreprise.utils import get_scene_name
 
 from matplotlib.lines import Line2D
 from matplotlib.axes import Axes

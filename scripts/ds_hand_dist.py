@@ -24,6 +24,7 @@ import mimoEnv.utils as me_utils
 
 from typing import List, Tuple
 import re
+from babybotreprise.utils import get_scene_name
 
 
 import gc
@@ -81,6 +82,7 @@ def read_dist(scene_name: str):
 
 	return dists
 
+"""
 def get_scene_name(is_rand: bool = False, 
 				   seed:  Tuple[int, int] | List[int] | int | None = None, weights: List | None = None,
 				   fp: str | None = None, jp: str | None = None,
@@ -146,6 +148,7 @@ def get_scene_name(is_rand: bool = False,
 		return flag
 
 	return sorted(filter(_filt, os.listdir(dirpath))), outname
+"""
 
 def make_graph(scene_names: List[str], scene_limit: int | None = None, save_name: str | None = None, show_fig: bool = True):
 
