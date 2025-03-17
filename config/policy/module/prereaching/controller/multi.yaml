@@ -1,0 +1,2 @@
+_target_: babybotreprise.control.ik_control.MultiController
+_partial_: true

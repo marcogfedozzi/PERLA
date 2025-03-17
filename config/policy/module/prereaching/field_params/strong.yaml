@@ -1,6 +1,6 @@
 head: 
   misalignment:
-    k: 20
+    k: 60
     s: 0.5
     pow: 2
   orientation:
@@ -10,14 +10,14 @@ head:
     frame: null
 eyes: 
   misalignment:
-    k: 50
+    k: 40
     s: 1.0
     pow: 1
   viscosity:
     k: [0, 50]
 arms: 
   translation:
-    k: 30
+    k: 50
     s: 1
     max: 10
     pow: 1
@@ -32,6 +32,6 @@ arms:
     pow: -1
     radii: [0.1, 0.5]
   viscosity:
-    k: 70
+    k: 30
 
 name: strong

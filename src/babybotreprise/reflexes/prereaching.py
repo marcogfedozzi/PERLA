@@ -3,6 +3,7 @@ from mimoEnv.envs import MIMoCustomEnv
 import babybotreprise as bbr
 from babybotreprise.control.target_scheduler import TargetScheduler
 from babybotreprise.control.frames import Frame, ControllableFrame
+from babybotreprise.control.ik_control import MultiController
 import babybotreprise.control.forcefield as ff
 
 from typing import Dict, List
@@ -22,6 +23,7 @@ class PrereachingReflex:
 
     def __init__(self, env: MIMoCustomEnv, 
                 target_scheduler: TargetScheduler,
+                controller: MultiController,
                 head_target_name: str,
                 left_hand_target_name: str,
                 right_hand_target_name: str,
@@ -187,7 +189,7 @@ class PrereachingReflex:
                 self.fields[h].extend(get_fields(fname, fparams, h))
                 
         # ----- Controller ----- #
-        self.controller = bbr.control.ik_control.MultiController(env)
+        self.controller: MultiController = controller(env=env)
         
         for h in self.HAND_SUBSET:
             self.controller.add_controller(frame=self.eefs[h], subtree_type=h.replace('hand', 'arm'), fields=self.fields[h], **self.noise_params['arms'])

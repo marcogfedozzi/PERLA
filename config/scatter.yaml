@@ -1,0 +1,22 @@
+_convert_: partial
+video:
+  save: true
+  fps: 30
+  writer: pillow
+
+plot_params:
+  start: 0
+  step: 1000
+
+scene_params:
+  is_rand: false
+  seed: 42 #${tuple:42,46}
+  weights:
+    - [1, 0, 0, 0, 0]
+  #  - [0.8, 0.05, 0.1, 0.05, 0]
+  #  - [0, 1, 0, 0, 0]
+  #  - [0, 0, 1, 0, 0]
+  fp: l
+  np: d
+  jp: d
+  sp: 1

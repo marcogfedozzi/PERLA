@@ -1,7 +1,10 @@
 import gymnasium as gym
 import numpy as np
+import torchrl.envs
 
-from mimoEnv.envs.custom import MIMoCustomEnv
+from babybotreprise.envs import MIMoToysEnv
+from babybotreprise.actors import ReflexivePolicy
+
 
 import babybotreprise as bbr
 
@@ -10,46 +13,34 @@ from typing import Dict, List
 
 import cv2 as cv
 import matplotlib.pyplot as plt
+from matplotlib.axes import Axes
 import os
-
-MIMo_VERSION = "v1"
-
-if MIMo_VERSION == "v2":
-	from mimoEnv.envs.custom import TOUCH_PARAMS_V2 as TOUCH_PARAMS
-else:
-	from mimoEnv.envs.custom import TOUCH_PARAMS
+import hydra
+from omegaconf import DictConfig, OmegaConf, open_dict
+from tensordict import TensorDict
+import torchrl
+from numpy.typing import NDArray
+import torch
+import random
+import mimoEnv.utils as me_utils
+from scipy.spatial.transform import Rotation as R
 
 
 
 np.set_printoptions(precision=3, threshold=10000, linewidth=1000, suppress=False)
 
-IS_LOGPOLAR 	= True
-IS_LOWRES 		= True
-
-if IS_LOGPOLAR:
-	from mimoVision.vision import LogPolarVision as VisionClass
-	if IS_LOWRES:
-		from babybotreprise.vision.utils import LOWRES_LOGPOLAR_VISION_PARAMS as VISION_PARAMS
-	else:
-		from babybotreprise.vision.utils import LOGPOLAR_VISION_PARAMS as VISION_PARAMS
-else:
-	from mimoVision.vision import SimpleVision as VisionClass
-	if IS_LOWRES:
-		from babybotreprise.vision.utils import LOWRES_VISION_PARAMS as VISION_PARAMS
-	else:
-		from mimoEnv.envs.mimo_env import DEFAULT_VISION_PARAMS as VISION_PARAMS
-
 from mimoEnv.envs.mimo_env import SCENE_DIRECTORY
 from babybotreprise.control.frames import Frame, iFrame, ControllableFrame
-from babybotreprise.control.eef_point import EEFPoint
+from babybotreprise.control.frames import Frame
+import logging
 
-def misalignment(eef: EEFPoint, target: iFrame):
-	xpos    = eef.point.xpos
-	xmat    = eef.point.xmat
-	k       = eef.point.k
+def misalignment(eef: Frame, target_xpos: NDArray) -> float:
+	xpos    = eef.xpos 	# world coords
+	xmat    = eef.xmat 	# world coords
+	k       = eef.k 	# frame coords
 
-	w_k_eef = xmat @ k
-	d = target.xpos - xpos
+	w_k_eef = xmat @ k  
+	d = target_xpos - xpos
 	d_versor = d / np.linalg.norm(d)
 	
 	cp = np.cross(w_k_eef, d_versor)
@@ -59,122 +50,161 @@ def misalignment(eef: EEFPoint, target: iFrame):
 	
 	return theta
 
-def main():
+def hand_fovr_distance(env, td: TensorDict, dominant_hand="left", dominant_eye="left") -> float:
+	"""Compute the distance between the hand and the 'Fovea Ray' """
 
-	np.random.seed(0)
-
-	bbr.utils.set_logging()
-
-	MIMo_POSE = bbr.control.params.body_poses.get_pose("sitting")
-	MIMo_CTRL = bbr.control.params.body_ctrls.get_ctrl(ctrl_field_p="arm", ctrl_joint_p="weak", ctrl_noise_p=None)
-
-	env: MIMoCustomEnv = gym.make("MIMoCustom-v0", model_path=os.path.join(SCENE_DIRECTORY, "explore_scene.xml"), 
-				vision_params=VISION_PARAMS, vision_class=VisionClass, 
-				proprio_params={'components': ['torque',]}, 
-				touch_params=TOUCH_PARAMS,
-				render_mode="rgb_array",
-				#render_mode="human",
-				initial_qpos=MIMo_POSE.fixed_joint_posture,
-				)
-
-	N_PRE_STEPS = 200
-	N_STEPS = 1000
-	N_REP = 100
-
-	fig, ax = plt.subplots(1, 2, figsize=(12, 6))
-	hand_xpos_err = np.zeros((N_REP, N_STEPS), dtype=np.float64)
-	head_msln_err = np.zeros((N_REP, N_STEPS), dtype=np.float64)
-
-	# Deactivate contacts
-	import mimoEnv.utils as me_utils
-	geoms = me_utils.get_geoms_for_body_tree(env.model, env.model.body('left_hand').id)
-	env.model.geom_contype[geoms] = 5
-	env.model.geom_conaffinity[geoms] = 5
-
-	hand_eef = EEFPoint(Frame(env, "eef:left_hand", "site", heading=np.asarray([0, -1, 0])))
-	head_eef = EEFPoint(Frame(env, "eef:head", "site", heading=np.asarray([1, 0, 0])))
-
-	target = ControllableFrame(env, 'hand_target', 'body')
-
-	hand_obstacles = []
-	import babybotreprise.control.forcefield as ff
-	def get_fields(name: str, params: Dict) -> ff.XField:
-		
-		if 'viscosity' in name: 
-			return [ff.get_field(name, params)(),]
-		
-		if 'repulsive' in name:
-			return [ff.get_field(name, params)(o) for o in hand_obstacles]
-
-		_frame = params.pop('frame', target)
-		return [ff.get_field(name, params)(_frame),]
+	assert dominant_hand in ["left", "right"], "dominant_hand must be 'left' or 'right'"
+	assert dominant_eye in ["left", "right"], "dominant_eye must be 'left' or 'right'"
 	
-	for name, params in MIMo_CTRL.field_params['arms'].items():
-		fields  = get_fields(name, params)
-		hand_eef.add_fields(fields)
-
-
-	if 'orientation' in MIMo_CTRL.field_params['head'] and MIMo_CTRL.field_params['head']['orientation']['frame'] is None:
-		MIMo_CTRL.field_params['head']['orientation']['frame'] = Frame(env, "world", "worldbody", np.array([0,0,1]))
- 
-	for name, params in MIMo_CTRL.field_params['head'].items():
-		fields  = get_fields(name, params)
-		head_eef.add_fields(fields)
-		
-	hand_controller = bbr.control.ik_control.IKController(env, hand_eef, subtree_type='left_arm')
-	head_controller = bbr.control.ik_control.IKController(env, head_eef, subtree_type='head')
-
-	for k in range(N_REP):
-		print(f"Step {k}")
-		_ = env.reset()
-
-		rand_target = np.random.normal(np.array([0.14, 0.06, 0.1]), np.array([0.04, 0.1, 0.04]))
-
-
-		# Get simulation to stable point
-		for i in range(N_PRE_STEPS):
-			obs, reward, done, trunc, info = env.step(np.zeros(env.action_space.shape))
-
-		target.xpos = body_pos_to_world(env.data, rand_target, env.model.body('upper_body').id)
-
-		for i in range(N_STEPS):
-
-			ctrl = hand_controller.step() 
-			ctrl += head_controller.step()
-
-			obs, reward, done, trunc, info = env.step(ctrl)
-
-			hand_xpos_err[k, i] = np.linalg.norm(target.xpos - hand_eef.point.xpos)
-			head_msln_err[k, i] = misalignment(head_eef, target)
-
-			# env.render()
+	#p0 = td["eef", dominant_hand+"_hand", "xpos"]
+	#p0 = me_utils.body_pos_to_world(env.data, p0, me_utils.get_body_id(env.model, body_name="upper_body"))
+	#p0 = td["eef", "right_eye", "xpos"]
+	#p0 = me_utils.world_pos_to_body(env.data, td["trgets", dominant_hand+"_hand", "xpos"], me_utils.get_body_id(env.model, body_name="upper_body"))
+	p0 = td["targets", "head", "xpos"].numpy() # world pos
 	
-	xpos_m = np.mean(hand_xpos_err, axis=0)
-	xpos_std = np.std(hand_xpos_err, axis=0)
+	p1 = td["eef", dominant_eye+"_eye", "xpos"]
+	p1 = me_utils.body_pos_to_world(env.data, p1, me_utils.get_body_id(env.model, body_name="upper_body"))
 
-	ax[0].plot(xpos_m, label="Mean")
-	ax[0].fill_between(np.arange(N_STEPS), np.clip(xpos_m - xpos_std, 0, None), xpos_m + xpos_std, alpha=0.5)
+	p1_xquat = td["eef", dominant_eye+"_eye", "xquat"]
+	p1_xmat = R.from_quat(me_utils.quat_wfirst_b(p1_xquat)).as_matrix()
+	t = p1_xmat[..., 0]#
+	return bbr.reflexes.utils.get_line_distance(p0, p1, t_line=t)
 
-	# add labels to axes
-	ax[0].set_title("Hand Translation Error")
-	ax[0].set_xlabel("Steps")
-	ax[0].set_ylabel("Error (m)")
+@hydra.main(version_base="1.3.2", config_path="../config", config_name="armreachtest")
+def main(cfg: DictConfig):
 
-	msln_m = np.mean(head_msln_err, axis=0)
-	msln_std = np.std(head_msln_err, axis=0)
+	np.random.seed(cfg.simulation.seed)
+	torch.manual_seed(cfg.simulation.seed)
+	random.seed(cfg.simulation.seed)
 
-	ax[1].plot(msln_m, label="Mean")
-	ax[1].fill_between(np.arange(N_STEPS), msln_m - msln_std, msln_m + msln_std, alpha=0.5)
-	ax[1].set_title("Head Alignment Error")
-	ax[1].set_xlabel("Steps")
-	ax[1].set_ylabel("Error (rad)")
+	bbr.utils.set_logging(cfg.loglevel)
 
-	fig.suptitle(f"Head and Hand Control Error (N_REP={N_REP})")
+	# -- Environment -- #
 
-	fig.savefig(f"hand_head_control_error_{N_REP}.png")
+	env: MIMoToysEnv = bbr.utils.make_env(cfg)
 
-	#plt.show()
+	# -- Policy -- #
+
+	policy: ReflexivePolicy = bbr.utils.make_policy(cfg, env)
+
+	# -- Figures -- #
+
+	fig, ax = plt.subplots(2, 2, figsize=(12, 6))
+
+	ax = ax.flatten()
+	ax[3].set_axis_off()
+
+	hand_xpos_err 	= np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64)
+	hand_msln_err 	= np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64)
+	hand_fovr_err 	= np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64)
+	
+	if cfg.video.record:
+		logging.info("Starting video recording...")
+		# Define the codec and create a VideoWriter object
+		fourcc = cv.VideoWriter_fourcc(*'mp4v')
+		out = cv.VideoWriter(os.path.join("videos", "arm_reach_"+cfg.logging.name+".mp4"), fourcc, int(1/(env.dt*cfg.simulation.frame_skip)), (500, 500))
+
+
+	from tqdm import tqdm
+
+	with tqdm(total=cfg.n_reps, desc="Trial num") as trial_pbar:
+		for j in range(cfg.n_reps):
+			print(f"Step {j}")
+			td = env.reset()
+			td = env.rollout(cfg.simulation.n_pre_steps)[-1]
+
+			if cfg.fixed_target is None:
+				rand_target = np.random.normal(np.array([0.16, 0.08, 0.05]), np.array([0.03, 0.1, 0.05]))
+				rand_target[0] = np.clip(rand_target[0], 0.1, 0.3)
+				rand_target[2] = np.clip(rand_target[0], 0.03, 0.12)
+			else:
+				rand_target = np.asarray(cfg.fixed_target)
+
+			w_target = body_pos_to_world(env.data, rand_target, env.model.body('upper_body').id)
+
+			w_target[2] = np.clip(w_target[2], 0.1, 0.5)
+
+			policy.prereach_reflex._scheduler.fixed_tgt_pos = w_target
+
+			policy.prereach_reflex._scheduler.reset()
+
+
+			print(f"Target: {rand_target}")
+
+
+			# Deactivate contacts to avoid self-collision
+			geoms = me_utils.get_geoms_for_body_tree(env.model, env.model.body('left_hand').id)
+			
+			env.model.geom_contype[geoms] = 0
+			env.model.geom_conaffinity[geoms] = 0
+
+	
+			with tqdm(total=cfg.simulation.n_steps, desc="Simulation step") as step_pbar:
+				for i in range(cfg.simulation.n_steps):
+
+					td_waction = policy(td)
+
+					stepped_td = env.step(td_waction)
+
+					td = torchrl.envs.step_mdp(stepped_td)
+
+					hand_xpos_err[j, i] = np.linalg.norm(rand_target - td["eef", "left_hand", "xpos"].numpy())
+					hand_msln_err[j, i] = misalignment(policy.prereach_reflex.eefs["left_hand"], w_target)
+					hand_fovr_err[j, i] = hand_fovr_distance(env, td, dominant_hand="left", dominant_eye="left")
+
+					step_pbar.update()
+					#step_pbar.write(str(hand_fovr_err[j, i]))
+
+					if cfg.video.record and i > cfg.video.start_after and i < cfg.video.start_after + cfg.video.record_for:
+						img = env.render()
+						img_bgr = cv.cvtColor(img, cv.COLOR_RGB2BGR)
+						out.write(img_bgr)
+
+					if env.env.render_mode == "human":
+						env.render()
+
+			ax[0].plot(hand_xpos_err[j], label=str(j), alpha=0.1, ls="--")
+			ax[1].plot(hand_msln_err[j], label=str(j), alpha=0.1, ls="--")
+			ax[2].plot(hand_fovr_err[j], label=str(j), alpha=0.1, ls="--")
+
+			trial_pbar.update()
+
+	
+	# Release the VideoWriter object
+	if cfg.video.record:
+		out.release()
+		logging.info(f"Video recording {cfg.logging.name} saved.")
+
+	# -- Plotting -- #
+
+	def plot_mean_std(x: NDArray, ax:Axes, xlabel="Steps", ylabel="Error (m)", title="", ylim=None):
+		m = np.mean(x, axis=0)
+		std = np.std(x, axis=0)
+
+		ax.plot(m, label="Mean", color="tab:blue")
+		ax.fill_between(np.arange(cfg.simulation.n_steps), np.clip(m - std, 0, None), m + std, alpha=0.5)
+		ax.set_title(title)
+		ax.set_xlabel(xlabel)
+		ax.set_ylabel(ylabel)
+		if ylim is not None:
+			ax.set_ylim(ylim)
+
+
+	plot_mean_std(hand_xpos_err, ax[0], ylabel="Error (m)", title="Hand Translation Error", ylim=(0, 0.4))
+
+	plot_mean_std(hand_msln_err, ax[1], ylabel="Error (rad)", title="Hand Alignment Error")
+
+	plot_mean_std(hand_fovr_err, ax[2], ylabel="Distance (m)", title="Hand Fovea Ray Distance", ylim=(0, 0.4))
+
+	plt.subplots_adjust(hspace=0.5)
+
+	fig.suptitle(f"Hand Control Error (N_REP={cfg.n_reps})")
+
+	fig.savefig(os.path.join("plots", f"{cfg.logging.name}2.png"))
+
+	plt.show()
 
 
 if __name__ == "__main__":
+	bbr.utils.register_resolvers()
 	main()

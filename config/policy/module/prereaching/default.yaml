@@ -3,7 +3,8 @@ defaults:
   - target_scheduler: default
   - field_params: lax
   - noise_params: default
-  - joint_ctrl_params: weak
+  - joint_ctrl_params: default
+  - controller: multi
 
 _target_: babybotreprise.reflexes.prereaching.PrereachingReflex
 _partial_: true
