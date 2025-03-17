@@ -3,6 +3,7 @@ defaults:
   - override policy/module: random
   - _self_
 
-dataset: 
+logging: 
   prefix: randscene
 
+  name: ${logging.prefix}_s${simulation.seed}

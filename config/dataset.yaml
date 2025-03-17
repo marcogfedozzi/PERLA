@@ -3,15 +3,19 @@ defaults:
   - _self_
   - override env/env/toy_controller/toys_path: eye
   - override hydra/launcher: joblib
+  - override policy/module/prereaching/controller: smooth
 
 simulation:
-  n_steps: 10000
+  n_steps: 12000
+
+policy:
+  module:
+    prereaching:
+      controller:
+        alpha: 0.5
 
 dataset: 
-  path: ${hydra:runtime.cwd}/data
-  prefix: scene
-  attn_weights_pretty: ${to_str:${policy.module.prereaching.target_scheduler.weights}}
-  name: ${dataset.prefix}_s${simulation.seed}_w${dataset.attn_weights_pretty}_fp${get_c:${policy.module.prereaching.field_params.name}}_jp${get_c:${policy.module.prereaching.joint_ctrl_params.name}}_np${get_c:${policy.module.prereaching.noise_params.name}}_tp${get_c:${env.env.toy_controller.toys_path.name}}
+  path: ${hydra:runtime.cwd}/data_local
 
 buffer:
   _target_: torchrl.data.TensorDictReplayBuffer
@@ -42,9 +46,13 @@ hydra:
   sweeper:
     params:
       simulation.seed: range(42, 47)
-      policy/module/prereaching/target_scheduler/weights: attn,rand,mixed,rand_multi
+      policy.module.prereaching.target_scheduler.period: 0.25,1
+      
+      policy/module/prereaching/target_scheduler/weights: rand,mixed,rand_multi
       policy/module/prereaching/noise_params: consistent,default
       policy/module/prereaching/field_params: lax,strong
+      policy/module/prereaching/joint_ctrl_params: default
+
   launcher:
     n_jobs: 1
     max_nbytes: 1M

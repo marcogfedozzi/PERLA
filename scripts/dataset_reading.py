@@ -1,24 +1,15 @@
-import gymnasium as gym
-
-from mimoEnv.envs.custom import MIMoCustomEnv
-
 import babybotreprise as bbr
 
 import torch
 import os
 from matplotlib.animation import FuncAnimation
 import matplotlib.pyplot as plt
-import numpy as np
 import cv2 as cv
 
 from hydra import compose, initialize
-from omegaconf import OmegaConf
 from mimoEnv.envs.mimo_env import SCENE_DIRECTORY
 from mimoVision.vision import LogPolarVision
 
-from torch.utils.data import DataLoader
-
-from tensordict import TensorDict
 from torchrl.data import ReplayBuffer, SamplerWithoutReplacement
 import hydra
 
@@ -44,7 +35,8 @@ def unwrap_lp(img, eye, vision_params=None):
 # The two can be mapped using the qpos_ids in the active_joints dictionary (for qpos)
 # and "actuator_ids" for the actions
 
-scene_name = "scene_s43_w1_0_0_0_0_fpl_jpw_npd_tpe"
+#scene_name = "scene_s42_w0_1_0_0_0_fpl_jpd_npc_tpe_sp025"
+scene_name = "scene_s42_w08_005_01_005_0_fpl_jpd_npc_tpe_sp1"
 
 def main():
 	file_dir = os.path.dirname(os.path.abspath(__file__))

@@ -1,0 +1,4 @@
+_target_: babybotreprise.control.ik_control.SmoothMultiController
+_partial_: true
+
+alpha: 0.5
