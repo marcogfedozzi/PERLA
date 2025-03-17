@@ -104,6 +104,16 @@ def main(cfg: DictConfig):
 		fourcc = cv.VideoWriter_fourcc(*'mp4v')
 		out = cv.VideoWriter(os.path.join("videos", "arm_reach_"+cfg.logging.name+".mp4"), fourcc, int(1/(env.dt*cfg.simulation.frame_skip)), (500, 500))
 
+	handedness = cfg.policy.module.prereaching.handedness
+
+	_side = 0
+	keys = []
+	if handedness != "right":
+		_side += 1
+		keys.append("left_hand")
+	if handedness != "left":
+		_side += -1 # if handedness == "both" then _side will continue being 0
+		keys.append("right_hand")
 
 	from tqdm import tqdm
 
@@ -114,7 +124,7 @@ def main(cfg: DictConfig):
 			td = env.rollout(cfg.simulation.n_pre_steps)[-1]
 
 			if cfg.fixed_target is None:
-				rand_target = np.random.normal(np.array([0.16, 0.08, 0.05]), np.array([0.03, 0.1, 0.05]))
+				rand_target = np.random.normal(np.array([0.16, _side*0.08, 0.05]), np.array([0.03, 0.1, 0.05]))
 				rand_target[0] = np.clip(rand_target[0], 0.1, 0.3)
 				rand_target[2] = np.clip(rand_target[0], 0.03, 0.12)
 			else:
@@ -128,12 +138,9 @@ def main(cfg: DictConfig):
 
 			policy.prereach_reflex._scheduler.reset()
 
-
-			print(f"Target: {rand_target}")
-
-
 			# Deactivate contacts to avoid self-collision
-			geoms = me_utils.get_geoms_for_body_tree(env.model, env.model.body('left_hand').id)
+			for k in keys:
+				geoms = me_utils.get_geoms_for_body_tree(env.model, env.model.body(k).id)
 			
 			env.model.geom_contype[geoms] = 0
 			env.model.geom_conaffinity[geoms] = 0
@@ -148,9 +155,10 @@ def main(cfg: DictConfig):
 
 					td = torchrl.envs.step_mdp(stepped_td)
 
-					hand_xpos_err[j, i] = np.linalg.norm(rand_target - td["eef", "left_hand", "xpos"].numpy())
-					hand_msln_err[j, i] = misalignment(policy.prereach_reflex.eefs["left_hand"], w_target)
-					hand_fovr_err[j, i] = hand_fovr_distance(env, td, dominant_hand="left", dominant_eye="left")
+					for k in keys:
+						hand_xpos_err[j, i] += np.linalg.norm(rand_target - td["eef", k, "xpos"].numpy())/len(keys)
+						hand_msln_err[j, i] += misalignment(policy.prereach_reflex.eefs[k], w_target)/len(keys)
+						hand_fovr_err[j, i] += hand_fovr_distance(env, td, dominant_hand=k[:-5], dominant_eye=k[:-5])/len(keys)
 
 					step_pbar.update()
 					#step_pbar.write(str(hand_fovr_err[j, i]))
@@ -163,9 +171,9 @@ def main(cfg: DictConfig):
 					if env.env.render_mode == "human":
 						env.render()
 
-			ax[0].plot(hand_xpos_err[j], label=str(j), alpha=0.1, ls="--")
-			ax[1].plot(hand_msln_err[j], label=str(j), alpha=0.1, ls="--")
-			ax[2].plot(hand_fovr_err[j], label=str(j), alpha=0.1, ls="--")
+			ax[0].plot(hand_xpos_err[j], label=str(j), alpha=0.2, ls="--")
+			ax[1].plot(hand_msln_err[j], label=str(j), alpha=0.2, ls="--")
+			ax[2].plot(hand_fovr_err[j], label=str(j), alpha=0.2, ls="--")
 
 			trial_pbar.update()
 
@@ -200,7 +208,7 @@ def main(cfg: DictConfig):
 
 	fig.suptitle(f"Hand Control Error (N_REP={cfg.n_reps})")
 
-	fig.savefig(os.path.join("plots", f"{cfg.logging.name}2.png"))
+	fig.savefig(os.path.join("plots", f"{cfg.logging.name}_{handedness}.png"))
 
 	plt.show()
 

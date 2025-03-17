@@ -1,3 +1,6 @@
+import hydra.core
+import hydra.core.global_hydra
+import hydra.errors
 from mimoEnv.envs.custom import MIMoCustomEnv
 
 import babybotreprise as bbr
@@ -35,8 +38,13 @@ def read_dist(scene_name: str):
 	file_dir = os.path.dirname(os.path.abspath(__file__))
 	scene_path = os.path.join(file_dir, "..",  "data", scene_name)
 
+	hydra.core.global_hydra.GlobalHydra.instance().clear() # Clear the global hydra instance to avoid conflicts
 	with initialize(version_base="1.3.2", config_path=os.path.relpath(scene_path, file_dir), job_name="config"):
-		cfg = compose(config_name="config")
+		try:
+			cfg = compose(config_name="config")
+		except hydra.errors.MissingConfigException as e:
+			print(f"No config file found for {scene_name}")
+			raise e
 
 	assert os.path.exists(scene_path), f"Directory {scene_path} does not exist"
 
@@ -46,7 +54,7 @@ def read_dist(scene_name: str):
 	buffer.set_sampler(SamplerWithoutReplacement(shuffle=False))
 	buffer._batch_size = batch_size
 	
-	dists = np.zeros((len(buffer)), dtype=np.float32)
+	dists = {k: np.zeros((len(buffer)), dtype=np.float32) for k in ("left_hand", "right_hand")}
 
 	try:
 		dominant_eye = cfg.simulation.dominant_eye
@@ -57,12 +65,14 @@ def read_dist(scene_name: str):
 		if i == 0:
 			batch["eef"][0] = batch["eef"][1] # first element has uninitialized values
 
-		p0 = batch["eef", "left_hand", "xpos"]
-		p1 = batch["eef", dominant_eye+"_eye", "xpos"]
-		p1_xquat = batch["eef", dominant_eye+"_eye", "xquat"]
-		p1_xmat = R.from_quat(me_utils.quat_wfirst_b(p1_xquat)).as_matrix()
-		t = p1_xmat[..., 0]#
-		dists[i*batch_size:(i+1)*batch_size] = np.ndarray.astype(bbr.reflexes.utils.get_line_distance(p0, p1, t_line=t), np.float32)
+		for k in ("left", "right"):
+			p1 = batch["eef", k+"_eye", "xpos"]
+			p1_xquat = batch["eef", k+"_eye", "xquat"]
+			p1_xmat = R.from_quat(me_utils.quat_wfirst_b(p1_xquat)).as_matrix()
+			t = p1_xmat[..., 0]
+
+			p0 = batch["eef", k+"_hand", "xpos"]
+			dists[k+"_hand"][i*batch_size:(i+1)*batch_size] = np.ndarray.astype(bbr.reflexes.utils.get_line_distance(p0, p1, t_line=t), np.float32)
 
 	buffer.empty()
 	del buffer
@@ -142,63 +152,76 @@ def make_graph(scene_names: List[str], scene_limit: int | None = None, save_name
 	fig, axes= plt.subplots(2, 2)
 	axes = axes.flatten()
 	axes[0].set_title("Distances per seed")
-	axes[1].set_title("Mean and std across seeds")
-	axes[2].set_title("Distances distribution")
+	axes[2].set_title("Mean and std across seeds")
+	axes[3].set_title("Distances distribution")
 	
-	for ax_ in axes[:2]:
+	for ax_ in axes[:3]:
 		ax_.set_ylim(0, 0.5)
+	axes[3].set_xlim(0.0, 0.5)
 
-	dists = []
+	dists = {k: [] for k in ("left_hand", "right_hand")}
 
-	skip = 0 # 100
+	skip = 0
 
 	for i, scene_name in enumerate(scene_names):
 		if scene_limit is not None and i >= scene_limit:
 			break
-		d = read_dist(scene_name)[skip:]
-		axes[0].plot(d, label=scene_name)
-		dists.append(d)
+		d = read_dist(scene_name)
+		axes[0].plot(d["left_hand"], label=scene_name.split("_")[1][1:])
+		for k in dists.keys():
+			dists[k].append(d[k])
 
 	print(f"Number of scenes: {i+1}")
 
-	dists = np.stack(dists, axis=0)[:,skip:]
-	_mean, _std = np.mean(dists, axis=0), np.std(dists)
+	dists = {k: np.stack(dists[k], axis=0)[:,skip:] for k in dists.keys()}
+	for k, v in dists.items():
+		_mean, _std = np.mean(v, axis=0), np.std(v)
 
-	axes[1].fill_between(np.arange(len(dists[0])), np.clip(_mean-_std, 0, 1), _mean+_std, alpha=0.5)
-	axes[1].plot(np.arange(len(dists[0])), _mean, label="mean")
+		axes[2].fill_between(np.arange(len(v[0])), np.clip(_mean-_std, 0, 1), _mean+_std, alpha=0.5)
+		axes[2].plot(np.arange(len(v[0])), _mean)
 
+		# -- Hist -- #
+
+		axes[3].hist(v.flatten(), bins=10, density=True, alpha=0.5, label=k)
+
+	
 	# Add legend to axes[0] and move it outside of the axes limits
-	axes[0].legend(loc='upper left', bbox_to_anchor=(1.1, -0.5))
+	axes[0].legend(loc=(1.2, 0.0), title="Seed")
+	axes[3].legend(loc=(0.5, 1.5), title="Hand")
 
-	# -- Hist -- #
 
-	axes[2].hist(dists.flatten(), bins=10, density=True, alpha=0.5, label="hist")
-	axes[2].set_xlim(0.0, 0.4)
-
-	axes[3].set_axis_off()
+	axes[1].set_axis_off()
 
 	plt.subplots_adjust(hspace=0.5)
+
+	#fig.tight_layout()
 
 	if save_name is not None:
 		plt.savefig(save_name)
 
 	if show_fig:
 		plt.show()
+	
+	plt.close(fig)
 
 if __name__ == "__main__":
 
 	weights = [
-		#[1, 0, 0, 0, 0],
+		[1, 0, 0, 0, 0],
 		[0, 1, 0, 0, 0],
 		[0, 0, 1, 0, 0],
 		[0.8, 0.05, 0.1, 0.05, 0]
 	]
 
+	field_params = ["l", "s"]
+	noise_params = ["d", "c"]
+	scheduler_periods = [0.25, 1]
+
 	for _w in weights:
-		for _fp in ["l", "s"]:
-			for _np in ["d", "c"]:
-				for _sp in [0.25, 1]:
-					scene_names, pattern = get_scene_name(is_rand=False, seed=(42, 47), weights=_w, fp=_fp, np=_np, jp='d', sp=_sp)
+		for _fp in field_params:
+			for _np in noise_params:
+				for _sp in scheduler_periods:
+					scene_names, pattern = get_scene_name(is_rand=False, seed=(42,47), weights=_w, fp=_fp, np=_np, jp='d', sp=_sp)
 				
 					save_name = os.path.join("plots", pattern+".png")
 

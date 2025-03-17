@@ -1,13 +1,18 @@
 {
     "files.exclude": {
-        "data": true
+        "data": true,
+        "data_local": true
     },
     "files.watcherExclude": {
-        "data": true
+        "data": true,
+        "data_local": true
     },
     "python.analysis.exclude": [
         "./data",
-        "./data_local"
+        "./data_local",
+        "./outputs",
+        "./multirun",
+        "./videos",
     ],
     "python.analysis.diagnosticSeverityOverrides": {
         "reportShadowedImports": false
