@@ -7,7 +7,7 @@ from matplotlib.axes import Axes
 import numpy as np
 
 from hydra import compose, initialize
-from omegaconf import OmegaConf
+from omegaconf import OmegaConf, DictConfig
 
 import mimoEnv.utils as me_utils
 from matplotlib.colors import TABLEAU_COLORS as COLORS
@@ -97,12 +97,16 @@ def read_target(scene_name: str, step: int = 1):
 def read_eef(scene_name: str, step: int = 1):
 	return read_points(scene_name, "eef", is_world_coords=False, step=step)
 
-def plot_points(ax: Axes, weights, seed, read_func, start=0, step=1):
+def plot_points(ax: Axes, read_func, scene_params: Dict, start=0, step=1):
 	#room_sizes = []
+
+	d = scene_params.copy()
+
+	weights = d.pop("weights")
 
 	with tqdm(total=len(weights), desc="Weights loop") as pbar:
 		for _w, c in zip(weights, cycle(COLORS)):
-			scene_names, _ = get_scene_name(is_rand=False, seed=seed, weights=_w, fp='l', np='d', jp='d', sp=1)
+			scene_names, _ = get_scene_name(weights=_w, **d)
 			
 			with tqdm(total=len(scene_names), desc="Scene loop") as pbar2:
 				for scene_name in scene_names:
@@ -121,14 +125,9 @@ def plot_points(ax: Axes, weights, seed, read_func, start=0, step=1):
 				pbar2.update()
 			pbar.update()
 
-
-if __name__ == "__main__":
- 
-	bbr.utils.register_resolvers()
+def main():
 	fig = plt.figure(figsize=(12, 6))
 	ax = [None, None]
-	# TODO: fix elevation 20 azimuth 60 for plots
-
 
 	ax[0] = fig.add_subplot(1, 2, 1, projection='3d')
 	ax[1] = fig.add_subplot(1, 2, 2, projection='3d')
@@ -136,29 +135,25 @@ if __name__ == "__main__":
 	ax[1].set_title("Targets positions")
 
 	dists = []
-	step = 1000
 
-	start = 0
+	bbr.utils.register_resolvers()
+	file_dir = os.path.dirname(os.path.abspath(__file__))
+	scene_path = os.path.join(file_dir, "..",  "config")
 
-	SEED = (42,43)
+	OmegaConf.register_new_resolver("tuple", lambda *args: tuple(args))
 
-	weights = [
-		#[1, 0, 0, 0, 0],
-		#[0.8, 0.05, 0.1, 0.05, 0],
-		#[0, 1, 0, 0, 0],
-		[0, 0, 1, 0, 0],
-	]
-
-	fig.suptitle(f"Seeds {SEED}")
+	with initialize(version_base="1.3.2", config_path=os.path.relpath(scene_path, file_dir), job_name="config"):
+		cfg = compose(config_name="scatter")
+	
+	fig.suptitle(f"Seeds {cfg.scene_params.seed}")
 	
 	# -- EEF -- #
 
-	plot_points(ax[0], weights, SEED, read_eef, start=start, step=step)
+	plot_points(ax[0], read_func=read_eef, scene_params=dict(cfg.scene_params), **cfg.plot_params)
 
 	# -- TARGETS -- #
 
-	plot_points(ax[1], weights, SEED, read_target, start=start, step=step)
-
+	plot_points(ax[1], read_func=read_target, scene_params=dict(cfg.scene_params), **cfg.plot_params)
 
 	# -- Plot Opts -- #
 
@@ -167,31 +162,33 @@ if __name__ == "__main__":
 		_ax.set_ylabel("y")
 		_ax.set_zlabel("z")
 
-		#_ax.set_xlim(-0.1, 1.5)
-		#_ax.set_ylim(-1.0, 1.0)
-		#_ax.set_zlim(0, 0.5)
+		_ax.set_xlim(-1.0, 1.0)
+		_ax.set_ylim(-1.0, 1.0)
+		_ax.set_zlim( 0.0, 1.0)
 		_ax.set_aspect('equal')
 
 
 	# Create custom legend entries
-	color_legend = [Line2D([0], [0], color=c, lw=4, label=f"w: {_w}") for _w, c in zip(weights, cycle(COLORS))]
-	marker_legend = [Line2D([0], [0], color='black', marker=markers[k], linestyle='None', markersize=10, label=k) for k in markers]
+	color_legend = [Line2D([0], [0], color=c, lw=4, label=f"w: {_w}") for _w, c in zip(cfg.scene_params.weights, cycle(COLORS))]
+	marker_legend = [Line2D([0], [0], color='grey', marker=markers[k], linestyle='None', markersize=8, label=k) for k in markers]
 
+	sp = cfg.scene_params
 
-	_, save_name = get_scene_name(is_rand=False, seed=SEED, weights=None, fp='l', np='d', jp='d', sp=1)
+	_, save_name = get_scene_name(is_rand=sp.is_rand, seed=sp.seed, weights=None, fp=sp.fp, np=sp.np, jp=sp.jp, sp=sp.sp)
 
 	plt.legend(handles=color_legend + marker_legend, loc='center left', bbox_to_anchor=(1.0, 0.5))
 	fig.tight_layout()
 
-	if SAVE_VIDEO:
+	if cfg.video.save:
 
 		def update(angle):
 			for ax_ in ax:
 				ax_.view_init(azim=angle)
 		
 
+		os.makedirs("plots", exist_ok=True)
 		ani = FuncAnimation(fig, update, frames=range(0, 360, 1))
-		ani.save(os.path.join("plots", "eef_tgt_"+save_name+".mp4"), writer='ffmpeg', fps=30)
+		ani.save(os.path.join("plots", "eef_tgt_"+save_name+".gif"), writer=cfg.video.writer, fps=cfg.video.fps)
 
 
 	#rs = np.stack(room_sizes, axis=0)
@@ -203,3 +200,7 @@ if __name__ == "__main__":
 
 
 	#plt.show()
+
+if __name__ == "__main__":
+ 
+	main()
