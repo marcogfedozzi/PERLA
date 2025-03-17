@@ -27,6 +27,7 @@ output.mp4
 data
 data_local
 videos
+plots
 
 ## Hydra logs ##
 

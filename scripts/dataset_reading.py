@@ -1,24 +1,15 @@
-import gymnasium as gym
-
-from mimoEnv.envs.custom import MIMoCustomEnv
-
 import babybotreprise as bbr
 
 import torch
 import os
 from matplotlib.animation import FuncAnimation
 import matplotlib.pyplot as plt
-import numpy as np
 import cv2 as cv
 
 from hydra import compose, initialize
-from omegaconf import OmegaConf
 from mimoEnv.envs.mimo_env import SCENE_DIRECTORY
 from mimoVision.vision import LogPolarVision
 
-from torch.utils.data import DataLoader
-
-from tensordict import TensorDict
 from torchrl.data import ReplayBuffer, SamplerWithoutReplacement
 import hydra
 
