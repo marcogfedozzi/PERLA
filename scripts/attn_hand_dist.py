@@ -69,19 +69,22 @@ def read_dist(scene_name: str):
 	
 	dists = {k: np.zeros((len(buffer)), dtype=np.float32) for k in ("left_hand", "right_hand")}
 
-	try:
-		dominant_eye = cfg.simulation.dominant_eye
-	except:
-		dominant_eye = "left"
-
 	for i, batch in enumerate(buffer):
 		if i == 0:
 			batch["eef"][0] = batch["eef"][1] # first element has uninitialized values
 
-		tgt = me_utils.world_pos_to_body(env.data,
+		tgt_pos = me_utils.world_pos_to_body(env.data,
 								   batch["targets", "head", "xpos"],
 								   me_utils.get_body_id(env.model, body_name="mimo_location")
 								)
+
+
+		head_pos = me_utils.body_pos_to_body(env.data,
+			batch["eef", "left_eye", "xpos"],
+			#batch["eef", "head", "xpos"],
+			me_utils.get_body_id(env.model, body_name="upper_body"),
+			me_utils.get_body_id(env.model, body_name="mimo_location"),
+		)
 
 		for k in dists.keys():
 			hand_pos = me_utils.body_pos_to_body(env.data,
@@ -90,7 +93,11 @@ def read_dist(scene_name: str):
 				me_utils.get_body_id(env.model, body_name="mimo_location"),
 			)
 
-			dists[k][i*batch_size:(i+1)*batch_size] = np.linalg.norm(hand_pos - tgt, axis=-1)
+
+			#hand_tgt_dist = projected_distance(head_pos, hand_pos, tgt_pos)
+			hand_tgt_dist = cosine_distance(head_pos, hand_pos, tgt_pos)
+
+			dists[k][i*batch_size:(i+1)*batch_size] = hand_tgt_dist
 
 
 	buffer.empty()
@@ -100,12 +107,58 @@ def read_dist(scene_name: str):
 
 	return dists
 
+def projected_distance(head_pos, hand_pos, tgt_pos):
+	"""Find the projected target at the same distance from the head as the hand
+	
+	A target might be far away from the hand due to its depth, but might nevertheless
+	be close in projected space. To verify that compute the distance of the hand from the head,
+	and find the point along the head-target line that lies at that distance. 
+	Then compute the distance between the hand and this projected target.
+	"""
+
+
+	head_tgt_vec = tgt_pos - head_pos
+
+	hand_head_dist = np.linalg.norm(hand_pos - head_pos)
+
+	tgt_head_dist = np.linalg.norm(tgt_pos - head_pos)
+
+	h_t_n = head_tgt_vec / tgt_head_dist
+
+	proj_tgt_pos = h_t_n * hand_head_dist + head_pos
+
+	return np.linalg.norm(proj_tgt_pos - hand_pos)
+
+
+def cosine_distance(head_pos, hand_pos, tgt_pos):
+	"""Find the projected target at the same distance from the head as the hand
+	
+	A target might be far away from the hand due to its depth, but might nevertheless
+	be close in projected space. To verify that compute the distance of the hand from the head,
+	and find the point along the head-target line that lies at that distance. 
+	Then compute the distance between the hand and this projected target.
+	"""
+
+
+	head_tgt_vec 	= tgt_pos - head_pos
+	head_hand_vec 	= hand_pos - head_pos
+
+	tgt_head_dist 	= np.linalg.norm(tgt_pos - head_pos)
+	hand_head_dist 	= np.linalg.norm(hand_pos - head_pos)
+
+	h_t_n = head_tgt_vec / tgt_head_dist
+	h_h_n = head_hand_vec / hand_head_dist
+
+	alingment = (h_t_n * h_h_n).sum(-1)
+
+	return alingment
+
 def plot_dist(t_axes: Dict[str, Axes], d_axes: Dict[str, Axes], scene_params: Dict, scene_limit: int | None = None, start: int = 0):
-	d = scene_params.copy()
-	weights = d.pop("weights")
+	sp = scene_params.copy()
+	weights = sp.pop("weights")
 
 	for _w in weights:
-		scene_names, pattern = get_scene_name(weights=_w, **d)
+		scene_names, pattern = get_scene_name(weights=_w, **sp)
 
 		dists = {k: [] for k in ("left_hand", "right_hand")}
 
@@ -116,15 +169,14 @@ def plot_dist(t_axes: Dict[str, Axes], d_axes: Dict[str, Axes], scene_params: Di
 			for k in dists.keys():
 				dists[k].append(d[k])
 
-		print(f"Number of scenes: {i+1}")
+		# print(f"Number of scenes: {i+1}")
 
 		dists = {k: np.stack(dists[k], axis=0)[:,start:] for k in dists.keys()}
 		for k, v in dists.items():
 			_mean, _std = np.mean(v, axis=0), np.std(v)
 
-			print(v.shape)
-
-			t_axes[k].fill_between(np.arange(v.shape[-1]), np.clip(_mean-_std, 0, 10), _mean+_std, alpha=0.5)
+			t_axes[k].fill_between(np.arange(v.shape[-1]), np.clip(_mean-_std, -1, 1), _mean+_std, alpha=0.5)
+			#t_axes[k].fill_between(np.arange(v.shape[-1]), np.clip(_mean-_std, 0, 10), _mean+_std, alpha=0.5)
 			t_axes[k].plot(np.arange(v.shape[-1]), _mean)
 
 			# -- Hist -- #
@@ -145,7 +197,12 @@ def main(cfg: DictConfig):
 	dists = {k: [] for k in ("left_hand", "right_hand")}
 	
 	t_axes = {k: a for k, a in zip(dists.keys(), axes[0])}
+	#for ax in t_axes.values():
+	#	ax.set_ylim(0, 2.0)
+
 	d_axes = {k: a for k, a in zip(dists.keys(), axes[1])}
+	#for ax in d_axes.values():
+	#	ax.set_xlim(0, 2.0)
 
 	for k, ax in t_axes.items():
 		ax.set_title(" ".join(map(lambda s: s.capitalize(), k.split('_'))))
@@ -165,7 +222,7 @@ def main(cfg: DictConfig):
 	if cfg.save_fig:
 		_, save_name = get_scene_name(is_rand=sp.is_rand, seed=sp.seed, weights=None, fp=sp.fp, np=sp.np, jp=sp.jp, sp=sp.sp)
 
-		save_path = os.path.join("plots", "attn_hand_"+save_name+".png")
+		save_path = os.path.join("plots", "attn_hand_"+save_name+cfg.save_suffix+".png")
 
 		plt.savefig(save_path)
 
