@@ -9,10 +9,9 @@ from babybotreprise.envs import MIMoToysEnv
 from babybotreprise.actors import ReflexivePolicy
 from torchrl.envs import RenameTransform, GymEnv
 
+from typing import List, Tuple, Union
 import os
 import re
-
-from typing import List, Tuple, Union
 
 def set_logging(loglevel: str = "INFO"):
 	log_c = ["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"]
@@ -77,8 +76,8 @@ def get_scene_name(is_rand: bool = False,
 				   np: str | None = None, tp: str | None = None,
 				   sp: int | None = None):
 	
-	file_dir = os.path.dirname(os.path.abspath(__file__))
-	dirpath = os.path.join(file_dir, "..",  "data")
+	file_dir = os.path.dirname(os.getcwd())
+	dirpath = os.path.join(file_dir, "babybot-reprise",  "data")
 
 	prefix = "randscene" if is_rand else "scene"
 
