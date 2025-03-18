@@ -141,10 +141,6 @@ def main(cfg: DictConfig):
 
 	file_dir = os.path.dirname(os.path.abspath(__file__))
 	scene_path = os.path.join(file_dir, "..",  "config")
-
-	hydra.core.global_hydra.GlobalHydra.instance().clear() # Clear the global hydra instance to avoid conflicts
-	with initialize(version_base="1.3.2", config_path=os.path.relpath(scene_path, file_dir), job_name="config"):
-		cfg = compose(config_name="scatter")
 	
 	fig.suptitle(f"Seeds {cfg.scene_params.seed}")
 	
