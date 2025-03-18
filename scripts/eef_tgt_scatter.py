@@ -42,6 +42,7 @@ def read_points(scene_name: str, pos_type: str, is_world_coords: bool = True, st
 	file_dir = os.path.dirname(os.path.abspath(__file__))
 	scene_path = os.path.join(file_dir, "..",  "data", scene_name)
 
+	hydra.core.global_hydra.GlobalHydra.instance().clear() # Clear the global hydra instance to avoid conflicts
 	with initialize(version_base="1.3.2", config_path=os.path.relpath(scene_path, file_dir), job_name="config"):
 		cfg = compose(config_name="config")
 
@@ -125,7 +126,9 @@ def plot_points(ax: Axes, read_func, scene_params: Dict, start=0, step=1):
 				pbar2.update()
 			pbar.update()
 
-def main():
+@hydra.main(version_base="1.3.2", config_path="../config", config_name="scatter")
+def main(cfg: DictConfig):
+
 	fig = plt.figure(figsize=(12, 6))
 	ax = [None, None]
 
@@ -136,12 +139,10 @@ def main():
 
 	dists = []
 
-	bbr.utils.register_resolvers()
 	file_dir = os.path.dirname(os.path.abspath(__file__))
 	scene_path = os.path.join(file_dir, "..",  "config")
 
-	OmegaConf.register_new_resolver("tuple", lambda *args: tuple(args))
-
+	hydra.core.global_hydra.GlobalHydra.instance().clear() # Clear the global hydra instance to avoid conflicts
 	with initialize(version_base="1.3.2", config_path=os.path.relpath(scene_path, file_dir), job_name="config"):
 		cfg = compose(config_name="scatter")
 	
@@ -151,10 +152,15 @@ def main():
 
 	plot_points(ax[0], read_func=read_eef, scene_params=dict(cfg.scene_params), **cfg.plot_params)
 
+	ax[0].set_xlim(-0.5, 0.5)
+	ax[0].set_ylim(-0.5, 0.5)
+	ax[0].set_zlim( 0.0, 0.5)
 	# -- TARGETS -- #
 
 	plot_points(ax[1], read_func=read_target, scene_params=dict(cfg.scene_params), **cfg.plot_params)
-
+	ax[1].set_xlim(-1.0, 1.0)
+	ax[1].set_ylim(-1.0, 1.0)
+	ax[1].set_zlim( 0.0, 1.0)
 	# -- Plot Opts -- #
 
 	for _ax in ax:
@@ -162,9 +168,7 @@ def main():
 		_ax.set_ylabel("y")
 		_ax.set_zlabel("z")
 
-		_ax.set_xlim(-1.0, 1.0)
-		_ax.set_ylim(-1.0, 1.0)
-		_ax.set_zlim( 0.0, 1.0)
+		
 		_ax.set_aspect('equal')
 
 
@@ -180,6 +184,8 @@ def main():
 	fig.tight_layout()
 
 	if cfg.video.save:
+		save_path = os.path.join("plots", "eef_tgt_"+save_name+".gif")
+		print(f"Saving video at {save_path}")
 
 		def update(angle):
 			for ax_ in ax:
@@ -188,7 +194,8 @@ def main():
 
 		os.makedirs("plots", exist_ok=True)
 		ani = FuncAnimation(fig, update, frames=range(0, 360, 1))
-		ani.save(os.path.join("plots", "eef_tgt_"+save_name+".gif"), writer=cfg.video.writer, fps=cfg.video.fps)
+		ani.save(save_path, writer=cfg.video.writer, fps=cfg.video.fps)
+
 
 
 	#rs = np.stack(room_sizes, axis=0)
@@ -202,5 +209,8 @@ def main():
 	#plt.show()
 
 if __name__ == "__main__":
+	OmegaConf.register_new_resolver("tuple", lambda *args: tuple(args))
+	bbr.utils.register_resolvers()
+
  
 	main()
