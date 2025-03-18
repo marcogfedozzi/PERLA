@@ -22,12 +22,15 @@ build
 *.png
 
 ## Large Files ##
+
 *.pickle
 output.mp4
 data
 data_local
 videos
+videos_local
 plots
+plots_local
 
 ## Hydra logs ##
 

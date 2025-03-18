@@ -1,3 +1,5 @@
+import hydra.core
+import hydra.core.global_hydra
 import torch
 from torch.utils.data import DataLoader
 import lightning.pytorch as pl
@@ -6,63 +8,236 @@ from copy import copy
 import os
 from babybotreprise.utils import get_scene_name
 
-from typing import Dict
+from typing import Dict, List
 
 import logging
+import tempfile
+import shutil
+import numpy as np
+from torchrl.data import ReplayBuffer, ReplayBufferEnsemble, SamplerWithoutReplacement
+import hydra
+from hydra import compose, initialize
+from torchrl.data.replay_buffers.storages import _stack_anything
+from tensordict import TensorDict
 
 class LitDataModule(pl.LightningDataModule):
-    """
-    Data module for loading the dataset.
-    """
-    def __init__(self, 
-                scene_params: Dict, datapath: str, batch_size: int = 64, prefetch: int = None, 
-                download_nonlocal_data: bool = False, local_datapath: str = None):
+	"""
+	Data module for loading the dataset.
+	"""
+	def __init__(self, 
+				scene_params: Dict, test_scene_params: Dict,
+				datapath: str,
+				batch_size: int = 64,
+				train_val_split: float = 0.8,
+				download_nonlocal_data: bool = False, local_datapath: str = None):
+		"""
+		Args:
+			scene_params (Dict): Parameters for the scene names.
+			test_scene_params (Dict): Parameters for the test scene names.
+			datapath (str): Path to the data.
+			batch_size (int): Batch size for the dataloader.
+			prefetch (int): Number of samples to prefetch.
+			local_datapath (str): Local path to the data. If None, the data will be downloaded to a temporary directory.
+		"""
 
-        super().__init__()
-        self.scene_params = scene_params
-        self.datapath = datapath
-        self.batch_size = batch_size
-        self.dataset = None
-        self.dataloader = None
-        self.download_nonlocal_data = download_nonlocal_data
-        self.local_datapath = local_datapath
+		super().__init__()
+		self.batch_size = batch_size
+		self.train_val_split = train_val_split
 
-        self.scene_names = get_scene_name(**self.scene_params)
+		self.download_nonlocal_data = download_nonlocal_data
+		self.datapath = datapath
+		self.local_datapath = local_datapath
+		self.data_storage = None
+
+		self.scene_names, _         = get_scene_name(**scene_params)
+		self.test_scene_names, _    = get_scene_name(**test_scene_params)
+
+		assert  self.batch_size % len(self.scene_names) == 0, "Batch size must be divisible by the number of scenes"
+		assert  self.batch_size % len(self.test_scene_names) == 0, "Batch size must be divisible by the number of test scenes"
+		
+		self._cleanup_data = None
+		self._rng = np.random.default_rng()
+
+		self.replay_buffers: Dict[str, List[ReplayBuffer]] = {"train": [], "val": [], "test": []}
 
 
-    def prepare_data(self) -> None:
-        # Retrieve all the names of the scenes
-        # Download all those data if needed
+	def prepare_data(self) -> None:
+		# Retrieve all the names of the scenes
+		# Download all those data if needed
 
-        if os.path.ismount(self.datapath):
-            # If the path is a mount, we need to download the data
-            if self.download_nonlocal_data:
-                # Download the data
-                # if local_datapath is None create a temporary directory
-                # Note that this will mean recreating the dataset every time
+		self.data_storage = self.datapath
 
-                pass
-            else:
-                logging.warning(f"Data at {self.datapath} is not local. Loading the data from the mount will incur in extra time for each sample.")
-                pass
-        
-       
+		self._cleanup_data = lambda: None
 
-    def setup(self, stage: str) -> None:
-        # Perform splits
-        replay_buffers = []
+		if os.path.ismount(self.datapath):
+			# If the path is a mount, we need to download the data
+			if self.download_nonlocal_data:
 
-        # split scene names
+				# Note that this will mean recreating the dataset every time
+				if self.local_datapath is None:
+					# Create a temporary directory
+					self.local_datapath = tempfile.mkdtemp()
+					logging.info(f"Temporary directory created at {self.local_datapath}")
 
-        # only use the scenes of the current stage
+					def close_tmp_dir():
+						if os.path.exists(self.local_datapath):
+							try:
+								shutil.rmtree(self.local_datapath)
+								logging.info(f"Temporary directory {self.local_datapath} removed")
+							except Exception as e:
+								logging.warning(f"Failed to remove temporary directory {self.local_datapath}: {e}")
 
-        for scene_name in self.scene_names:
-            # Create a replay buffer for each scene
-            # Load the data in the replay buffer
-            pass
-        
-        # Create a ReplayBufferEnsemble
-        pass
+					self._cleanup_data = close_tmp_dir
 
-    def train_dataloader(self) -> TRAIN_DATALOADERS:
-        return DataLoader(self.dataset, batch_size=self.batch_size, shuffle=True)
+				self.data_storage = self.local_datapath
+				# Download the data
+
+				logging.info(f"Downloading data from {self.datapath} to {self.local_datapath}. This might take a while.")
+				
+				
+				from tqdm import tqdm
+				with tqdm(total=len(self.scene_names), desc="Downloading data") as pbar:
+					for scene_name in self.scene_names:
+						remote_scene_path = os.path.join(self.datapath, scene_name)
+						local_scene_path = os.path.join(self.local_datapath, scene_name)
+
+						if os.path.exists(remote_scene_path):
+							logging.info(f"Avoided copy of {scene_name} as it already exists in {self.local_datapath}")
+							continue
+
+						if not os.path.exists(remote_scene_path):
+							logging.warning(f"Scene {scene_name} not found in {self.datapath}")
+							continue
+
+						# Copy the data to the local directory
+						logging.info(f"Copying data from {remote_scene_path} to {local_scene_path}")
+						shutil.copytree(remote_scene_path, local_scene_path)
+						pbar.update(1)
+				logging.info(f"Data downloaded to {self.local_datapath}")
+			else:
+				logging.warning(f"Data at {self.datapath} is not local. Loading the data from the mount will incur in extra time for each sample.")
+			
+	
+	def _get_replay_buffer(self, scene_path: str, shuffle: bool = True) -> ReplayBuffer:
+	   
+		#hydra.core.global_hydra.GlobalHydra.instance().clear() # Clear the global hydra instance to avoid conflicts
+		
+		file_dir = os.path.dirname(os.path.abspath(__file__))
+		with initialize(version_base="1.3.2", config_path=os.path.relpath(scene_path, file_dir), job_name="config"):
+			try:
+				cfg = compose(config_name="config")
+			except hydra.errors.MissingConfigException as e:
+				print(f"No config file found for {scene_path}")
+				raise e
+			
+		buffer: ReplayBuffer = hydra.utils.instantiate(cfg.buffer)
+		buffer.load(scene_path)
+		buffer.set_sampler(SamplerWithoutReplacement(drop_last=True, shuffle=shuffle))
+
+		return buffer
+
+	def setup(self, stage: str) -> None:
+		# Perform splits
+
+		if stage in ("fit", "validate"):
+			num_scenes = len(self.scene_names)
+
+			# only use the scenes of the current stage
+			# split the scenes into train and validation
+			idx = self._rng.permutation(num_scenes)
+			split_idx = int(num_scenes * self.train_val_split)
+			train_idx = idx[:split_idx] if stage == "fit" else []
+			val_idx = idx[split_idx:]
+
+			for i, scene_name in enumerate(self.scene_names):
+				# Create a replay buffer for each scene
+				# Load the data in the replay buffer
+				if (i in train_idx) or (i in val_idx):
+						
+					logging.debug(f"Loading {os.path.join(self.data_storage, scene_name)}")
+					_rb = self._get_replay_buffer(os.path.join(self.data_storage, scene_name), shuffle=True)
+					logging.debug("Load ok")
+
+					if i in train_idx:
+						self.replay_buffers["train"].append(_rb)
+
+					elif i in val_idx:
+						self.replay_buffers["val"].append(_rb)
+		
+		if stage == "test":
+			for i, scene_name in enumerate(self.test_scene_names):
+				# Note that test examples are not shuffled
+
+				self.replay_buffers["test"].append(self._get_replay_buffer(os.path.join(self.data_storage, scene_name), shuffle=False))
+
+	def train_dataloader(self) -> TRAIN_DATALOADERS:
+		# Note: with torch.cat as collate_fn we lose iormation on which scene the data comes from
+		# which is preferred for training
+		""" # Can't find a way to make this work
+		def collate_fn(data):
+			#print(data)
+
+			#data = torch.cat(data, dim=0)
+			print(data[0]["index"].shape)
+			print(torch.cat(data)["index"].shape)
+
+			data = _stack_anything(data)
+			print(data["index"].shape)
+			return data
+		"""
+		
+		return ReplayBufferEnsemble(*self.replay_buffers["train"], batch_size=self.batch_size, sample_from_all=True)
+	
+	def val_dataloader(self) -> TRAIN_DATALOADERS:
+		return ReplayBufferEnsemble(*self.replay_buffers["val"], batch_size=self.batch_size, sample_from_all=True)
+	
+	def test_dataloader(self) -> TRAIN_DATALOADERS:
+		return ReplayBufferEnsemble(*self.replay_buffers["test"], batch_size=self.batch_size, sample_from_all=True)
+
+
+	def __del__(self):
+		self._cleanup_data()
+
+		return super().__del__()
+	
+
+if __name__ == "__main__":
+
+	from functools import partial
+	from torchrl.data import TensorDictReplayBuffer, LazyMemmapStorage, NestedStorageCheckpointer
+
+	scene_params = dict(
+		is_rand=False,
+		seed=[42, 43],
+		weights=[0,1,0,0,0],
+		fp='l',
+		jp='d',
+		np='d',
+		tp='e',
+		sp=0.25
+	)
+
+	
+
+	test_scene_params = scene_params.copy()
+	test_scene_params["seed"] = 46
+
+	datapath = os.path.join(os.getcwd(), "data")
+
+	datamodule = LitDataModule(
+		scene_params, test_scene_params,
+		datapath=datapath,
+		batch_size=64,
+		train_val_split=1.0
+	)
+
+	datamodule.prepare_data()
+	datamodule.setup("fit")
+	print(len(datamodule.train_dataloader()))
+
+	for batch in datamodule.train_dataloader():
+		print("--------------------------")
+		print(batch["index"])
+		print(batch["index"].shape)
+		break
+	datamodule.teardown("fit")
