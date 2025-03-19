@@ -69,15 +69,17 @@ def register_resolvers():
 	OmegaConf.register_new_resolver("get_c", lambda name: name[0])
 
 
-
 def get_scene_name(is_rand: bool = False, 
 				   seed:  Tuple[int, int] | List[int] | int | None = None, weights: List | None = None,
 				   fp: str | None = None, jp: str | None = None,
 				   np: str | None = None, tp: str | None = None,
-				   sp: int | None = None):
+				   sp: int | None = None,
+				   datadir: str = "data"):
 	
-	file_dir = os.path.dirname(os.getcwd())
-	dirpath = os.path.join(file_dir, "babybot-reprise",  "data")
+	dirpath = os.path.join(os.getcwd(),  datadir)
+
+	if not os.path.isdir(dirpath):
+		return None, None
 
 	prefix = "randscene" if is_rand else "scene"
 
@@ -86,10 +88,15 @@ def get_scene_name(is_rand: bool = False,
 	pattern = f"^{prefix}"
 	if seed is None or (isinstance(seed, list)) or (isinstance(seed, tuple) and len(seed) == 2):
 		pattern += "_s\d+"
+		if seed is not None:
+			outname += f"_s{seed[0]}_{seed[-1]}"
 	elif isinstance(seed, int):
 		pattern += f"_s{seed}"
+		outname += f"_s{seed}"
 	else:
 		raise NotImplementedError("Seed can only be a single int or a list of two ints specifying a range")
+
+	
 
 	if not is_rand:
 		if weights is not None:

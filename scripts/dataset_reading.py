@@ -16,6 +16,9 @@ import hydra
 import tqdm
 
 from functools import partial
+from babybotreprise.utils import get_scene_name
+from omegaconf import DictConfig
+import logging
 
 def unwrap_lp(img, eye, vision_params=None):
 	img = img.squeeze().numpy()
@@ -35,49 +38,68 @@ def unwrap_lp(img, eye, vision_params=None):
 # The two can be mapped using the qpos_ids in the active_joints dictionary (for qpos)
 # and "actuator_ids" for the actions
 
-#scene_name = "scene_s42_w0_1_0_0_0_fpl_jpd_npc_tpe_sp025"
-scene_name = "scene_s42_w08_005_01_005_0_fpl_jpd_npc_tpe_sp1"
 
-def main():
+@hydra.main(version_base="1.3.2", config_path="./config", config_name="dataset_read")
+def main(cfg: DictConfig):
 	file_dir = os.path.dirname(os.path.abspath(__file__))
-	dirpath = os.path.join(file_dir, "..",  "data", scene_name)
 
-	with initialize(version_base="1.3.2", config_path=os.path.relpath(dirpath, file_dir), job_name="config"):
-		cfg = compose(config_name="config")
+	scene_name, save_name = get_scene_name(datadir=cfg.datadir, **dict(cfg.scene_params))
+
+	print(len(scene_name))
+
+	dirpath = os.path.join(file_dir, "..",  cfg.datadir)
+
+	scenepath = os.path.join(dirpath, scene_name[0])
+
+	hydra.core.global_hydra.GlobalHydra.instance().clear() # Clear the global hydra instance to avoid conflicts
+	with initialize(version_base="1.3.2", config_path=os.path.relpath(scenepath, file_dir), job_name="config"):
+		cfg_env = compose(config_name="config")
 
 	
-	assert os.path.exists(dirpath), f"Directory {dirpath} does not exist"
+	assert os.path.exists(scenepath), f"Directory {scenepath} does not exist"
 
-	aux_data = torch.load(os.path.join(dirpath, "aux_data.pt"))
-
-	print(aux_data.keys())
+	# aux_data = torch.load(os.path.join(dirpath, "aux_data.pt"))
 
 	# Load using the same replay buffer used for dumping
 
-	buffer: ReplayBuffer = hydra.utils.instantiate(cfg.buffer, batch_size=1)
-	buffer.load(os.path.join(dirpath))
+
+
+	buffer: ReplayBuffer = hydra.utils.instantiate(cfg_env.buffer, batch_size=1)
+
+	is_tmpdir = False
+
+	if os.path.ismount(dirpath) and cfg.download_nonlocal:
+		import tempfile, shutil
+
+		remote_scenepath = scenepath
+
+		is_tmpdir = True
+
+		tmp_scenepath = tempfile.mkdtemp()
+		tmp_scenepath = os.path.join(tmp_scenepath, scene_name[0])
+		logging.info(f"Creating temporary directory {tmp_scenepath} to store downloaded data")
+
+		shutil.copytree(remote_scenepath, tmp_scenepath)
+		logging.info("Data correctly stored in temporary folder")
+		scenepath = tmp_scenepath
+
+
+	logging.info(f"Loading from {scenepath}")
+	buffer.load(scenepath)
 
 	buffer.set_sampler(SamplerWithoutReplacement(drop_last=True, shuffle=False))
 	buffer._batch_size = 1
-	print(buffer._batch_size)
 
-	print(buffer["eye_left"].shape)
-
-	print(buffer["observation"].shape)
-
-
-	eye_left_frames 	= buffer["eye_left"]
-	eye_right_frames 	= buffer["eye_right"]
 
 	# Create a figure and axes
 	fig, (ax1, ax2) = plt.subplots(1, 2)
 	fig.suptitle("Frame 0")
 
-	func = partial(unwrap_lp, vision_params=dict(cfg.env.env.vision_params)) if cfg.env.env.vision_class==LogPolarVision else lambda x: x
+	func = partial(unwrap_lp, vision_params=dict(cfg_env.env.env.vision_params)) if cfg_env.env.env.vision_class==LogPolarVision else lambda x: x
 
 	# Initialize the two image plots
-	im1 = ax1.imshow(func(eye_left_frames[0], eye="eye_left"))
-	im2 = ax2.imshow(func(eye_right_frames[0], eye="eye_right"))
+	im1 = ax1.imshow(func(buffer["eye_left"][0], eye="eye_left"))
+	im2 = ax2.imshow(func(buffer["eye_right"][0], eye="eye_right"))
 
 	ax1.set_xticks([])
 	ax1.set_yticks([])
@@ -97,12 +119,16 @@ def main():
 		fig.suptitle(f"Frame {idx}")
 		return [im1, im2]
 	
-
-	#ani = FuncAnimation(fig, update, frames=range(len(buffer)), interval=5)
+	os.makedirs(cfg.video.path, exist_ok=True)
 	ani = FuncAnimation(fig, update, frames=enumerate(buffer), interval=5)
-	ani.save(os.path.join(dirpath, "dataset_read.mp4"), writer='ffmpeg', fps=200)
+	ani.save(os.path.join(scenepath, "eyes_"+save_name+".gif"), writer=cfg.video.writer, fps=200)
 
-	# plt.show()
+	if is_tmpdir:
+		try:
+			shutil.rmtree(tmp_scenepath)
+			logging.info(f"Temporary directory at {tmp_scenepath} removed.")
+		except Exception as e:
+			logging.warning(f"Failed to remote temporary directory at {tmp_scenepath}: {e}")
 
 if __name__ == "__main__":
 	bbr.utils.register_resolvers()

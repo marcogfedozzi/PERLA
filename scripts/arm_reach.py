@@ -114,7 +114,7 @@ def cosine_distance(env, td: TensorDict, hand_side: str, eye_side: str):
 
 	return alingment
 
-@hydra.main(version_base="1.3.2", config_path="../config", config_name="armreachtest")
+@hydra.main(version_base="1.3.2", config_path="./config", config_name="armreachtest")
 def main(cfg: DictConfig):
 
 	np.random.seed(cfg.simulation.seed)

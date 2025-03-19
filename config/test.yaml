@@ -12,7 +12,7 @@ show_attention: false
 show_attention_type: rect
 plot_joints: null
 video: 
-  record: false
+  record: true
   start_after: 0
   record_for: 4000
 
@@ -24,11 +24,11 @@ simulation:
 
 env:
   env:
-    render_mode: human
+    render_mode: rgb_array
 
 policy:
   module:
     prereaching:
       target_scheduler:
-        fixed_tgt: [0.3, 0.0, 0.1]
+        fixed_tgt: [0.15, 0.0, 0.2]
         period: 0.1

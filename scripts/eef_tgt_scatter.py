@@ -17,7 +17,7 @@ from itertools import cycle
 
 from torchrl.data import ReplayBuffer, SamplerWithoutReplacement
 
-from utils import get_scene_name
+from babybotreprise.utils import get_scene_name
 
 from matplotlib.lines import Line2D
 from matplotlib.axes import Axes
@@ -39,9 +39,9 @@ markers = {"head": 'o', "left_hand": 'x', "right_hand": '+'}
 
 SAVE_VIDEO = True
 
-def read_points(scene_name: str, pos_type: str, is_world_coords: bool = True, step=1) -> Tuple[Dict[str, NDArray], NDArray]:
+def read_points(scene_name: str, pos_type: str, is_world_coords: bool = True, step=1, datadir="data") -> Tuple[Dict[str, NDArray], NDArray]:
 	file_dir = os.path.dirname(os.path.abspath(__file__))
-	scene_path = os.path.join(file_dir, "..",  "data", scene_name)
+	scene_path = os.path.join(file_dir, "..",  datadir, scene_name)
 
 	hydra.core.global_hydra.GlobalHydra.instance().clear() # Clear the global hydra instance to avoid conflicts
 	with initialize(version_base="1.3.2", config_path=os.path.relpath(scene_path, file_dir), job_name="config"):
@@ -74,14 +74,7 @@ def read_points(scene_name: str, pos_type: str, is_world_coords: bool = True, st
 			xpos = batch[pos_type, k, "xpos"].numpy()
 			if is_world_coords:
 				xpos = me_utils.world_pos_to_body(env.data, xpos, me_utils.get_body_id(env.model, body_name="mimo_location"))
-			"""
-			else:
-				xpos = me_utils.body_pos_to_body(env.data, xpos, 
-									 body_id_source=me_utils.get_body_id(env.model, body_name="upper_body"), 
-									 body_id_target=me_utils.get_body_id(env.model, body_name="mimo_location"),
-				)
-			"""
-			
+
 			points[k][i] = xpos[0]
 
 
@@ -95,13 +88,13 @@ def read_points(scene_name: str, pos_type: str, is_world_coords: bool = True, st
 
 	return points, room_size
 
-def read_target(scene_name: str, step: int = 1):
-	return read_points(scene_name, "targets", is_world_coords=False, step=step)
+def read_target(scene_name: str, step: int = 1, datadir=""):
+	return read_points(scene_name, "targets", is_world_coords=False, step=step, datadir=datadir)
 
-def read_eef(scene_name: str, step: int = 1):
-	return read_points(scene_name, "eef", is_world_coords=False, step=step)
+def read_eef(scene_name: str, step: int = 1, datadir=""):
+	return read_points(scene_name, "eef", is_world_coords=False, step=step, datadir=datadir)
 
-def plot_points(ax: Axes, read_func, scene_params: Dict, start=0, step=1):
+def plot_points(ax: Axes, read_func, scene_params: Dict, start=0, step=1, datadir=""):
 	#room_sizes = []
 
 	d = scene_params.copy()
@@ -110,12 +103,16 @@ def plot_points(ax: Axes, read_func, scene_params: Dict, start=0, step=1):
 
 	with tqdm(total=len(weights), desc="Weights loop") as pbar:
 		for _w, c in zip(weights, cycle(COLORS)):
-			scene_names, _ = get_scene_name(weights=_w, **d)
+			scene_names, _ = get_scene_name(weights=_w, datadir=datadir, **d)
+
+			if len(scene_names) == 0:
+				logging.warning(f"No scenes found for weights {_w} and params {d}")
+				continue
 			
 			with tqdm(total=len(scene_names), desc="Scene loop") as pbar2:
 				for scene_name in scene_names:
 
-					eef, room_size = read_func(scene_name, step)
+					eef, room_size = read_func(scene_name, step, datadir)
 					#room_sizes.append(room_size)
 					
 					for k, v in eef.items():
@@ -129,7 +126,7 @@ def plot_points(ax: Axes, read_func, scene_params: Dict, start=0, step=1):
 					pbar2.update()
 			pbar.update()
 
-@hydra.main(version_base="1.3.2", config_path="../config", config_name="scatter")
+@hydra.main(version_base="1.3.2", config_path="./config", config_name="scatter")
 def main(cfg: DictConfig):
 
 	logging.warning(cfg.video.save)
@@ -149,7 +146,7 @@ def main(cfg: DictConfig):
 
 	# -- EEF -- #
 
-	plot_points(ax[0], read_func=read_eef, scene_params=dict(cfg.scene_params), **cfg.plot_params)
+	plot_points(ax[0], read_func=read_eef, scene_params=dict(cfg.scene_params), datadir=cfg.datadir, **cfg.plot_params)
 
 	ax[0].set_xlim(-0.5, 0.5)
 	ax[0].set_ylim(-0.5, 0.5)
@@ -157,7 +154,7 @@ def main(cfg: DictConfig):
 
 	# -- TARGETS -- #
 
-	plot_points(ax[1], read_func=read_target, scene_params=dict(cfg.scene_params), **cfg.plot_params)
+	plot_points(ax[1], read_func=read_target, scene_params=dict(cfg.scene_params), datadir=cfg.datadir, **cfg.plot_params)
 	ax[1].set_xlim(-1.0, 1.0)
 	ax[1].set_ylim(-1.0, 1.0)
 	ax[1].set_zlim( 0.0, 1.0)
