@@ -5,14 +5,14 @@ defaults:
   - override policy/module/prereaching/field_params: strong
   - override policy/module/prereaching/joint_ctrl_params: default
   - override policy/module/prereaching/noise_params: default
-  - override policy/module/prereaching/target_scheduler/weights: attn
+  - override policy/module/prereaching/target_scheduler/weights: fixed
   - override policy/module/prereaching/controller: multi
 
 show_attention: false
 show_attention_type: rect
 plot_joints: null
 video: 
-  record: true
+  record: false
   start_after: 0
   record_for: 4000
 
@@ -24,7 +24,7 @@ simulation:
 
 env:
   env:
-    render_mode: rgb_array
+    render_mode: human
 
 policy:
   module:

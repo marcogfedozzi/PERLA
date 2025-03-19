@@ -1,8 +1,9 @@
 _convert_: partial
 video:
   save: true
-  fps: 30
+  fps: 15
   writer: pillow
+  path: plots_local/scatter
 
 plot_params:
   start: 0
@@ -10,7 +11,7 @@ plot_params:
 
 scene_params:
   is_rand: false
-  seed: ${tuple:42,46}
+  seed: ${tuple:42,47}
   weights:
     - [1, 0, 0, 0, 0]
     - [0.8, 0.05, 0.1, 0.05, 0]

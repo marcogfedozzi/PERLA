@@ -7,7 +7,7 @@ defaults:
   - override policy/module/prereaching/noise_params: default
   - override env/env/init_pose: sitting
 
-n_reps: 3
+n_reps: 10
 fixed_target: null # [0.2, 0.08, 0.05] # null
 
 simulation:
@@ -29,9 +29,18 @@ policy:
 video:
   record: false
 
+fig_savedir: plots_local/armreach
+
 logging:
   name: "hnd_ctrl_s${simulation.seed}\
         _fp${get_c:${policy.module.prereaching.field_params.name}}\
         _jp${get_c:${policy.module.prereaching.joint_ctrl_params.name}}\
         _np${get_c:${policy.module.prereaching.noise_params.name}}\
         _nreps${n_reps}"
+
+hydra:
+  sweeper:
+    params:
+      policy/module/prereaching/noise_params: consistent,default
+      policy/module/prereaching/field_params: lax,strong,armreach
+      policy/module/prereaching/joint_ctrl_params: default

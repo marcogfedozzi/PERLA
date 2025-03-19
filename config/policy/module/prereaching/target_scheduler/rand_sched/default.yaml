@@ -7,3 +7,4 @@ azimuth_aperture: ${pi_times:0.25}
 radius: 0.5
 num_points: -1
 seed: ${simulation.seed}
+reference_body: mimo_location

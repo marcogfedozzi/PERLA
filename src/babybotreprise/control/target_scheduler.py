@@ -192,7 +192,7 @@ class RandomTargetScheduler(TargetScheduler):
 			offset: NDArray,
 			polar_aperture: float, azimuth_aperture: float, radius: float,
 			min_radius: float = 0.2, num_points: int = 1, seed: int | None = None,
-			period: float = None, dist_args: float = None
+			period: float = None, dist_args: float = None, reference_body: float = "upper_body"
 			):		
 		
 		super().__init__(env, period=period, dist_args=dist_args)
@@ -204,6 +204,7 @@ class RandomTargetScheduler(TargetScheduler):
 		self.MIN_RADIUS = min_radius
 		self.N = num_points
 		self.rng = np.random.default_rng(seed)
+		self.reference_body = reference_body
 
 	
 	def _exec(self, *args) -> NDArray:
@@ -229,7 +230,7 @@ class RandomTargetScheduler(TargetScheduler):
 		point[:, 1] = radius * np.sin(azimuth) * np.sin(polar)
 		point[:, 2] = radius * np.cos(azimuth)
 
-		point = me_utils.body_pos_to_world(self.env.data, point+self.offset, self.env.model.body('upper_body').id)
+		point = me_utils.body_pos_to_world(self.env.data, point+self.offset, self.env.model.body(self.reference_body).id)
 
 		return point
 	
@@ -286,13 +287,13 @@ class ComplexTargetScheduler(TargetScheduler):
 
 	def __init__(self, env: MIMoCustomEnv, weights: NDArray | None,
 			rand_sched: RandomTargetScheduler, attn_sched: AttentionTargetScheduler, fixed_tgt = np.array([0.3, 0.0, 0.5]),
-			period: float = None, dist_args: float = None, trigger_on_start=False
+			period: float = None, dist_args: float = None, trigger_on_start=False, reference_body="upper_body"
 			):
 		
 		super().__init__(env, period=period, dist_args=dist_args, trigger_on_start=trigger_on_start)
 
 
-		self.fixed_tgt_pos = me_utils.body_pos_to_world(self.env.data, fixed_tgt, self.env.model.body('upper_body').id) if fixed_tgt is not None else None
+		self.fixed_tgt_pos = me_utils.body_pos_to_world(self.env.data, fixed_tgt, self.env.model.body(reference_body).id) if fixed_tgt is not None else None
 
 		self._foos = [
 			self._get_single_attention_target, 
