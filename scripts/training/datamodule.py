@@ -1,10 +1,10 @@
 import hydra.core
 import hydra.core.global_hydra
 import torch
-from torch.utils.data import DataLoader
+import torchrl.envs.transforms as T
+#import torchvision.transforms as T
 import lightning.pytorch as pl
 from lightning.pytorch.utilities.types import TRAIN_DATALOADERS
-from copy import copy
 import os
 from babybotreprise.utils import get_scene_name
 
@@ -60,6 +60,12 @@ class LitDataModule(pl.LightningDataModule):
 
 		self.replay_buffers: Dict[str, List[ReplayBuffer]] = {"train": [], "val": [], "test": []}
 
+		self.transforms = T.Compose(
+			T.SelectTransform("eye_left", "eye_right"),
+			T.ToTensorImage(in_keys=["eye_left", "eye_right"], out_keys=["eye_left", "eye_right"]),
+			T.RenameTransform(in_keys=["eye_left", "eye_right"], out_keys=[("input", "eye_left"), ("input", "eye_right")]),
+		)
+
 
 	def prepare_data(self) -> None:
 		# Retrieve all the names of the scenes
@@ -101,7 +107,7 @@ class LitDataModule(pl.LightningDataModule):
 						remote_scene_path = os.path.join(self.datapath, scene_name)
 						local_scene_path = os.path.join(self.local_datapath, scene_name)
 
-						if os.path.exists(remote_scene_path):
+						if os.path.exists(local_scene_path):
 							logging.info(f"Avoided copy of {scene_name} as it already exists in {self.local_datapath}")
 							continue
 
@@ -133,6 +139,7 @@ class LitDataModule(pl.LightningDataModule):
 		buffer: ReplayBuffer = hydra.utils.instantiate(cfg.buffer)
 		buffer.load(scene_path)
 		buffer.set_sampler(SamplerWithoutReplacement(drop_last=True, shuffle=shuffle))
+		
 
 		return buffer
 
@@ -186,13 +193,13 @@ class LitDataModule(pl.LightningDataModule):
 			return data
 		"""
 		
-		return ReplayBufferEnsemble(*self.replay_buffers["train"], batch_size=self.batch_size, sample_from_all=True)
+		return ReplayBufferEnsemble(*self.replay_buffers["train"], batch_size=self.batch_size, sample_from_all=True, transform=self.transforms)
 	
 	def val_dataloader(self) -> TRAIN_DATALOADERS:
-		return ReplayBufferEnsemble(*self.replay_buffers["val"], batch_size=self.batch_size, sample_from_all=True)
+		return ReplayBufferEnsemble(*self.replay_buffers["val"], batch_size=self.batch_size, sample_from_all=True, transform=self.transforms)
 	
 	def test_dataloader(self) -> TRAIN_DATALOADERS:
-		return ReplayBufferEnsemble(*self.replay_buffers["test"], batch_size=self.batch_size, sample_from_all=True)
+		return ReplayBufferEnsemble(*self.replay_buffers["test"], batch_size=self.batch_size, sample_from_all=True, transform=self.transforms)
 
 
 	def __del__(self):
@@ -236,8 +243,10 @@ if __name__ == "__main__":
 	print(len(datamodule.train_dataloader()))
 
 	for batch in datamodule.train_dataloader():
+		batch: TensorDict
 		print("--------------------------")
 		print(batch["index"])
 		print(batch["index"].shape)
+		print(batch.reshape(-1))
 		break
 	datamodule.teardown("fit")
