@@ -192,7 +192,7 @@ class RandomTargetScheduler(TargetScheduler):
 			offset: NDArray,
 			polar_aperture: float, azimuth_aperture: float, radius: float,
 			min_radius: float = 0.2, num_points: int = 1, seed: int | None = None,
-			period: float = None, dist_args: float = None, reference_body: float = "upper_body"
+			period: float = None, dist_args: float = None, reference_body: float = "mimo_location"
 			):		
 		
 		super().__init__(env, period=period, dist_args=dist_args)

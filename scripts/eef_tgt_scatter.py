@@ -71,11 +71,11 @@ def read_points(scene_name: str, pos_type: str, is_world_coords: bool = True, st
 			batch[pos_type][0] = batch[pos_type][1] # first element has uninitialized values
 
 		for k in points.keys():
-			xpos = batch[pos_type, k, "xpos"].numpy()
+			xpos = batch[pos_type, k, "xpos"].numpy()[0]
 			if is_world_coords:
 				xpos = me_utils.world_pos_to_body(env.data, xpos, me_utils.get_body_id(env.model, body_name="mimo_location"))
 
-			points[k][i] = xpos[0]
+			points[k][i] = xpos
 
 
 	buffer.empty()
@@ -89,7 +89,7 @@ def read_points(scene_name: str, pos_type: str, is_world_coords: bool = True, st
 	return points, room_size
 
 def read_target(scene_name: str, step: int = 1, datadir=""):
-	return read_points(scene_name, "targets", is_world_coords=False, step=step, datadir=datadir)
+	return read_points(scene_name, "targets", is_world_coords=True, step=step, datadir=datadir)
 
 def read_eef(scene_name: str, step: int = 1, datadir=""):
 	return read_points(scene_name, "eef", is_world_coords=False, step=step, datadir=datadir)
@@ -117,7 +117,9 @@ def plot_points(ax: Axes, read_func, scene_params: Dict, start=0, step=1, datadi
 					
 					for k, v in eef.items():
 						v_ = v[start:]
-						ax.scatter(v_[:, 0], v_[:, 1], v_[:, 2], 
+						ax.scatter(
+							-v_[:, 2], v_[:, 1], v_[:, 0], 
+							#v_[:, 0], v_[:, 1], v_[:, 2], 
 							c=c,
 							alpha=0.5,
 							marker=markers[k]
@@ -161,6 +163,13 @@ def main(cfg: DictConfig):
 	# -- Plot Opts -- #
 
 	for _ax in ax:
+		_ax.quiver(
+			np.zeros(3), np.zeros(3), np.zeros(3),
+			np.asarray([1,0,0]), np.asarray([0,1,0]), np.asarray([0,0,1]),
+			length=0.1, normalize=True,
+			colors=['r', 'g', 'b']
+		)
+
 		_ax.set_xlabel("x")
 		_ax.set_ylabel("y")
 		_ax.set_zlabel("z")

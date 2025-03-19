@@ -4,7 +4,6 @@ defaults:
 
 _convert_: partial
 video:
-  fps: 15
   writer: pillow
   path: video_local/eyes
 
