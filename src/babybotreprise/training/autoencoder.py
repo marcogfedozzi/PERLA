@@ -78,7 +78,7 @@ class Decoder(nn.Module):
         return self.layers(x)
     
 
-class Autoencoder(pl.LightningModule):
+class LitAutoencoder(pl.LightningModule):
     def __init__(self, 
                  ch_in: int, hidden_size: int, 
                  enc_ch_h: List[int], dec_ch_h: List[int], 
@@ -134,7 +134,7 @@ class Autoencoder(pl.LightningModule):
 def main():
     import matplotlib.pyplot as plt
 
-    module = Autoencoder(
+    module = LitAutoencoder(
         ch_in=3,
         hidden_size=256,
         enc_ch_h=[32, 64, 128],

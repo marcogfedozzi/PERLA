@@ -1,0 +1,13 @@
+defaults:
+  - trainer: default
+  - datamodule: default
+  - module: default
+  - _self_
+
+
+
+trainer:
+  default_root_dir: ${hydra:runtime.cwd}/models/
+  accelerator: gpu
+  devices: 1
+  fast_dev_run: 10

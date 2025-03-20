@@ -133,7 +133,7 @@ def plot_dist(t_axes: Dict[str, Axes], d_axes: Dict[str, Axes], scene_params: Di
 
 	
 	
-@hydra.main(version_base="1.3.2", config_path="../config", config_name="attn_hand_dist")
+@hydra.main(version_base="1.3.2", config_path="../config/simulation", config_name="attn_hand_dist")
 def main(cfg: DictConfig):
 
 	fig, axes = plt.subplots(2,2)

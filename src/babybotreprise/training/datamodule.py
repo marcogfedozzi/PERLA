@@ -41,6 +41,9 @@ class LitDataModule(pl.LightningDataModule):
 		"""
 
 		super().__init__()
+
+		self._cleanup_data = lambda: None
+
 		self.batch_size = batch_size
 		self.train_val_split = train_val_split
 
@@ -49,8 +52,11 @@ class LitDataModule(pl.LightningDataModule):
 		self.local_datapath = local_datapath
 		self.data_storage = None
 
-		self.scene_names, _         = get_scene_name(**scene_params)
-		self.test_scene_names, _    = get_scene_name(**test_scene_params)
+		self.scene_names, _         = get_scene_name(**scene_params, datapath=self.datapath)
+		self.test_scene_names, _    = get_scene_name(**test_scene_params, datapath=self.datapath)
+
+		assert len(self.scene_names) > 0, "No scene names found"
+		assert len(self.test_scene_names) > 0, "No test scene names found"
 
 		assert  self.batch_size % len(self.scene_names) == 0, "Batch size must be divisible by the number of scenes"
 		assert  self.batch_size % len(self.test_scene_names) == 0, "Batch size must be divisible by the number of test scenes"
@@ -72,8 +78,6 @@ class LitDataModule(pl.LightningDataModule):
 		# Download all those data if needed
 
 		self.data_storage = self.datapath
-
-		self._cleanup_data = lambda: None
 
 		if os.path.ismount(self.datapath):
 			# If the path is a mount, we need to download the data
@@ -204,8 +208,6 @@ class LitDataModule(pl.LightningDataModule):
 
 	def __del__(self):
 		self._cleanup_data()
-
-		return super().__del__()
 	
 
 if __name__ == "__main__":
