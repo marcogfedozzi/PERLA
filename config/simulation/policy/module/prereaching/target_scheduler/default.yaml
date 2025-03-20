@@ -19,3 +19,5 @@ fixed_tgt: null
 rand_sched: null
 
 attn_sched: null
+
+reference_body: mimo_location

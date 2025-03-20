@@ -8,3 +8,4 @@ _target_: babybotreprise.actors.reflexive_actor.ReflexivePolicy
 env: null # add at init time
 prereaching:  null
 grasping:     null
+reference_body: mimo_location

@@ -30,5 +30,5 @@ policy:
   module:
     prereaching:
       target_scheduler:
-        fixed_tgt: [0.1, 0.0, 0.0]
-        period: 0.25
+        fixed_tgt: [0.15, 0.0, 0.2]
+        period: 0.1

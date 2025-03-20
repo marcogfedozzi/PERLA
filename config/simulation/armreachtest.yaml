@@ -1,10 +1,10 @@
 defaults:
   - test
   - _self_
-  - override policy/module/prereaching/field_params: lax
+  - override policy/module/prereaching/field_params: strong
   - override policy/module/prereaching/joint_ctrl_params: default
   - override policy/module/prereaching/target_scheduler/weights: fixed
-  - override policy/module/prereaching/noise_params: consistent
+  - override policy/module/prereaching/noise_params: default
   - override env/env/init_pose: sitting
 
 n_reps: 10
@@ -24,10 +24,12 @@ policy:
     prereaching:
       target_scheduler:
         fixed_tgt: [0, 0, 0] # sampled and overwritten in code
-      handedness: left
+      handedness: both
 
 video:
   record: false
+
+fig_savedir: plots_local/armreach
 
 logging:
   name: "hnd_ctrl_s${simulation.seed}\
@@ -35,3 +37,10 @@ logging:
         _jp${get_c:${policy.module.prereaching.joint_ctrl_params.name}}\
         _np${get_c:${policy.module.prereaching.noise_params.name}}\
         _nreps${n_reps}"
+
+hydra:
+  sweeper:
+    params:
+      policy/module/prereaching/noise_params: consistent,default
+      policy/module/prereaching/field_params: lax,strong,armreach
+      policy/module/prereaching/joint_ctrl_params: default

@@ -3,6 +3,7 @@ models
 
 ## Logs ##
 MUJOCO_LOG.TXT
+nohup.out
 
 
 ## Conda Environment ##

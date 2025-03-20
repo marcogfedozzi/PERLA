@@ -42,11 +42,16 @@ def misalignment(eef: Frame, target_xpos: NDArray) -> float:
 	w_k_eef = xmat @ k  
 	d = target_xpos - xpos
 	d_versor = d / np.linalg.norm(d)
-	
+
+	proj = np.dot(w_k_eef, d_versor)
+	theta = np.arccos(proj)
+
+	"""
 	cp = np.cross(w_k_eef, d_versor)
 	cp_norm = np.linalg.norm(cp)
 
 	theta = np.arcsin(cp_norm)
+	"""
 	
 	return theta
 
@@ -63,14 +68,53 @@ def hand_fovr_distance(env, td: TensorDict, dominant_hand="left", dominant_eye="
 	p0 = td["targets", "head", "xpos"].numpy() # world pos
 	
 	p1 = td["eef", dominant_eye+"_eye", "xpos"]
-	p1 = me_utils.body_pos_to_world(env.data, p1, me_utils.get_body_id(env.model, body_name="upper_body"))
+	p1 = me_utils.body_pos_to_world(env.data, p1, me_utils.get_body_id(env.model, body_name="mimo_location"))
 
 	p1_xquat = td["eef", dominant_eye+"_eye", "xquat"]
 	p1_xmat = R.from_quat(me_utils.quat_wfirst_b(p1_xquat)).as_matrix()
 	t = p1_xmat[..., 0]#
 	return bbr.reflexes.utils.get_line_distance(p0, p1, t_line=t)
 
-@hydra.main(version_base="1.3.2", config_path="../config", config_name="armreachtest")
+
+def cosine_distance(env, td: TensorDict, hand_side: str, eye_side: str):
+	"""Find the projected target at the same distance from the head as the hand
+	
+	A target might be far away from the hand due to its depth, but might nevertheless
+	be close in projected space. To verify that compute the distance of the hand from the head,
+	and find the point along the head-target line that lies at that distance. 
+	Then compute the distance between the hand and this projected target.
+	"""
+
+	eye_pos = td["eef", eye_side+"_eye", "xpos"].numpy()
+
+	eye_xquat = td["eef", eye_side+"_eye", "xquat"]
+	eye_xmat = R.from_quat(me_utils.quat_wfirst_b(eye_xquat)).as_matrix()
+	t = eye_xmat[..., 0]#
+
+	"""
+	head_pos = me_utils.body_pos_to_world(env.data,
+		td["eef", "head", "xpos"],
+		me_utils.get_body_id(env.model, body_name="upper_body"),
+	)
+
+	"""
+	hand_pos = me_utils.body_pos_to_world(env.data,
+		td["eef", hand_side+"_hand", "xpos"],
+		me_utils.get_body_id(env.model, body_name="mimo_location"),
+	)
+
+
+	head_hand_vec 	= hand_pos - eye_pos
+
+	hand_head_dist 	= np.linalg.norm(hand_pos - eye_pos)
+
+	h_h_n = head_hand_vec / hand_head_dist
+
+	alingment = (t * h_h_n).sum(-1)
+
+	return alingment
+
+@hydra.main(version_base="1.3.2", config_path="./config", config_name="armreachtest")
 def main(cfg: DictConfig):
 
 	np.random.seed(cfg.simulation.seed)
@@ -92,11 +136,12 @@ def main(cfg: DictConfig):
 	fig, ax = plt.subplots(2, 2, figsize=(12, 6))
 
 	ax = ax.flatten()
-	ax[3].set_axis_off()
+	#ax[3].set_axis_off()
 
 	hand_xpos_err 	= np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64)
 	hand_msln_err 	= np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64)
 	hand_fovr_err 	= np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64)
+	hand_fovr_alg 	= np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64)
 	
 	if cfg.video.record:
 		logging.info("Starting video recording...")
@@ -130,7 +175,7 @@ def main(cfg: DictConfig):
 			else:
 				rand_target = np.asarray(cfg.fixed_target)
 
-			w_target = body_pos_to_world(env.data, rand_target, env.model.body('upper_body').id)
+			w_target = body_pos_to_world(env.data, rand_target, env.model.body('mimo_location').id)
 
 			w_target[2] = np.clip(w_target[2], 0.1, 0.5)
 
@@ -156,9 +201,11 @@ def main(cfg: DictConfig):
 					td = torchrl.envs.step_mdp(stepped_td)
 
 					for k in keys:
+						side = k.split("_")[0]
 						hand_xpos_err[j, i] += np.linalg.norm(rand_target - td["eef", k, "xpos"].numpy())/len(keys)
 						hand_msln_err[j, i] += misalignment(policy.prereach_reflex.eefs[k], w_target)/len(keys)
-						hand_fovr_err[j, i] += hand_fovr_distance(env, td, dominant_hand=k[:-5], dominant_eye=k[:-5])/len(keys)
+						hand_fovr_err[j, i] += hand_fovr_distance(env, td, dominant_hand=side, dominant_eye=side)/len(keys)
+						hand_fovr_alg[j, i] += cosine_distance(env, td, hand_side=side, eye_side=side)/len(keys)
 
 					step_pbar.update()
 					#step_pbar.write(str(hand_fovr_err[j, i]))
@@ -174,6 +221,7 @@ def main(cfg: DictConfig):
 			ax[0].plot(hand_xpos_err[j], label=str(j), alpha=0.2, ls="--")
 			ax[1].plot(hand_msln_err[j], label=str(j), alpha=0.2, ls="--")
 			ax[2].plot(hand_fovr_err[j], label=str(j), alpha=0.2, ls="--")
+			ax[3].plot(hand_fovr_alg[j], label=str(j), alpha=0.2, ls="--")
 
 			trial_pbar.update()
 
@@ -185,12 +233,13 @@ def main(cfg: DictConfig):
 
 	# -- Plotting -- #
 
-	def plot_mean_std(x: NDArray, ax:Axes, xlabel="Steps", ylabel="Error (m)", title="", ylim=None):
+	def plot_mean_std(x: NDArray, ax:Axes, xlabel="Steps", ylabel="Error (m)", title="", ylim=None, clip_std=False):
 		m = np.mean(x, axis=0)
 		std = np.std(x, axis=0)
 
 		ax.plot(m, label="Mean", color="tab:blue")
-		ax.fill_between(np.arange(cfg.simulation.n_steps), np.clip(m - std, 0, None), m + std, alpha=0.5)
+		low = np.clip(m - std, 0, None) if clip_std else m - std
+		ax.fill_between(np.arange(cfg.simulation.n_steps), low, m + std, alpha=0.5)
 		ax.set_title(title)
 		ax.set_xlabel(xlabel)
 		ax.set_ylabel(ylabel)
@@ -198,17 +247,20 @@ def main(cfg: DictConfig):
 			ax.set_ylim(ylim)
 
 
-	plot_mean_std(hand_xpos_err, ax[0], ylabel="Error (m)", title="Hand Translation Error", ylim=(0, 0.4))
+	plot_mean_std(hand_xpos_err, ax[0], ylabel="Error (m)", title="Hand Translation Error", ylim=(0, 0.4), clip_std=True)
 
 	plot_mean_std(hand_msln_err, ax[1], ylabel="Error (rad)", title="Hand Alignment Error")
 
-	plot_mean_std(hand_fovr_err, ax[2], ylabel="Distance (m)", title="Hand Fovea Ray Distance", ylim=(0, 0.4))
+	plot_mean_std(hand_fovr_err, ax[2], ylabel="Distance (m)", title="Hand Fovea Ray Distance", ylim=(0, 0.4), clip_std=True)
+	
+	plot_mean_std(hand_fovr_alg, ax[3], ylabel="Cosine Distance", title="Hand Fovea Ray Alignment", ylim=(-1, 1))
 
 	plt.subplots_adjust(hspace=0.5)
 
 	fig.suptitle(f"Hand Control Error (N_REP={cfg.n_reps})")
 
-	fig.savefig(os.path.join("plots", f"{cfg.logging.name}_{handedness}.png"))
+	os.makedirs(cfg.fig_savedir, exist_ok=True)
+	fig.savefig(os.path.join(cfg.fig_savedir, f"{cfg.logging.name}_{handedness}.png"))
 
 	plt.show()
 
