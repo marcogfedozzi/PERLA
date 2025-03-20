@@ -1,0 +1,29 @@
+_target_: babybotreprise.training.datamodule.LitDataModule
+_convert_: partial
+
+scene_params:
+  is_rand: false
+  seed: [42, 43]
+  weights: [0, 1, 0, 0, 0]
+  fp: 'l'
+  jp: 'd'
+  np: 'd'
+  tp: 'e'
+  sp: 0.25
+
+test_scene_params:
+  is_rand: false
+  seed: [44]
+  weights: [0, 1, 0, 0, 0]
+  fp: 'l'
+  jp: 'd'
+  np: 'd'
+  tp: 'e'
+  sp: 0.25
+
+datapath: ${hydra:runtime.cwd}/data_local
+batch_size: 64
+train_val_split: 0.8
+download_nonlocal_data: false
+local_datapath: null
+transforms: null

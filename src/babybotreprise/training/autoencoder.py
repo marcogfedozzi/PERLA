@@ -7,11 +7,16 @@ import lightning.pytorch as pl
 from tensordict import TensorDict
 from tensordict.nn import TensorDictModule, TensorDictSequential
 
+from torchrl.envs.transforms import Transform
+
+
 class Encoder(nn.Module):
-    def __init__(self, ch_in: int, hidden_size: int, ch_h: List[int], activation_function: nn.GELU):
+    def __init__(self, 
+                 input_channels: int, embedding_size: int, hidden_channels: List[int], 
+                 activation_fn: nn.Module, conv_fn: nn.Module | List[nn.Module]):
         super().__init__()
 
-        act_fn = activation_function
+        act_fn = activation_fn
 
         layers = []
         # TODO: create custom padding that refelect vertically but extends horizontally
@@ -19,24 +24,25 @@ class Encoder(nn.Module):
 
         # TODO: add normalization
 
-        layers+= [
-            nn.Conv2d(ch_in, ch_h[0], kernel_size=3, stride=1, padding=1, padding_mode='reflect'),
-            act_fn(),
-            nn.Conv2d(ch_h[0], ch_h[0], kernel_size=3, stride=2, padding=1, padding_mode='reflect'),
-            act_fn(),
-        ]
+        try: 
+            len(conv_fn)
+        except:
+            conv_fn = [conv_fn,]
 
-        for cin, cout in zip(ch_h[:-1], ch_h[1:]):
-            layers += [
-                nn.Conv2d(cin, cout, kernel_size=3, stride=1, padding=1, padding_mode='reflect'),
-                act_fn(),
-                nn.Conv2d(cout, cout, kernel_size=3, stride=2, padding=1, padding_mode='reflect'),
-                act_fn(),
-            ]
+        channels = [input_channels] + hidden_channels
+
+        for cin, cout in zip(channels[:-1], channels[1:]):
+            c = cin
+            for conv in conv_fn:
+                layers += [
+                    conv(c, cout),
+                    act_fn(),
+                ]
+                c = cout # all conv layers except for the first one in this block have cin = cout
 
         layers += [
             nn.Flatten(),
-            nn.LazyLinear(hidden_size),
+            nn.LazyLinear(embedding_size),
         ]
         self.layers = nn.Sequential(*layers)
 
@@ -45,32 +51,33 @@ class Encoder(nn.Module):
     
 
 class Decoder(nn.Module):
-    def __init__(self, hidden_size: int, ch_h: List[int], ch_out: int, activation_function: nn.GELU):
+    def __init__(self, output_channels: int, embedding_size: int, hidden_channels: List[int], 
+                 activation_fn: nn.Module, output_activation_fn: nn.Module, conv_fn: nn.Module | List[nn.Module]):
         super().__init__()
 
-        act_fn = activation_function
+        act_fn = activation_fn
 
-        _first_c = hidden_size//4
+        _first_c = embedding_size//4
 
+        channels = hidden_channels + [output_channels]
         layers = [
-            nn.LazyLinear(hidden_size*4),
+            nn.LazyLinear(embedding_size*4),
             act_fn(),
             nn.Unflatten(1, (_first_c, 8, 2)),
-            nn.Conv2d(_first_c, ch_h[0], kernel_size=3, stride=1, padding=1) if _first_c != ch_h[0] else nn.Identity(),
+            nn.Conv2d(_first_c, hidden_channels[0], kernel_size=3, stride=1, padding=1) if _first_c != hidden_channels[0] else nn.Identity(),
         ]
 
-        for cin, cout in zip(ch_h[:-1], ch_h[1:]):
-            layers += [
-                nn.ConvTranspose2d(cin, cout, kernel_size=3, stride=2, padding=1, output_padding=1),
-                act_fn(),
-                nn.Conv2d(cout, cout, kernel_size=3, stride=1, padding=1),
-                act_fn(),
-            ]
 
-        layers += [
-            nn.ConvTranspose2d(ch_h[-1], ch_out, kernel_size=3, stride=1, padding=1),
-            nn.Tanh() # TODO: remember to scale input images too
-        ]
+        for cin, cout in zip(channels[:-1], channels[1:]):
+            c = cin
+            for conv in conv_fn:
+                layers += [
+                    conv(c, cout),
+                    act_fn(),
+                ]
+                c = cout # all conv layers except for the first one in this block have cin = cout
+
+        layers[-1] = output_activation_fn() # overwrites the last activation function
 
         self.layers = nn.Sequential(*layers)
 
@@ -80,29 +87,24 @@ class Decoder(nn.Module):
 
 class LitAutoencoder(pl.LightningModule):
     def __init__(self, 
-                 ch_in: int, hidden_size: int, 
-                 enc_ch_h: List[int], dec_ch_h: List[int], 
-                 activation_function: nn.GELU, 
+                 encoder: nn.Module, decoder: nn.Module,
                  dominant_eye: str = 'left'):
         super().__init__()
 
-        self.save_hyperparameters()
+        self.save_hyperparameters(ignore=["encoder", "decoder"])
 
         self.module = TensorDictSequential(
 
-            TensorDictModule(Encoder(ch_in, hidden_size, enc_ch_h, activation_function),
-            in_keys=[("input", "eye_left")], out_keys=[("embedding", "h")]), 
+            TensorDictModule(encoder, in_keys=[("input", "eye_left")], out_keys=[("embedding", "h")]), 
 
-            TensorDictModule(Decoder(hidden_size, dec_ch_h, ch_in, activation_function),
-            in_keys=[("embedding", "h")], out_keys=[("output","eye_left")])
+            TensorDictModule(decoder, in_keys=[("embedding", "h")], out_keys=[("output","eye_left")])
         )
-
 
         self.dominant_eye = dominant_eye
 
     def forward(self, x: TensorDict):
-        print(x.shape, x.batch_size)
-        return self.module(x)
+
+        return self.module(x.reshape(-1)) # collapse the batch size
     
     def _compute_loss(self, x: TensorDict):
         loss = nn.functional.mse_loss(x[("output", "eye_left")], x[("input", "eye_left")])
@@ -133,28 +135,56 @@ class LitAutoencoder(pl.LightningModule):
     
 def main():
     import matplotlib.pyplot as plt
+    from functools import partial
 
     module = LitAutoencoder(
-        ch_in=3,
-        hidden_size=256,
-        enc_ch_h=[32, 64, 128],
-        dec_ch_h=[64, 32, 32, 16],
-        activation_function=nn.GELU,
-        dominant_eye='left'
+        encoder=Encoder(
+            input_channels=3, embedding_size=32, hidden_channels=[64, 128],
+            activation_fn=nn.ReLU,
+            conv_fn=[
+                partial(nn.Conv2d, kernel_size=3, stride=1, padding=1, padding_mode="reflect"),
+                partial(nn.Conv2d, kernel_size=3, stride=2, padding=1, padding_mode="reflect"),
+            ]
+        ),
+
+        decoder=Decoder(
+            output_channels=3, embedding_size=32, hidden_channels=[64, 32],
+            activation_fn=nn.ReLU,
+            output_activation_fn=nn.Tanh,
+            conv_fn=[
+                partial(nn.ConvTranspose2d, kernel_size=3, stride=2, padding=1, output_padding=1),
+                partial(nn.Conv2d, kernel_size=3, stride=1, padding=1),
+            ]
+        ),
+
+        dominant_eye="eye_left"
     )
 
     data = TensorDict({
         "input" : TensorDict({
-            "eye_left":     torch.randn(32, 3, 64, 16).clip(-1, 1),
-            "eye_right":    torch.randn(32, 3, 64, 16).clip(-1, 1),
-        }, batch_size=[32])
-    }, batch_size=[32])
+            "eye_left":     torch.randn(2, 32, 3, 64, 16).clip(-1, 1),
+            "eye_right":    torch.randn(2, 32, 3, 64, 16).clip(-1, 1),
+        }, batch_size=[2, 32])
+    }, batch_size=[2, 32])
 
-    print(module)
+    import torchrl.envs.transforms as T
+
+    import tensordict
+
+    
+
+    data = T.BatchSizeTransform(reshape_fn=lambda data: data.reshape(-1))(data) #reshape_fn=lambda data: data.reshape(-1))
+
+    print(data.shape, data.batch_size)
+
+    #print(module)
 
     out = module(data)
 
     print(out)
+
+    print(out.shape, out.batch_size)
+
 
     out = out[("output", "eye_left")][0].detach().permute(1, 2, 0).cpu().numpy()
     out = (out + 1) / 2

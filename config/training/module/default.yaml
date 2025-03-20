@@ -1,0 +1,59 @@
+_target_: babybotreprise.training.autoencoder.LitAutoencoder
+
+dominant_eye: null
+
+encoder:
+  _target_: babybotreprise.training.autoencoder.Encoder
+  #_partial_: True
+
+  input_channels: 3
+  embedding_size: 128
+  hidden_channels: [16,32,64]
+  activation_fn:
+    _target_: torch.nn.GELU
+    _partial_: True
+  conv_fn:
+    - _target_: torch.nn.Conv2d
+      _partial_: True
+      kernel_size: 3
+      stride: 1
+      padding: 1
+      padding_mode: reflect
+
+    - _target_: torch.nn.Conv2d
+      _partial_: True
+      kernel_size: 3
+      stride: 2
+      padding: 1
+      padding_mode: reflect
+  
+  # normalization: null
+  # dropout: null
+decoder:
+  _target_: babybotreprise.training.autoencoder.Decoder
+  #_partial_: True
+
+  output_channels: ${module.encoder.input_channels}
+  embedding_size: ${module.encoder.embedding_size}
+  hidden_channels: [64,32,16]
+  activation_fn:
+    _target_: torch.nn.GELU
+    _partial_: True
+
+  output_activation_fn:
+    _target_: torch.nn.Tanh
+    _partial_: True
+  conv_fn:
+    - _target_: torch.nn.ConvTranspose2d
+      _partial_: True
+      kernel_size: 3
+      stride: 2
+      padding: 1
+      output_padding: 1
+
+    - _target_: torch.nn.Conv2d
+      _partial_: True
+      kernel_size: 3
+      stride: 1
+      padding: 1
+      padding_mode: reflect

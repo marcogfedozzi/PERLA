@@ -6,7 +6,7 @@ import torchrl.envs.transforms as T
 import lightning.pytorch as pl
 from lightning.pytorch.utilities.types import TRAIN_DATALOADERS
 import os
-from babybotreprise.utils import get_scene_name
+import babybotreprise as bbr
 
 from typing import Dict, List
 
@@ -19,6 +19,48 @@ import hydra
 from hydra import compose, initialize
 from torchrl.data.replay_buffers.storages import _stack_anything
 from tensordict import TensorDict
+from torchrl.data.replay_buffers.utils import pin_memory_output
+
+from tensordict import (
+	LazyStackedTensorDict,
+	TensorDict,
+	TensorDictBase,
+)
+
+from tensordict.utils import expand_as_right, expand_right
+
+class DLWrapperReplayBufferEnsemble(ReplayBufferEnsemble):
+	"""
+	Wrapper for the ReplayBufferEnsemble to use it as a dataloader
+	"""
+	
+	def batch_sampler(self):
+		# Return the batch sampler
+		return self.sampler
+	
+	@pin_memory_output
+	def _sample(self, *args, **kwargs):
+
+		sample, info = super(ReplayBufferEnsemble, self)._sample(*args, **kwargs)
+
+		print(info, info["index"], info["index"].shape)
+
+		if isinstance(sample, TensorDictBase):
+			buffer_ids = info.get(("index", "buffer_ids"))
+			info.set(
+				("index", "buffer_ids"), expand_right(buffer_ids, sample.batch_size)
+			)
+			if isinstance(info, LazyStackedTensorDict):
+				for _info, _sample in zip(
+					info.unbind(info.stack_dim), sample.unbind(info.stack_dim)
+				):
+					_info.batch_size = _sample.batch_size
+				info = torch.stack(info.tensordicts, info.stack_dim)
+			else:
+				info.batch_size = sample.batch_size
+			sample.update(info)
+
+		return sample, info
 
 class LitDataModule(pl.LightningDataModule):
 	"""
@@ -29,7 +71,8 @@ class LitDataModule(pl.LightningDataModule):
 				datapath: str,
 				batch_size: int = 64,
 				train_val_split: float = 0.8,
-				download_nonlocal_data: bool = False, local_datapath: str = None):
+				download_nonlocal_data: bool = False, local_datapath: str = None,
+				transforms: T.Transform = None,):
 		"""
 		Args:
 			scene_params (Dict): Parameters for the scene names.
@@ -52,8 +95,8 @@ class LitDataModule(pl.LightningDataModule):
 		self.local_datapath = local_datapath
 		self.data_storage = None
 
-		self.scene_names, _         = get_scene_name(**scene_params, datapath=self.datapath)
-		self.test_scene_names, _    = get_scene_name(**test_scene_params, datapath=self.datapath)
+		self.scene_names, _         = bbr.utils.get_scene_name(**scene_params, datadir=self.datapath)
+		self.test_scene_names, _    = bbr.utils.get_scene_name(**test_scene_params, datadir=self.datapath)
 
 		assert len(self.scene_names) > 0, "No scene names found"
 		assert len(self.test_scene_names) > 0, "No test scene names found"
@@ -61,16 +104,11 @@ class LitDataModule(pl.LightningDataModule):
 		assert  self.batch_size % len(self.scene_names) == 0, "Batch size must be divisible by the number of scenes"
 		assert  self.batch_size % len(self.test_scene_names) == 0, "Batch size must be divisible by the number of test scenes"
 		
-		self._cleanup_data = None
 		self._rng = np.random.default_rng()
 
 		self.replay_buffers: Dict[str, List[ReplayBuffer]] = {"train": [], "val": [], "test": []}
 
-		self.transforms = T.Compose(
-			T.SelectTransform("eye_left", "eye_right"),
-			T.ToTensorImage(in_keys=["eye_left", "eye_right"], out_keys=["eye_left", "eye_right"]),
-			T.RenameTransform(in_keys=["eye_left", "eye_right"], out_keys=[("input", "eye_left"), ("input", "eye_right")]),
-		)
+		self.transforms = transforms
 
 
 	def prepare_data(self) -> None:
@@ -133,6 +171,7 @@ class LitDataModule(pl.LightningDataModule):
 		#hydra.core.global_hydra.GlobalHydra.instance().clear() # Clear the global hydra instance to avoid conflicts
 		
 		file_dir = os.path.dirname(os.path.abspath(__file__))
+		hydra.core.global_hydra.GlobalHydra.instance().clear() # Clear the global hydra instance to avoid conflicts
 		with initialize(version_base="1.3.2", config_path=os.path.relpath(scene_path, file_dir), job_name="config"):
 			try:
 				cfg = compose(config_name="config")
@@ -184,31 +223,19 @@ class LitDataModule(pl.LightningDataModule):
 	def train_dataloader(self) -> TRAIN_DATALOADERS:
 		# Note: with torch.cat as collate_fn we lose iormation on which scene the data comes from
 		# which is preferred for training
-		""" # Can't find a way to make this work
-		def collate_fn(data):
-			#print(data)
-
-			#data = torch.cat(data, dim=0)
-			print(data[0]["index"].shape)
-			print(torch.cat(data)["index"].shape)
-
-			data = _stack_anything(data)
-			print(data["index"].shape)
-			return data
-		"""
-		
-		return ReplayBufferEnsemble(*self.replay_buffers["train"], batch_size=self.batch_size, sample_from_all=True, transform=self.transforms)
+		return DLWrapperReplayBufferEnsemble(*self.replay_buffers["train"], batch_size=self.batch_size, sample_from_all=True, transform=self.transforms)
 	
 	def val_dataloader(self) -> TRAIN_DATALOADERS:
-		return ReplayBufferEnsemble(*self.replay_buffers["val"], batch_size=self.batch_size, sample_from_all=True, transform=self.transforms)
+		return DLWrapperReplayBufferEnsemble(*self.replay_buffers["val"], batch_size=self.batch_size, sample_from_all=True, transform=self.transforms)
 	
 	def test_dataloader(self) -> TRAIN_DATALOADERS:
-		return ReplayBufferEnsemble(*self.replay_buffers["test"], batch_size=self.batch_size, sample_from_all=True, transform=self.transforms)
+		return DLWrapperReplayBufferEnsemble(*self.replay_buffers["test"], batch_size=self.batch_size, sample_from_all=True, transform=self.transforms)
 
 
 	def __del__(self):
 		self._cleanup_data()
-	
+
+
 
 if __name__ == "__main__":
 
@@ -247,8 +274,11 @@ if __name__ == "__main__":
 	for batch in datamodule.train_dataloader():
 		batch: TensorDict
 		print("--------------------------")
-		print(batch["index"])
+		print(batch[("index", "buffer_ids")], batch[("index", "index")])
 		print(batch["index"].shape)
-		print(batch.reshape(-1))
+		#print(batch.reshape(-1))
+		batch = batch.reshape(-1)
+		print(batch[("index", "buffer_ids")], batch[("index", "index")])
+		print(batch["index"].shape)
 		break
 	datamodule.teardown("fit")

@@ -235,6 +235,5 @@ def main(cfg: DictConfig):
 	plt.close(fig)
 
 if __name__ == "__main__":
-	OmegaConf.register_new_resolver("tuple", lambda *args: tuple(args))
 	bbr.utils.register_resolvers()
 	main()

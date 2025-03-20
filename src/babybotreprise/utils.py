@@ -1,3 +1,11 @@
+__all__ = [
+	"set_logging",
+	"make_env",
+	"make_policy",
+	"register_resolvers",
+	"get_scene_name"
+]
+
 import logging
 import numpy as np
 
@@ -67,6 +75,8 @@ def register_resolvers():
 	OmegaConf.register_new_resolver("get_thetas", lambda x: [float(np.pi * i / x) for i in range(x)])
 	OmegaConf.register_new_resolver("to_str", _to_str)
 	OmegaConf.register_new_resolver("get_c", lambda name: name[0])
+	OmegaConf.register_new_resolver("tuple", lambda *args: tuple(args))
+	OmegaConf.register_new_resolver("flatten", lambda: lambda x: x.reshape(-1))
 
 
 def get_scene_name(is_rand: bool = False, 

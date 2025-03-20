@@ -2,12 +2,26 @@ defaults:
   - trainer: default
   - datamodule: default
   - module: default
+  - transforms: default
+  - callbacks: default
   - _self_
 
-
+dominant_eye: eye_left
+seed: 42
 
 trainer:
   default_root_dir: ${hydra:runtime.cwd}/models/
   accelerator: gpu
   devices: 1
   fast_dev_run: 10
+
+module:
+  dominant_eye: ${dominant_eye}
+
+datamodule:
+  scene_params:
+    seed: [42, 43]
+  test_scene_params:
+    seed: 44
+  datapath:  ${hydra:runtime.cwd}/data
+  train_val_split: 1.0

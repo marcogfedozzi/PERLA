@@ -1,6 +1,5 @@
 defaults:
   - _self_
-  - callbacks: lr_monitor
 
 
 _target_: lightning.pytorch.Trainer

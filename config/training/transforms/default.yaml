@@ -1,0 +1,6 @@
+defaults:
+  # - flattenbatch
+  - select
+  - totensorimage
+  - rename
+  - _self_

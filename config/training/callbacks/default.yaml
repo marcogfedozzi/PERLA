@@ -1,0 +1,3 @@
+defaults:
+  - lr_monitor
+  - _self_
