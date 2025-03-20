@@ -63,7 +63,7 @@ def main(cfg: DictConfig):
 
 	run_dir_name =  cfg.logging.name
 	dirpath = os.path.join(cfg.dataset.path, run_dir_name)
-	os.makedirs(dirpath, exist_ok=True)
+	os.makedirs(dirpath, exist_ok=False)
 
 	aux_path = os.path.join(dirpath, "aux_data.pt")
 

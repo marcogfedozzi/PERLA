@@ -10,7 +10,7 @@ plot_params:
 
 scene_params:
   is_rand: false
-  seed: ${tuple:42,47}
+  seed: ${tuple:42,49}
   weights:
     - [1, 0, 0, 0, 0]
     - [0.8, 0.05, 0.1, 0.05, 0]

@@ -73,28 +73,9 @@ def read_dist(scene_name: str):
 		if i == 0:
 			batch["eef"][0] = batch["eef"][1] # first element has uninitialized values
 
-		tgt_pos = me_utils.world_pos_to_body(env.data,
-								   batch["targets", "head", "xpos"],
-								   me_utils.get_body_id(env.model, body_name="mimo_location")
-								)
+		tgt_pos = batch["targets", "head", "xpos"]
 		head_pos = batch["eef", "left_eye", "xpos"]
-		"""
-		head_pos = me_utils.body_pos_to_body(env.data,
-			batch["eef", "left_eye", "xpos"],
-			#batch["eef", "head", "xpos"],
-			me_utils.get_body_id(env.model, body_name="upper_body"),
-			me_utils.get_body_id(env.model, body_name="mimo_location"),
-		)
-		"""
-
 		for k in dists.keys():
-			"""
-			hand_pos = me_utils.body_pos_to_body(env.data,
-				batch["eef", k, "xpos"],
-				me_utils.get_body_id(env.model, body_name="upper_body"),
-				me_utils.get_body_id(env.model, body_name="mimo_location"),
-			)
-			"""
 			hand_pos = batch["eef", k, "xpos"]
 
 			#hand_tgt_dist = projected_distance(head_pos, hand_pos, tgt_pos)

@@ -26,7 +26,7 @@ from typing import List, Tuple
 import re
 
 from babybotreprise.utils import get_scene_name
-
+import logging
 
 import gc
 
@@ -52,7 +52,12 @@ def read_dist(scene_name: str):
 
 	batch_size = 10
 	buffer: ReplayBuffer = hydra.utils.instantiate(cfg.buffer)
-	buffer.load(scene_path)
+	try:
+		buffer.load(scene_path)
+	except Exception as e:
+		logging.warning(f"Error loading file {scene_path}: {e}")
+		return None
+
 	buffer.set_sampler(SamplerWithoutReplacement(shuffle=False))
 	buffer._batch_size = batch_size
 	
@@ -103,11 +108,19 @@ def make_graph(scene_names: List[str], scene_limit: int | None = None, save_name
 		if scene_limit is not None and i >= scene_limit:
 			break
 		d = read_dist(scene_name)
+		if d is None:
+			continue
+
 		axes[0].plot(d["left_hand"], label=scene_name.split("_")[1][1:])
 		for k in dists.keys():
 			dists[k].append(d[k])
 
 	print(f"Number of scenes: {i+1}")
+
+	#for i, dist in dists.items():
+	#	print(i, len(dist))
+	#	for d in dist:
+	#		print(d.shape)
 
 	dists = {k: np.stack(dists[k], axis=0)[:,skip:] for k in dists.keys()}
 	for k, v in dists.items():
@@ -151,15 +164,18 @@ if __name__ == "__main__":
 
 	field_params = ["l", "s"]
 	noise_params = ["d", "c"]
-	scheduler_periods = [0.25, 1]
+	scheduler_periods = [0.25,] #[0.25, 1]
+
+	plotpath = os.path.join(os.getcwd(), "plots", "fr_dist")
+	os.makedirs(plotpath, exist_ok=True)
 
 	for _w in weights:
 		for _fp in field_params:
 			for _np in noise_params:
 				for _sp in scheduler_periods:
-					scene_names, pattern = get_scene_name(is_rand=False, seed=(42,47), weights=_w, fp=_fp, np=_np, jp='d', sp=_sp)
+					scene_names, pattern = get_scene_name(is_rand=False, seed=(43,49), weights=_w, fp=_fp, np=_np, jp='d', sp=_sp)
 				
-					save_name = os.path.join("plots", pattern+".png")
+					save_name = os.path.join(plotpath, pattern+".png")
 
 					make_graph(scene_names, save_name=save_name, show_fig=False)
 
