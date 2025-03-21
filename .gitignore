@@ -37,6 +37,8 @@ plots_local
 
 outputs
 multirun
+wandb
+lightning_logs
 
 ## Extra ##
 

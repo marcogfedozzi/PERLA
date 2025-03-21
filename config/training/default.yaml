@@ -4,6 +4,7 @@ defaults:
   - module: default
   - transforms: default
   - callbacks: default
+  - logger: wandb
   - _self_
 
 dominant_eye: eye_left
@@ -13,15 +14,19 @@ trainer:
   default_root_dir: ${hydra:runtime.cwd}/models/
   accelerator: gpu
   devices: 1
-  fast_dev_run: 10
+  #fast_dev_run: 10
+  max_epochs: 10000
+  enable_checkpointing: true
 
 module:
   dominant_eye: ${dominant_eye}
 
 datamodule:
   scene_params:
-    seed: [42, 43]
+    seed: [42, 43, 44, 45]
   test_scene_params:
-    seed: 44
+    seed: 50
   datapath:  ${hydra:runtime.cwd}/data
-  train_val_split: 1.0
+  train_val_split: 0.5
+  batch_size: 64
+

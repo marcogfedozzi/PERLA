@@ -118,7 +118,7 @@ class LitAutoencoder(pl.LightningModule):
     
     def validation_step(self, batch: TensorDict, batch_idx):
         loss = self._compute_loss(self(batch))
-        self.log('vaid_loss', loss)
+        self.log('val_loss', loss)
 
         return loss
     

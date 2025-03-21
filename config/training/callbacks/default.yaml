@@ -1,3 +1,6 @@
 defaults:
+  - early_stop
   - lr_monitor
+  - checkpoint
+  - progressbar
   - _self_

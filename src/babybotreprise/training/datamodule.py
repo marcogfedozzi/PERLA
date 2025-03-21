@@ -2,13 +2,12 @@ import hydra.core
 import hydra.core.global_hydra
 import torch
 import torchrl.envs.transforms as T
-#import torchvision.transforms as T
 import lightning.pytorch as pl
 from lightning.pytorch.utilities.types import TRAIN_DATALOADERS
 import os
 import babybotreprise as bbr
 
-from typing import Dict, List
+from typing import Dict, List, Any
 
 import logging
 import tempfile
@@ -17,19 +16,10 @@ import numpy as np
 from torchrl.data import ReplayBuffer, ReplayBufferEnsemble, SamplerWithoutReplacement
 import hydra
 from hydra import compose, initialize
-from torchrl.data.replay_buffers.storages import _stack_anything
 from tensordict import TensorDict
-from torchrl.data.replay_buffers.utils import pin_memory_output
 
-from tensordict import (
-	LazyStackedTensorDict,
-	TensorDict,
-	TensorDictBase,
-)
 
-from tensordict.utils import expand_as_right, expand_right
-
-class DLWrapperReplayBufferEnsemble(ReplayBufferEnsemble):
+class WrapperReplayBufferEnsemble(ReplayBufferEnsemble):
 	"""
 	Wrapper for the ReplayBufferEnsemble to use it as a dataloader
 	"""
@@ -37,31 +27,20 @@ class DLWrapperReplayBufferEnsemble(ReplayBufferEnsemble):
 	def batch_sampler(self):
 		# Return the batch sampler
 		return self.sampler
+
+	def state_dict(self) -> Dict[str, Any]:
+		# Monkeypatch to avoid trying to save the storage, not serializable
+		return {
+			#"_storage": self._storage.state_dict(),
+			"_sampler": self._sampler.state_dict(),
+			#"_writer": self._writer.state_dict(),
+			"_transforms": self._transform.state_dict(),
+			"_batch_size": self._batch_size,
+			"_rng": (self._rng.get_state().clone(), str(self._rng.device))
+			if self._rng is not None
+			else None,
+		}
 	
-	@pin_memory_output
-	def _sample(self, *args, **kwargs):
-
-		sample, info = super(ReplayBufferEnsemble, self)._sample(*args, **kwargs)
-
-		print(info, info["index"], info["index"].shape)
-
-		if isinstance(sample, TensorDictBase):
-			buffer_ids = info.get(("index", "buffer_ids"))
-			info.set(
-				("index", "buffer_ids"), expand_right(buffer_ids, sample.batch_size)
-			)
-			if isinstance(info, LazyStackedTensorDict):
-				for _info, _sample in zip(
-					info.unbind(info.stack_dim), sample.unbind(info.stack_dim)
-				):
-					_info.batch_size = _sample.batch_size
-				info = torch.stack(info.tensordicts, info.stack_dim)
-			else:
-				info.batch_size = sample.batch_size
-			sample.update(info)
-
-		return sample, info
-
 class LitDataModule(pl.LightningDataModule):
 	"""
 	Data module for loading the dataset.
@@ -87,7 +66,7 @@ class LitDataModule(pl.LightningDataModule):
 
 		self._cleanup_data = lambda: None
 
-		self.batch_size = batch_size
+		self._batch_size = batch_size
 		self.train_val_split = train_val_split
 
 		self.download_nonlocal_data = download_nonlocal_data
@@ -101,14 +80,19 @@ class LitDataModule(pl.LightningDataModule):
 		assert len(self.scene_names) > 0, "No scene names found"
 		assert len(self.test_scene_names) > 0, "No test scene names found"
 
-		assert  self.batch_size % len(self.scene_names) == 0, "Batch size must be divisible by the number of scenes"
-		assert  self.batch_size % len(self.test_scene_names) == 0, "Batch size must be divisible by the number of test scenes"
-		
+		self._check_batch_size()
+
 		self._rng = np.random.default_rng()
 
 		self.replay_buffers: Dict[str, List[ReplayBuffer]] = {"train": [], "val": [], "test": []}
 
 		self.transforms = transforms
+
+	def _check_batch_size(self) -> None:
+
+		assert  self._batch_size % len(self.scene_names) == 0, "Batch size must be divisible by the number of scenes"
+		assert  self._batch_size % len(self.test_scene_names) == 0, "Batch size must be divisible by the number of test scenes"
+		
 
 
 	def prepare_data(self) -> None:
@@ -168,8 +152,6 @@ class LitDataModule(pl.LightningDataModule):
 	
 	def _get_replay_buffer(self, scene_path: str, shuffle: bool = True) -> ReplayBuffer:
 	   
-		#hydra.core.global_hydra.GlobalHydra.instance().clear() # Clear the global hydra instance to avoid conflicts
-		
 		file_dir = os.path.dirname(os.path.abspath(__file__))
 		hydra.core.global_hydra.GlobalHydra.instance().clear() # Clear the global hydra instance to avoid conflicts
 		with initialize(version_base="1.3.2", config_path=os.path.relpath(scene_path, file_dir), job_name="config"):
@@ -223,24 +205,29 @@ class LitDataModule(pl.LightningDataModule):
 	def train_dataloader(self) -> TRAIN_DATALOADERS:
 		# Note: with torch.cat as collate_fn we lose iormation on which scene the data comes from
 		# which is preferred for training
-		return DLWrapperReplayBufferEnsemble(*self.replay_buffers["train"], batch_size=self.batch_size, sample_from_all=True, transform=self.transforms)
+		return WrapperReplayBufferEnsemble(*self.replay_buffers["train"], batch_size=self._batch_size, sample_from_all=True, transform=self.transforms)
 	
 	def val_dataloader(self) -> TRAIN_DATALOADERS:
-		return DLWrapperReplayBufferEnsemble(*self.replay_buffers["val"], batch_size=self.batch_size, sample_from_all=True, transform=self.transforms)
+		return WrapperReplayBufferEnsemble(*self.replay_buffers["val"], batch_size=self._batch_size, sample_from_all=True, transform=self.transforms)
 	
 	def test_dataloader(self) -> TRAIN_DATALOADERS:
-		return DLWrapperReplayBufferEnsemble(*self.replay_buffers["test"], batch_size=self.batch_size, sample_from_all=True, transform=self.transforms)
+		return WrapperReplayBufferEnsemble(*self.replay_buffers["test"], batch_size=self._batch_size, sample_from_all=True, transform=self.transforms)
 
 
 	def __del__(self):
 		self._cleanup_data()
 
+	@property
+	def batch_size(self) -> int:
+		return torch.Size([self.scene_names, self._batch_size // self.scene_names])
+	
+	@batch_size.setter
+	def batch_size(self, value: int) -> None:
+		self._batch_size = value
+		self._check_batch_size()
 
 
 if __name__ == "__main__":
-
-	from functools import partial
-	from torchrl.data import TensorDictReplayBuffer, LazyMemmapStorage, NestedStorageCheckpointer
 
 	scene_params = dict(
 		is_rand=False,
