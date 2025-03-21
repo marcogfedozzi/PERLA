@@ -28,7 +28,7 @@ output.mp4
 data
 data_local
 videos
-videos_local
+video*_local
 plots
 plots_local
 

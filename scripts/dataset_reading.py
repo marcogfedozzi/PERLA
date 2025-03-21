@@ -88,7 +88,7 @@ def main(cfg: DictConfig):
 	buffer.load(scenepath)
 
 	buffer.set_sampler(SamplerWithoutReplacement(drop_last=True, shuffle=False))
-	buffer._batch_size = 1
+	buffer._batch_size = 10
 
 
 	# Create a figure and axes
@@ -112,7 +112,7 @@ def main(cfg: DictConfig):
 
 	def update(frame):
 		idx, batch = frame
-		pbar.update(1)
+		pbar.update(buffer._batch_size)
 		im1.set_array(func(batch["eye_left"][0], eye="eye_left"))
 		im2.set_array(func(batch["eye_right"][0], eye="eye_right"))
 
@@ -121,7 +121,7 @@ def main(cfg: DictConfig):
 	
 	os.makedirs(cfg.video.path, exist_ok=True)
 	ani = FuncAnimation(fig, update, frames=enumerate(buffer), interval=5)
-	ani.save(os.path.join(scenepath, "eyes_"+save_name+".gif"), writer=cfg.video.writer, fps=200)
+	ani.save(os.path.join(cfg.video.path, "eyes_"+save_name+".gif"), writer=cfg.video.writer, fps=200//buffer._batch_size)
 
 	if is_tmpdir:
 		try:
