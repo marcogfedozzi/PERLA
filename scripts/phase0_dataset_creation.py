@@ -38,6 +38,10 @@ import babybotreprise as bbr
 from babybotreprise.actors import ReflexivePolicy
 from babybotreprise.envs import MIMoToysEnv
 
+import tempfile
+import shutil
+from contextlib import nullcontext
+
 # TODO: see https://pytorch.org/rl/0.6/reference/data.html#checkpointing-replay-buffers to compress saved information
 
 
@@ -59,11 +63,9 @@ def main(cfg: DictConfig):
 
 	# -- Preparation -- #
 
-	os.makedirs(cfg.dataset.path, exist_ok=True)
-
 	run_dir_name =  cfg.logging.name
 	dirpath = os.path.join(cfg.dataset.path, run_dir_name)
-	os.makedirs(dirpath, exist_ok=False)
+	#os.makedirs(dirpath, exist_ok=False)
 
 	aux_path = os.path.join(dirpath, "aux_data.pt")
 
@@ -90,10 +92,6 @@ def main(cfg: DictConfig):
 		logging.warning("Policy does not have active_joints attribute. Ignore this is random policy is being used.")
 		pass
 	aux_data.update(env.scene_data)
-
-	# -- Buffer -- #
-
-	buffer: TensorDictReplayBuffer = hydra.utils.instantiate(cfg.buffer, storage=dict(scratch_dir=os.path.join(dirpath, 'storage')))
 	# Appears on documentation, but is not implemente in the mem storage
 	# buffer.register_save_hook(TED2Flat())
 	# it is, however, called under the hood when setting a checkpointer for the buffer
@@ -114,10 +112,23 @@ def main(cfg: DictConfig):
 	# -- Collection -- #
 
 	pbar = tqdm(total=collector.total_frames)
-	for i, data in enumerate(collector):
-		pbar.update(data.numel())
-		buffer.extend(data)
-		buffer.dump(dirpath)
+	with tempfile.TemporaryDirectory() if cfg.dataset.use_tempdir else nullcontext(dirpath) as dumpdir:
+		# -- Buffer -- #
+
+		logging.info(f"Storing data inside directory {dumpdir}")
+
+		scratch_dir = os.path.join(dumpdir, 'storage') 
+
+		buffer: TensorDictReplayBuffer = hydra.utils.instantiate(cfg.buffer, storage=dict(scratch_dir=scratch_dir))
+		
+		for i, data in enumerate(collector):
+			pbar.update(data.numel())
+			buffer.extend(data)
+			buffer.dump(dumpdir)
+		
+		if cfg.dataset.use_tempdir:
+			logging.info(f"Moving data from {dumpdir} to {dirpath}")
+			shutil.move(dumpdir, dirpath)
 
 	# -- Saving -- #
 

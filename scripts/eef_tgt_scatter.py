@@ -89,7 +89,7 @@ def read_points(scene_name: str, pos_type: str, is_world_coords: bool = True, st
 	return points, room_size
 
 def read_target(scene_name: str, step: int = 1, datadir=""):
-	return read_points(scene_name, "targets", is_world_coords=True, step=step, datadir=datadir)
+	return read_points(scene_name, "targets", is_world_coords=False, step=step, datadir=datadir)
 
 def read_eef(scene_name: str, step: int = 1, datadir=""):
 	return read_points(scene_name, "eef", is_world_coords=False, step=step, datadir=datadir)
@@ -119,9 +119,8 @@ def plot_points(ax: Axes, read_func, scene_params: Dict, start=0, step=1, datadi
 						v_ = v[start:]
 						ax.scatter(
 							-v_[:, 2], v_[:, 1], v_[:, 0], 
-							#v_[:, 0], v_[:, 1], v_[:, 2], 
 							c=c,
-							alpha=0.5,
+							alpha=0.2,
 							marker=markers[k]
 						)
 				
