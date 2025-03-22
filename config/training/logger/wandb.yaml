@@ -1,3 +1,5 @@
 _target_: lightning.pytorch.loggers.WandbLogger
 
-name: autoencoder
+name: null
+project: bbr-ae
+log_model: true

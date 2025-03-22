@@ -217,6 +217,7 @@ class LitDataModule(pl.LightningDataModule):
 		
 		if stage == "test":
 			self.replay_buffers["test"] = []
+			print("##\n--- TEST ---\n##")
 			for i, scene_name in enumerate(self.test_scene_names):
 				# Note that test examples are not shuffled
 

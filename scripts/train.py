@@ -1,69 +1,48 @@
-import torch
-from torch import nn
 import lightning.pytorch as pl
 
 import babybotreprise as bbr
+import torch
 
 import hydra
 from omegaconf import DictConfig
 
-import os
-from omegaconf import OmegaConf
-import torchvision
-import numpy as np
+from babybotreprise.training.callbacks import LogGeneratedVideoCallback
 
-class GenerateCallback(pl.Callback):
-	def __init__(self, input_td, every_n_epochs=1):
-		super().__init__()
-		self.input_td = input_td  # Images to reconstruct during training
-		# Only save those images every N epochs (otherwise tensorboard gets quite large)
-		self.every_n_epochs = every_n_epochs
 
-	def on_train_epoch_end(self, trainer, pl_module):
-		if trainer.current_epoch % self.every_n_epochs == 0:
-			# Reconstruct images
-			input_td = self.input_td.to(pl_module.device)
-			with torch.no_grad():
-				pl_module.eval()
-				out_td = pl_module(input_td)
-				pl_module.train()
-
-			input_seq 	= out_td[("input",  "eye_left")].detach().cpu().numpy()
-			output_seq 	= out_td[("output", "eye_left")].detach().cpu().numpy()
-
-			# Convert to uint8
-			input_seq 	= ((input_seq+1)/2  * 255).astype(np.uint8)
-			output_seq 	= ((output_seq+1)/2 * 255).astype(np.uint8)
-				
-			trainer.logger.log_video("Reconstructions", videos=[input_seq, output_seq], step=trainer.global_step, fps=[10,10])
 
 @hydra.main(version_base="1.3.2", config_path="../config/training", config_name="default")
 def main(cfg: DictConfig):
+
+	torch.set_float32_matmul_precision('medium')
 
 	pl.seed_everything(cfg.seed)
 
 	transforms  = bbr.training.utils.instantiate_transforms(cfg.transforms)
 	callbacks   = bbr.training.utils.instantiate_callbacks(cfg.callbacks)
-	logger = hydra.utils.instantiate(cfg.logger)
+
+	_, run_name = bbr.utils.get_scene_name(**dict(cfg.datamodule.scene_params), datadir=cfg.datamodule.datapath)
 
 	datamodule: pl.LightningDataModule  = hydra.utils.instantiate(cfg.datamodule, transforms=transforms)
-	
+
 	datamodule.prepare_data()
 	datamodule.setup("validate")
-	td = next(iter(datamodule.val_dataloader()))[0, :100]  # Get a single image to reconstruct
-	callbacks.append(GenerateCallback(input_td=td, every_n_epochs=10))
-
+	td = next(iter(datamodule.val_dataloader()))[0, :100]  # Get a sequence
+	callbacks.append(LogGeneratedVideoCallback(input_td=td, every_n_epochs=10))	 
 
 	module:     pl.LightningModule      = hydra.utils.instantiate(cfg.module)
-	 
+	module.eval()
+	module(torch.empty_like(td)) # init lazy modules
+	module.train()
+
+	logger = hydra.utils.instantiate(cfg.logger, name=run_name, _partial_=True)
+	logger = logger(config=dict(cfg))
+	logger.watch(module, log_freq=500)
 
 	trainer:    pl.Trainer              = hydra.utils.instantiate(cfg.trainer, callbacks=callbacks, logger=logger)
 
-
-
 	trainer.fit(module, datamodule=datamodule)
 
-	#results = trainer.test(module, dataloaders=datamodule.val_dataloader(), ckpt_path="best")
+	trainer.test(module, datamodule=datamodule, ckpt_path="best")
 
 
 
