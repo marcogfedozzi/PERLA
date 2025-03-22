@@ -1,5 +1,6 @@
 defaults:
   - _self_
+  - override hydra/launcher: joblib
   - weights@scene_params.weights: rand
 
 _convert_: partial
@@ -12,7 +13,7 @@ plot_params:
   step: 1000
 
 datadir: data
-download_nonlocal: true
+download_nonlocal: false
 
 scene_params:
   is_rand: false
@@ -21,14 +22,15 @@ scene_params:
   fp: s
   np: d
   jp: d
+  tp: e
   sp: 0.25
 
 hydra:
   sweeper:
     params:
-      scene_params.seed: range(42,47)
+      scene_params.seed: range(42,49)
       scene_params.fp: l,s
       scene_params.np: c,d
       scene_params.sp: 0.25,1
-      scene_params/weights: attn,rand,rand_multi,mixed
+      weights@scene_params.weights: attn,rand,rand_multi,mixed
 

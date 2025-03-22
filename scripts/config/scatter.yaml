@@ -1,3 +1,8 @@
+defaults:
+  - _self_
+  - override hydra/launcher: joblib
+
+
 _convert_: partial
 video:
   save: true
@@ -7,21 +12,22 @@ video:
 
 plot_params:
   start: 0
-  step: 10
+  step: 50
 
-datadir: data_local
+datadir: data
 
 scene_params:
   is_rand: false
-  seed: 13 #${tuple:42,47}
+  seed: ${tuple:42,46}
   weights:
-    #- [1, 0, 0, 0, 0]
-    #- [0.8, 0.05, 0.1, 0.05, 0]
-    #- [0, 1, 0, 0, 0]
+    - [1, 0, 0, 0, 0]
+    - [0.8, 0.05, 0.1, 0.05, 0]
+    - [0, 1, 0, 0, 0]
     - [0, 0, 1, 0, 0]
   fp: l #s
   np: d
   jp: d
+  tp: e
   sp: 0.25
 
 hydra:
@@ -29,5 +35,7 @@ hydra:
     params:
       scene_params.fp: l,s
       scene_params.np: c,d
-      scene_params.sp: 0.25,1
 
+  launcher:
+    n_jobs: 4
+    max_nbytes: 1M

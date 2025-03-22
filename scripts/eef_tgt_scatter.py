@@ -189,7 +189,7 @@ def main(cfg: DictConfig):
 	if cfg.video.save:
 		sp = cfg.scene_params
 
-		_, save_name = get_scene_name(is_rand=sp.is_rand, seed=sp.seed, weights=None, fp=sp.fp, np=sp.np, jp=sp.jp, sp=sp.sp)
+		_, save_name = get_scene_name(is_rand=sp.is_rand, seed=sp.seed, weights=None, fp=sp.fp, np=sp.np, jp=sp.jp, tp=sp.tp, sp=sp.sp)
 		
 		path = os.path.join(os.getcwd(), cfg.video.path)
 

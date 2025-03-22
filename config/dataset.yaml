@@ -1,7 +1,6 @@
 defaults:
   - v1
   - _self_
-  - override env/env/toy_controller/toys_path: eye
   - override hydra/launcher: joblib
   - override policy/module/prereaching/controller: smooth
   - override policy/module/prereaching/target_scheduler/rand_sched: wide
@@ -20,6 +19,7 @@ policy:
 
 dataset: 
   path: ${hydra:runtime.cwd}/data_local
+  use_tempdir: false
 
 buffer:
   _target_: torchrl.data.TensorDictReplayBuffer
@@ -45,7 +45,7 @@ hydra:
     params:
       simulation.seed: range(42, 47)
       #policy.module.prereaching.target_scheduler.period: 0.25
-      
+      env/env: default,no_toy_ctrl
       policy/module/prereaching/target_scheduler/weights: attn,rand,mixed,rand_multi
       policy/module/prereaching/noise_params: consistent,default
       policy/module/prereaching/field_params: lax,strong

@@ -164,6 +164,7 @@ if __name__ == "__main__":
 
 	field_params = ["l", "s"]
 	noise_params = ["d", "c"]
+	toy_params	 = ["e", "n"]
 	scheduler_periods = [0.25,] #[0.25, 1]
 
 	plotpath = os.path.join(os.getcwd(), "plots", "fr_dist")
@@ -173,10 +174,11 @@ if __name__ == "__main__":
 		for _fp in field_params:
 			for _np in noise_params:
 				for _sp in scheduler_periods:
-					scene_names, pattern = get_scene_name(is_rand=False, seed=(43,49), weights=_w, fp=_fp, np=_np, jp='d', sp=_sp)
-				
-					save_name = os.path.join(plotpath, pattern+".png")
+					for _tp in toy_params:
+						scene_names, pattern = get_scene_name(is_rand=False, seed=(43,46), weights=_w, fp=_fp, np=_np, jp='d', sp=_sp, tp=_tp)
+					
+						save_name = os.path.join(plotpath, pattern+".png")
 
-					make_graph(scene_names, save_name=save_name, show_fig=False)
+						make_graph(scene_names, save_name=save_name, show_fig=False)
 
-					print(f"Saved {save_name}")
+						print(f"Saved {save_name}")
