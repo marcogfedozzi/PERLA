@@ -1,4 +1,5 @@
 import torch
+from tensordict import TensorDict
 import lightning.pytorch as pl
 
 import numpy as np
@@ -19,21 +20,16 @@ class LogGeneratedVideoCallback(pl.Callback):
 			input_td = self.input_td.to(pl_module.device)
 			with torch.no_grad():
 				pl_module.eval()
-				out_td = pl_module(input_td)
+				input_td = pl_module(input_td)
 				pl_module.train()
 
-			""""
-			"input_seq 	= out_td[("input",  "eye_left")].detach().cpu().numpy()
-			output_seq 	= out_td[("output", "eye_left")].detach().cpu().numpy()
+			videos = []
 
-			# Convert to uint8
-			input_seq 	= ((input_seq+1)/2  * 255).astype(np.uint8)
-			output_seq 	= ((output_seq+1)/2 * 255).astype(np.uint8)"
-			"""
-			input_seq = self.unwrap_lp(input_td[("input", "eye_left")])
-			output_seq = self.unwrap_lp(out_td[("output", "eye_left")])
+			for k in input_td["output"].keys():
+				videos.append(self.unwrap_lp(input_td[("input",  k)]))
+				videos.append(self.unwrap_lp(input_td[("output", k)]))
 				
-			trainer.logger.log_video("Reconstructions", videos=[input_seq, output_seq], step=trainer.global_step, fps=[10,10])
+			trainer.logger.log_video("Reconstructions", videos=videos, step=trainer.global_step, fps=[10,]*len(videos))
 
 	def unwrap_lp(self, imgs, ):
 		imgs = imgs.detach().cpu().numpy().transpose(0, 2, 3, 1)

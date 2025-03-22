@@ -2,113 +2,27 @@ import torch
 
 from torch import nn
 
-from typing import List
 import lightning.pytorch as pl
 from tensordict import TensorDict
 from tensordict.nn import TensorDictModule, TensorDictSequential
 
-from torchrl.envs.transforms import Transform
+from babybotreprise.training.nets import VisionEncoder, VisionDecoder
 
+from torchrl.envs.transforms import CatTensors
 
-class Encoder(nn.Module):
-    def __init__(self, 
-                 input_channels: int, embedding_size: int, hidden_channels: List[int], 
-                 activation_fn: nn.Module, conv_fn: nn.Module | List[nn.Module]):
+class _LitAutoencoder(pl.LightningModule):
+    def __init__(self, encoder: nn.Module, decoder: nn.Module, optimizer: torch.optim.Optimizer):
         super().__init__()
 
-        act_fn = activation_fn
-
-        layers = []
-        # TODO: create custom padding that refelect vertically but extends horizontally
-        # See: https://pytorch.org/vision/main/generated/torchvision.transforms.Pad.html
-
-        # TODO: add normalization
-
-        try: 
-            len(conv_fn)
-        except:
-            conv_fn = [conv_fn,]
-
-        channels = [input_channels] + hidden_channels
-
-        for cin, cout in zip(channels[:-1], channels[1:]):
-            c = cin
-            for conv in conv_fn:
-                layers += [
-                    conv(c, cout),
-                    act_fn(),
-                ]
-                c = cout # all conv layers except for the first one in this block have cin = cout
-
-        layers += [
-            nn.Flatten(),
-            nn.LazyLinear(embedding_size),
-        ]
-        self.layers = nn.Sequential(*layers)
-
-    def forward(self, x):
-        return self.layers(x)
-    
-
-class Decoder(nn.Module):
-    def __init__(self, output_channels: int, embedding_size: int, hidden_channels: List[int], 
-                 activation_fn: nn.Module, output_activation_fn: nn.Module, conv_fn: nn.Module | List[nn.Module]):
-        super().__init__()
-
-        act_fn = activation_fn
-
-        _first_c = embedding_size//4
-
-        channels = hidden_channels + [output_channels]
-        layers = [
-            nn.LazyLinear(embedding_size*4),
-            act_fn(),
-            nn.Unflatten(1, (_first_c, 8, 2)),
-            nn.Conv2d(_first_c, hidden_channels[0], kernel_size=3, stride=1, padding=1) if _first_c != hidden_channels[0] else nn.Identity(),
-        ]
-
-
-        for cin, cout in zip(channels[:-1], channels[1:]):
-            c = cin
-            for conv in conv_fn:
-                layers += [
-                    conv(c, cout),
-                    act_fn(),
-                ]
-                c = cout # all conv layers except for the first one in this block have cin = cout
-
-        layers[-1] = output_activation_fn() # overwrites the last activation function
-
-        self.layers = nn.Sequential(*layers)
-
-    def forward(self, x):
-        return self.layers(x)
-    
-
-class LitAutoencoder(pl.LightningModule):
-    def __init__(self, 
-                 encoder: nn.Module, decoder: nn.Module,
-                 dominant_eye: str = 'left'):
-        super().__init__()
+        self.module = nn.Identity()
 
         self.save_hyperparameters(ignore=["encoder", "decoder"])
-
-        self.module = TensorDictSequential(
-
-            TensorDictModule(encoder, in_keys=[("input", "eye_left")], out_keys=[("embedding", "h")]), 
-
-            TensorDictModule(decoder, in_keys=[("embedding", "h")], out_keys=[("output","eye_left")])
-        )
-
-        self.dominant_eye = dominant_eye
+        self._optim = optimizer
 
     def forward(self, x: TensorDict):
 
         return self.module(x.reshape(-1)) # collapse the batch size
     
-    def _compute_loss(self, x: TensorDict):
-        loss = nn.functional.mse_loss(x[("output", "eye_left")], x[("input", "eye_left")])
-        return loss
 
     def training_step(self, batch: TensorDict, batch_idx):
         loss = self._compute_loss(self(batch))
@@ -130,28 +44,74 @@ class LitAutoencoder(pl.LightningModule):
         return loss
 
     def configure_optimizers(self):
-        optimizer = torch.optim.AdamW(self.parameters(), lr=1e-3)
+        optimizer = self._optim(self.parameters())
         return optimizer
+
+class LitMonocularAutoencoder(_LitAutoencoder):
+    def __init__(self, 
+                 encoder: nn.Module, decoder: nn.Module,
+                 optmizer: torch.optim.Optimizer,
+                 dominant_eye: str = 'left', **kwargs):
+        
+        super().__init__(encoder=encoder, decoder=decoder, optimizer=optmizer)
+
+        self.dominant_eye = dominant_eye
+
+        self.module = TensorDictSequential(
+
+            TensorDictModule(encoder, in_keys=[("input", "eye_"+self.dominant_eye)], out_keys=[("embedding", "h")]), 
+
+            TensorDictModule(decoder, in_keys=[("embedding", "h")], out_keys=[("output","eye_"+self.dominant_eye)]),
+        )
+    
+
+    def _compute_loss(self, x: TensorDict):
+        loss = nn.functional.mse_loss(x[("output", "eye_"+self.dominant_eye)], x[("input", "eye_"+self.dominant_eye)])
+        return loss
+
+
+    
+class LitBinocularAutoencoder(_LitAutoencoder):
+    def __init__(self, encoder: nn.Module, decoder: nn.Module, optimizer: torch.optim.Optimizer, **kwargs):
+
+        super().__init__(encoder=encoder, decoder=decoder, optimizer=optimizer)
+
+        self.module = TensorDictSequential(
+
+            TensorDictModule(encoder, in_keys=[("input", "eye_left")], out_keys=[("embedding", "left")]),
+            TensorDictModule(encoder, in_keys=[("input", "eye_right")], out_keys=[("embedding", "right")]),
+            CatTensors(in_keys=[("embedding", "left"), ("embedding", "right")], out_key=("embedding", "h")),
+            TensorDictModule(decoder, in_keys=[("embedding", "h")], out_keys=[("output","eye_left")]),
+            TensorDictModule(decoder, in_keys=[("embedding", "h")], out_keys=[("output","eye_right")]),
+        )
+
+
+    def _compute_loss(self, x: TensorDict):
+        loss = 0
+        for eye in ["left", "right"]:
+            loss += nn.functional.mse_loss(x[("output", "eye_"+eye)], x[("input", "eye_"+eye)]) / 2
+
+        return loss
     
 def main():
     import matplotlib.pyplot as plt
     from functools import partial
 
-    module = LitAutoencoder(
-        encoder=Encoder(
+    module = LitMonocularAutoencoder(
+        encoder=VisionEncoder(
             input_channels=3, embedding_size=32, hidden_channels=[64, 128],
             activation_fn=nn.ReLU,
-            conv_fn=[
+            conv_block=[
                 partial(nn.Conv2d, kernel_size=3, stride=1, padding=1, padding_mode="reflect"),
                 partial(nn.Conv2d, kernel_size=3, stride=2, padding=1, padding_mode="reflect"),
             ]
         ),
 
-        decoder=Decoder(
+        decoder=VisionDecoder(
             output_channels=3, embedding_size=32, hidden_channels=[64, 32],
             activation_fn=nn.ReLU,
             output_activation_fn=nn.Tanh,
-            conv_fn=[
+            conv_block=[
                 partial(nn.ConvTranspose2d, kernel_size=3, stride=2, padding=1, output_padding=1),
                 partial(nn.Conv2d, kernel_size=3, stride=1, padding=1),
             ]

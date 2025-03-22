@@ -30,9 +30,11 @@ def main(cfg: DictConfig):
 	callbacks.append(LogGeneratedVideoCallback(input_td=td, every_n_epochs=10))	 
 
 	module:     pl.LightningModule      = hydra.utils.instantiate(cfg.module)
-	module.eval()
-	module(torch.empty_like(td)) # init lazy modules
-	module.train()
+	
+	with torch.no_grad():
+		module.eval()
+		module(torch.empty_like(td)) # init lazy modules
+		module.train()
 
 	logger = hydra.utils.instantiate(cfg.logger, name=run_name, _partial_=True)
 	logger = logger(config=dict(cfg))

@@ -1,7 +1,7 @@
 defaults:
   - trainer: default
   - datamodule: default
-  - module: default
+  - module: monocular
   - transforms: default
   - callbacks: default
   - logger: wandb
@@ -24,8 +24,8 @@ module:
   dominant_eye: ${dominant_eye}
 
 datamodule:
-  #scene_params:
-  #  seed: [42, 43, 44, 45]
+  scene_params:
+    seed: [42, 43, 44, 45]
   test_scene_params:
     seed: 50
   datapath:  ${hydra:runtime.cwd}/data
