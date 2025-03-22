@@ -1,10 +1,14 @@
+defaults:
+  - weights@scene_params.weights: rand
+  - _self_
+
 _target_: babybotreprise.training.datamodule.LitDataModule
 _convert_: all
 
 scene_params:
   is_rand: false
   seed: [42, 43]
-  weights: [0, 1, 0, 0, 0]
+  weights: null
   fp: 'l'
   jp: 'd'
   np: 'd'

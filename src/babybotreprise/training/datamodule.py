@@ -94,6 +94,9 @@ class LitDataModule(pl.LightningDataModule):
 
 		logging.info(f"Found {len(self.scene_names)} scenes for training and {len(self.test_scene_names)} scenes for testing")
 
+		logging.info(f"Scene names: {self.scene_names}")
+		logging.info(f"Test scene names: {self.test_scene_names}")
+
 		self._check_batch_size()
 
 		self._rng = np.random.default_rng()

@@ -25,12 +25,12 @@ def main(cfg: DictConfig):
 	datamodule: pl.LightningDataModule  = hydra.utils.instantiate(cfg.datamodule, transforms=transforms)
 
 	datamodule.prepare_data()
-	datamodule.setup("validate")
-	td = next(iter(datamodule.val_dataloader()))[0, :100]  # Get a sequence
+	datamodule.setup("test")
+	td = next(iter(datamodule.test_dataloader()))[0, :100]  # Get a sequence
 	callbacks.append(LogGeneratedVideoCallback(input_td=td, every_n_epochs=10))	 
 
 	module:     pl.LightningModule      = hydra.utils.instantiate(cfg.module)
-	
+
 	with torch.no_grad():
 		module.eval()
 		module(torch.empty_like(td)) # init lazy modules
