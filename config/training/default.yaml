@@ -14,9 +14,11 @@ trainer:
   default_root_dir: ${hydra:runtime.cwd}/models/
   accelerator: gpu
   devices: 1
-  #fast_dev_run: 10
-  max_epochs: 10000
+  #fast_dev_run: 100
+  min_epochs: 300
+  max_epochs: 1000
   enable_checkpointing: true
+  check_val_every_n_epoch: 10
 
 module:
   dominant_eye: ${dominant_eye}
@@ -28,5 +30,5 @@ datamodule:
     seed: 50
   datapath:  ${hydra:runtime.cwd}/data
   train_val_split: 0.5
-  batch_size: 64
+  batch_size: 256
 

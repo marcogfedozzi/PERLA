@@ -17,12 +17,17 @@ from torchrl.data import ReplayBuffer, ReplayBufferEnsemble, SamplerWithoutRepla
 import hydra
 from hydra import compose, initialize
 from tensordict import TensorDict
+from math import floor
 
 
 class WrapperReplayBufferEnsemble(ReplayBufferEnsemble):
 	"""
 	Wrapper for the ReplayBufferEnsemble to use it as a dataloader
 	"""
+	def __init__(self, *args, steps_per_epoch=None, **kwargs):
+		super().__init__(*args, **kwargs)
+
+		self.steps_per_epoch = steps_per_epoch if (steps_per_epoch is not None and steps_per_epoch > 0) else floor(len(self.storage._storages[0])*len(self.storage._storages)/self._batch_size)
 	
 	def batch_sampler(self):
 		# Return the batch sampler
@@ -40,6 +45,9 @@ class WrapperReplayBufferEnsemble(ReplayBufferEnsemble):
 			if self._rng is not None
 			else None,
 		}
+	def __len__(self) -> int:
+		# Return the size of the dataset
+		return self.steps_per_epoch
 	
 class LitDataModule(pl.LightningDataModule):
 	"""
@@ -49,8 +57,10 @@ class LitDataModule(pl.LightningDataModule):
 				scene_params: Dict, test_scene_params: Dict,
 				datapath: str,
 				batch_size: int = 64,
+				prefetch: int = None,
 				train_val_split: float = 0.8,
 				download_nonlocal_data: bool = False, local_datapath: str = None,
+				steps_per_epoch: int = None,
 				transforms: T.Transform = None,):
 		"""
 		Args:
@@ -73,12 +83,16 @@ class LitDataModule(pl.LightningDataModule):
 		self.datapath = datapath
 		self.local_datapath = local_datapath
 		self.data_storage = None
+		self.steps_per_epoch = steps_per_epoch
+		self.prefetch = prefetch
 
 		self.scene_names, _         = bbr.utils.get_scene_name(**scene_params, datadir=self.datapath)
 		self.test_scene_names, _    = bbr.utils.get_scene_name(**test_scene_params, datadir=self.datapath)
 
 		assert len(self.scene_names) > 0, "No scene names found"
 		assert len(self.test_scene_names) > 0, "No test scene names found"
+
+		logging.info(f"Found {len(self.scene_names)} scenes for training and {len(self.test_scene_names)} scenes for testing")
 
 		self._check_batch_size()
 
@@ -161,7 +175,7 @@ class LitDataModule(pl.LightningDataModule):
 				print(f"No config file found for {scene_path}")
 				raise e
 			
-		buffer: ReplayBuffer = hydra.utils.instantiate(cfg.buffer)
+		buffer: ReplayBuffer = hydra.utils.instantiate(cfg.buffer, prefetch=self.prefetch, batch_size=self._batch_size)
 		buffer.load(scene_path)
 		buffer.set_sampler(SamplerWithoutReplacement(drop_last=True, shuffle=shuffle))
 		
@@ -174,6 +188,9 @@ class LitDataModule(pl.LightningDataModule):
 		if stage in ("fit", "validate"):
 			num_scenes = len(self.scene_names)
 
+			self.replay_buffers["train"] = []
+			self.replay_buffers["val"] = []
+
 			# only use the scenes of the current stage
 			# split the scenes into train and validation
 			idx = self._rng.permutation(num_scenes)
@@ -184,19 +201,22 @@ class LitDataModule(pl.LightningDataModule):
 			for i, scene_name in enumerate(self.scene_names):
 				# Create a replay buffer for each scene
 				# Load the data in the replay buffer
-				if (i in train_idx) or (i in val_idx):
-						
-					logging.debug(f"Loading {os.path.join(self.data_storage, scene_name)}")
-					_rb = self._get_replay_buffer(os.path.join(self.data_storage, scene_name), shuffle=True)
-					logging.debug("Load ok")
+					
+				logging.debug(f"Loading {os.path.join(self.data_storage, scene_name)}")
+				_rb = self._get_replay_buffer(os.path.join(self.data_storage, scene_name), shuffle=True)
+				logging.debug("Load ok")
 
-					if i in train_idx:
-						self.replay_buffers["train"].append(_rb)
+				if i in train_idx:
+					self.replay_buffers["train"].append(_rb)
 
-					elif i in val_idx:
-						self.replay_buffers["val"].append(_rb)
+				elif i in val_idx:
+
+					self.replay_buffers["val"].append(_rb)
+		
+			logging.info(f"Loaded {len(self.replay_buffers['train'])} training scenes and {len(self.replay_buffers['val'])} validation scenes")
 		
 		if stage == "test":
+			self.replay_buffers["test"] = []
 			for i, scene_name in enumerate(self.test_scene_names):
 				# Note that test examples are not shuffled
 
@@ -205,13 +225,19 @@ class LitDataModule(pl.LightningDataModule):
 	def train_dataloader(self) -> TRAIN_DATALOADERS:
 		# Note: with torch.cat as collate_fn we lose iormation on which scene the data comes from
 		# which is preferred for training
-		return WrapperReplayBufferEnsemble(*self.replay_buffers["train"], batch_size=self._batch_size, sample_from_all=True, transform=self.transforms)
+		return WrapperReplayBufferEnsemble(*self.replay_buffers["train"], 
+									 batch_size=self._batch_size, steps_per_epoch=self.steps_per_epoch,
+									 sample_from_all=True, transform=self.transforms)
 	
 	def val_dataloader(self) -> TRAIN_DATALOADERS:
-		return WrapperReplayBufferEnsemble(*self.replay_buffers["val"], batch_size=self._batch_size, sample_from_all=True, transform=self.transforms)
+		return WrapperReplayBufferEnsemble(*self.replay_buffers["val"], 
+									 batch_size=self._batch_size, steps_per_epoch=self.steps_per_epoch,
+									 sample_from_all=True, transform=self.transforms)
 	
 	def test_dataloader(self) -> TRAIN_DATALOADERS:
-		return WrapperReplayBufferEnsemble(*self.replay_buffers["test"], batch_size=self._batch_size, sample_from_all=True, transform=self.transforms)
+		return WrapperReplayBufferEnsemble(*self.replay_buffers["test"], 
+									 batch_size=self._batch_size, steps_per_epoch=self.steps_per_epoch,
+									 sample_from_all=True, transform=self.transforms)
 
 
 	def __del__(self):
@@ -258,7 +284,7 @@ if __name__ == "__main__":
 	datamodule.setup("fit")
 	print(len(datamodule.train_dataloader()))
 
-	for batch in datamodule.train_dataloader():
+	for i, batch in enumerate(datamodule.train_dataloader()):
 		batch: TensorDict
 		print("--------------------------")
 		print(batch[("index", "buffer_ids")], batch[("index", "index")])
