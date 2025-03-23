@@ -1,23 +1,27 @@
 defaults:
-  - weights@scene_params.weights: rand
   - _self_
+  - scene_params: default
 
 _target_: babybotreprise.training.datamodule.LitDataModule
 _convert_: all
 
 scene_params:
-  is_rand: false
-  seed: [42, 43]
-  weights: null
-  fp: 'l'
-  jp: 'd'
-  np: 'd'
-  tp: 'e'
-  sp: 0.25
+  seed: [42,43]
+
+val_scene_params:
+  is_rand: ${datamodule.scene_params.is_rand}
+  seed: 44
+  weights: ${datamodule.scene_params.weights}
+  fp: ${datamodule.scene_params.fp}
+  jp: ${datamodule.scene_params.jp}
+  np: ${datamodule.scene_params.np}
+  tp: ${datamodule.scene_params.tp}
+  sp: ${datamodule.scene_params.sp}
+
 
 test_scene_params:
   is_rand: ${datamodule.scene_params.is_rand}
-  seed: [44]
+  seed: 45
   weights: ${datamodule.scene_params.weights}
   fp: ${datamodule.scene_params.fp}
   jp: ${datamodule.scene_params.jp}

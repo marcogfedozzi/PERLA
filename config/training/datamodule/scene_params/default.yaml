@@ -1,0 +1,12 @@
+defaults:
+  - _self_
+  - weights: rand
+
+is_rand: false
+seed: [42, 43]
+weights: null
+fp: 'l'
+jp: 'd'
+np: 'd'
+tp: 'e'
+sp: 0.25

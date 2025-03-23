@@ -8,7 +8,7 @@ from omegaconf import DictConfig
 
 from babybotreprise.training.callbacks import LogGeneratedVideoCallback
 
-
+from lightning.pytorch.loggers import WandbLogger
 
 @hydra.main(version_base="1.3.2", config_path="../config/training", config_name="default")
 def main(cfg: DictConfig):
@@ -20,25 +20,17 @@ def main(cfg: DictConfig):
 	transforms  = bbr.training.utils.instantiate_transforms(cfg.transforms)
 	callbacks   = bbr.training.utils.instantiate_callbacks(cfg.callbacks)
 
-	_, run_name = bbr.utils.get_scene_name(**dict(cfg.datamodule.scene_params), datadir=cfg.datamodule.datapath)
-
 	datamodule: pl.LightningDataModule  = hydra.utils.instantiate(cfg.datamodule, transforms=transforms)
 
 	datamodule.prepare_data()
 	datamodule.setup("test")
-	td = next(iter(datamodule.test_dataloader()))[0, :100]  # Get a sequence
-	callbacks.append(LogGeneratedVideoCallback(input_td=td, every_n_epochs=10))	 
+	td = next(iter(datamodule.test_dataloader()))[0]
+	callbacks.append(LogGeneratedVideoCallback(input_td=td, every_n_epochs=50))	 
 
 	module:     pl.LightningModule      = hydra.utils.instantiate(cfg.module)
 
-	with torch.no_grad():
-		module.eval()
-		module(torch.empty_like(td)) # init lazy modules
-		module.train()
-
-	logger = hydra.utils.instantiate(cfg.logger, name=run_name, _partial_=True)
-	logger = logger(config=dict(cfg))
-	logger.watch(module, log_freq=500)
+	
+	logger = bbr.training.utils.instantiate_logger(cfg) #, module, td)
 
 	trainer:    pl.Trainer              = hydra.utils.instantiate(cfg.trainer, callbacks=callbacks, logger=logger)
 
@@ -46,6 +38,10 @@ def main(cfg: DictConfig):
 
 	trainer.test(module, datamodule=datamodule, ckpt_path="best")
 
+	if isinstance(logger, WandbLogger):
+		# Close the logger to avoid overwriting existing config
+		import wandb
+		wandb.finish()
 
 
 

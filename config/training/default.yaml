@@ -1,21 +1,26 @@
 defaults:
   - trainer: default
   - datamodule: default
-  - module: monocular
+  - module: binocular
   - transforms: default
   - callbacks: default
   - logger: wandb
+  - override hydra/launcher: joblib
   - _self_
 
-dominant_eye: eye_left
+dominant_eye: null
 seed: 42
+
+logger:
+  project: bbr-ae-bisplit
 
 trainer:
   default_root_dir: ${hydra:runtime.cwd}/models/
   accelerator: gpu
-  devices: 1
+  devices: -1
+  num_nodes: 1
   #fast_dev_run: 100
-  min_epochs: 300
+  min_epochs: 100
   max_epochs: 1000
   enable_checkpointing: true
   check_val_every_n_epoch: 10
@@ -26,9 +31,26 @@ module:
 datamodule:
   scene_params:
     seed: [42, 43, 44, 45]
+    fp: null
+    np: null
+    tp: null
+  val_scene_params:
+    seed: 46
   test_scene_params:
     seed: 50
   datapath:  ${hydra:runtime.cwd}/data
   train_val_split: 0.5
-  batch_size: 256
+  batch_size: 512
 
+hydra:
+  sweeper:
+    params:
+      datamodule/scene_params/weights: attn,rand,mixed,rand_multi
+      module.encoder.embedding_size: 64,128
+      #datamodule/scene_params/fp: l,s
+      #datamodule/scene_params/np: c,d
+      #datamodule/scene_params/tp: e,n
+
+  launcher:
+    n_jobs: 1
+    max_nbytes: 1M

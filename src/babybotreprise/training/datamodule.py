@@ -61,7 +61,8 @@ class LitDataModule(pl.LightningDataModule):
 				train_val_split: float = 0.8,
 				download_nonlocal_data: bool = False, local_datapath: str = None,
 				steps_per_epoch: int = None,
-				transforms: T.Transform = None,):
+				transforms: T.Transform = None,
+				val_scene_params: Dict | None = None):
 		"""
 		Args:
 			scene_params (Dict): Parameters for the scene names.
@@ -86,16 +87,19 @@ class LitDataModule(pl.LightningDataModule):
 		self.steps_per_epoch = steps_per_epoch
 		self.prefetch = prefetch
 
-		self.scene_names, _         = bbr.utils.get_scene_name(**scene_params, datadir=self.datapath)
-		self.test_scene_names, _    = bbr.utils.get_scene_name(**test_scene_params, datadir=self.datapath)
+		self.scene_names        = bbr.utils.get_scene_name(**scene_params, datadir=self.datapath)[0]
+		self.val_scene_names	= bbr.utils.get_scene_name(**val_scene_params, datadir=self.datapath)[0] if val_scene_params is not None else None
+		self.test_scene_names   = bbr.utils.get_scene_name(**test_scene_params, datadir=self.datapath)[0]
 
 		assert len(self.scene_names) > 0, "No scene names found"
+		assert self.val_scene_names is None or len(self.val_scene_names) > 0, "No validation scene names found"
 		assert len(self.test_scene_names) > 0, "No test scene names found"
 
-		logging.info(f"Found {len(self.scene_names)} scenes for training and {len(self.test_scene_names)} scenes for testing")
+		if self.val_scene_names is None and self.train_val_split is not None:
+			logging.warning("Validation scene parameters were specified, together with a train-val split: the latter will be ignored.")
 
-		logging.info(f"Scene names: {self.scene_names}")
-		logging.info(f"Test scene names: {self.test_scene_names}")
+		msg = " " if self.val_scene_names is None else f", {len(self.val_scene_names)} for validation, "
+		logging.info(f"Found {len(self.scene_names)} scenes for training{msg}and {len(self.test_scene_names)} scenes for testing")
 
 		self._check_batch_size()
 
@@ -110,6 +114,9 @@ class LitDataModule(pl.LightningDataModule):
 		assert  self._batch_size % len(self.scene_names) == 0, "Batch size must be divisible by the number of scenes"
 		assert  self._batch_size % len(self.test_scene_names) == 0, "Batch size must be divisible by the number of test scenes"
 		
+		if self.val_scene_names is not None:
+			assert  self._batch_size % len(self.val_scene_names) == 0, "Batch size must be divisible by the number of validation scenes"
+
 
 
 	def prepare_data(self) -> None:
@@ -175,7 +182,7 @@ class LitDataModule(pl.LightningDataModule):
 			try:
 				cfg = compose(config_name="config")
 			except hydra.errors.MissingConfigException as e:
-				print(f"No config file found for {scene_path}")
+				logging.error(f"No config file found for {scene_path}")
 				raise e
 			
 		buffer: ReplayBuffer = hydra.utils.instantiate(cfg.buffer, prefetch=self.prefetch, batch_size=self._batch_size)
@@ -194,6 +201,26 @@ class LitDataModule(pl.LightningDataModule):
 			self.replay_buffers["train"] = []
 			self.replay_buffers["val"] = []
 
+			scenes = {}
+
+			if self.val_scene_names is None:
+				rng_scenes	 	= self._rng.permutation(self.scene_names)
+				scenes["train"] = rng_scenes[:int(num_scenes * self.train_val_split)]
+				scenes["val"]	= rng_scenes[int(num_scenes * self.train_val_split):]
+			else:
+				scenes["train"] = self.scene_names
+				scenes["val"] 	= self.val_scene_names
+			
+			if stage == "validate":
+				scenes.pop("train")
+
+			for  _stage, _scenes in scenes.items():
+				for scene_name in _scenes:
+					logging.debug(f"Loading {os.path.join(self.data_storage, scene_name)}")
+					self.replay_buffers[_stage].append(self._get_replay_buffer(os.path.join(self.data_storage, scene_name), shuffle=True))
+					logging.debug("Load ok")
+
+			"""
 			# only use the scenes of the current stage
 			# split the scenes into train and validation
 			idx = self._rng.permutation(num_scenes)
@@ -214,8 +241,9 @@ class LitDataModule(pl.LightningDataModule):
 
 				elif i in val_idx:
 
-					self.replay_buffers["val"].append(_rb)
-		
+					self.replay_buffers["val"].append(_rb)"
+			"""
+					
 			logging.info(f"Loaded {len(self.replay_buffers['train'])} training scenes and {len(self.replay_buffers['val'])} validation scenes")
 		
 		if stage == "test":

@@ -3,3 +3,4 @@ _target_: lightning.pytorch.loggers.WandbLogger
 name: null
 project: bbr-ae
 log_model: true
+reinit: True
