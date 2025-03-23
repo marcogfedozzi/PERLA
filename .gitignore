@@ -46,6 +46,10 @@ lightning_logs
 rename.py
 main.py
 
-# Local Utils ##
+## Local Utils ##
 
 mount_data.sh
+
+## Containers ##
+
+*.sif
