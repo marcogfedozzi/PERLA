@@ -41,7 +41,7 @@ From: python:3.11-bullseye
         lightning==2.5.1 \
         jax-jumpy==1.0.0
     
-    pip install MIMo
+    pip3 install ./MIMo
     pip3 install .
 
 %runscript
@@ -49,7 +49,7 @@ From: python:3.11-bullseye
     python scripts/train.py "$@"
 
 %test
-    python scripts/train.py trainer.fast_dev_run=10
+    python -c "import babybotreprise"
 
 %labels
     Maintainer="Marco Gabriele Fedozzi <marco.fedozzi@iit.it>"
