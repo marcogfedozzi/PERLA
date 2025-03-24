@@ -3,6 +3,7 @@ defaults:
   - _self_
   - override hydra/launcher: joblib
   - override policy/module/prereaching/controller: smooth
+  - override env/env/proprio_params: all
   - override policy/module/prereaching/target_scheduler/rand_sched: wide
 
 simulation:
@@ -43,7 +44,7 @@ collector:
 hydra:
   sweeper:
     params:
-      simulation.seed: range(42, 47)
+      simulation.seed: range(0,5)
       #policy.module.prereaching.target_scheduler.period: 0.25
       env/env: default,no_toy_ctrl
       policy/module/prereaching/target_scheduler/weights: attn,rand,mixed,rand_multi
