@@ -7,7 +7,7 @@ channels:
 dependencies:
   - python=3.10
   - pip:
-    - numpy==1.26.3
+    - numpy==2.2.4
     - scipy==1.15.2
     - h5py
     - rtree==1.0.1
@@ -27,11 +27,11 @@ dependencies:
     - cachetoolsutils==8.5
     - glfw==2.6.5
     - jax-jumpy==1.0.0
-    - matplotlib==3.8.2
+    - matplotlib==3.10.1
     - mujoco==2.3.7
-    - opencv-python==4.9.0.80
+    - opencv-python==4.11.0.86
     - trimesh==4.1.3
-    - git+https://github.com/marcogfedozzi/MIMo.git
+    #- git+https://github.com/marcogfedozzi/MIMo.git
 
 # WARN: pytorch was installed via pip instead of Conda as conda won't be officially supported for the shipment of newer versions of torchrl
 #      Furthermore, tensordict and torchrl are already available only via pip and installing torchl from Conda causes conflicts with the pip installed versions of the latters.
