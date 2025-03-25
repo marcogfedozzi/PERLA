@@ -1,0 +1,65 @@
+import lightning.pytorch as pl
+
+import babybotreprise as bbr
+import torch
+
+import hydra
+from omegaconf import DictConfig
+
+from babybotreprise.training.callbacks import LogGeneratedVideoCallback
+from babybotreprise.training.autoencoder import _LitAutoencoder
+
+from lightning.pytorch.loggers import WandbLogger
+
+@hydra.main(version_base="1.3.2", config_path="../config/training", config_name="default")
+def main(cfg: DictConfig):
+
+	torch.set_float32_matmul_precision('medium')
+
+	pl.seed_everything(cfg.seed)
+
+	transforms  = bbr.training.utils.instantiate_transforms(cfg.transforms)
+	callbacks   = bbr.training.utils.instantiate_callbacks(cfg.callbacks)
+
+	datamodule: pl.LightningDataModule  = hydra.utils.instantiate(cfg.datamodule, transforms=transforms)
+
+	datamodule.prepare_data()
+	datamodule.setup("test")
+	td = next(iter(datamodule.test_dataloader()))[0]
+	callbacks.append(LogGeneratedVideoCallback(input_td=td, every_n_epochs=50))	 
+
+	module:     _LitAutoencoder      = hydra.utils.instantiate(cfg.module)
+
+
+	# Init model lazy modules
+	with torch.no_grad():
+		module.eval()
+		module(torch.empty_like(td)) # init lazy modules
+		module.train()
+
+	if cfg.compile_model:
+		module.module.compile()
+
+	logger_kwargs = {}
+	if cfg.logger.get("log_model", False):
+		logger_kwargs = dict(module=module, td=td)
+	
+	logger = bbr.training.utils.instantiate_logger(cfg,**logger_kwargs)
+
+	trainer:    pl.Trainer              = hydra.utils.instantiate(cfg.trainer, callbacks=callbacks, logger=logger)
+
+	trainer.fit(module, datamodule=datamodule)
+
+	trainer.test(module, datamodule=datamodule, ckpt_path="best")
+
+	if isinstance(logger, WandbLogger):
+		# Close the logger to avoid overwriting existing config
+		import wandb
+		wandb.finish()
+
+
+
+if __name__ == "__main__":
+
+	bbr.utils.register_resolvers()
+	main()

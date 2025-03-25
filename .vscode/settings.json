@@ -17,7 +17,9 @@
         "./outputs",
         "./multirun",
         "./videos",
-        "./plots"
+        "./videos_local",
+        "./plots",
+        "./plots_local"
     ],
     "python.analysis.ignore": [
         "**/__pycache__",
@@ -29,7 +31,9 @@
         "./outputs",
         "./multirun",
         "./videos",
-        "./plots"
+        "./videos_local",
+        "./plots",
+        "./plots_local"
     ],
     "python.analysis.diagnosticSeverityOverrides": {
         "reportShadowedImports": false

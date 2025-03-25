@@ -1,0 +1,8 @@
+defaults:
+  - monocular
+  - _self_
+
+_target_: babybotreprise.training.autoencoder.LitStackedBinocularAutoencoder
+
+vis_decoder:
+  output_channels: 6

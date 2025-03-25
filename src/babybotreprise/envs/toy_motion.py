@@ -16,7 +16,7 @@ from babybotreprise.control import AutonomousMocapControl as AMCtrl
 
 from babybotreprise.control.params import BodyPose
 from babybotreprise.control.frames import Frame
-from typing import Dict
+from typing import Dict, List
 from contextlib import contextmanager
 
 class MIMoToysEnv(MIMoCustomEnv):
@@ -87,11 +87,41 @@ class MIMoToysEnv(MIMoCustomEnv):
 		self.eefs = {h: Frame(self, f"eef:{h}", "site", heading=np.asarray([1, 0, 0])) for h in self.HEAD_SUBSET}
 		self.eefs.update({h: Frame(self, f"eef:{h}", "site", heading=np.asarray([0, (-1)**('right' in h), 0])) for h in self.HAND_SUBSET})
 
+		# actuation, limit, torque, velocity
+		#self.proprio_params["components"]
+		self.component_lens = {
+			"actuation": self.model.nu,
+			"limit": self.model.nq,
+			"qpos": self.model.nq,
+			"torque": len(self.proprioception.sensors),
+			"velocity": self.model.nv
+		}
+
+		self._proprio_components = sorted(["qpos"] + self.proprio_params["components"])
+
+
 	def _rel_xpos(self, xpos):
 		return me_utils.world_pos_to_body(self.data, xpos, self.ref_bid).astype(np.float32)
 	
 	def _rel_xquat(self, xquat):
 		return me_utils.world_quat_to_body(self.data, xquat, self.ref_bid).astype(np.float32)
+	
+
+	def split_proprioception(self, proprio, components: List[str] | None = None):
+
+		components = components if components is not None else self._proprio_components
+
+		split_proprio = {}
+
+		idx = 0
+
+		for k in self.component_lens:
+			if k in components:
+				split_proprio[k] = proprio[idx:idx+self.component_lens[k]]
+				idx += self.component_lens[k]
+		
+		return split_proprio
+
 
 	def step(self, action):
 		"""

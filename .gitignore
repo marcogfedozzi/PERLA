@@ -1,9 +1,11 @@
 ## Saved Models ##
 models
+bbr-ae*
 
 ## Logs ##
 MUJOCO_LOG.TXT
-nohup.out
+nohup*.out
+.cache
 
 
 ## Conda Environment ##
@@ -23,6 +25,7 @@ build
 *.png
 
 ## Large Files ##
+
 *.pickle
 output.mp4
 data
@@ -36,12 +39,18 @@ plots_local
 
 outputs
 multirun
+wandb
+lightning_logs
 
 ## Extra ##
 
 rename.py
 main.py
 
-# Local Utils ##
+## Local Utils ##
 
 mount_data.sh
+
+## Containers ##
+
+*.sif

@@ -1,0 +1,11 @@
+defaults:
+  - _self_
+
+
+_target_: lightning.pytorch.Trainer
+
+default_root_dir:  null
+accelerator: null
+devices: 1
+max_epochs: 500
+callbacks: null

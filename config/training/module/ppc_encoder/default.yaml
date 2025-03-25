@@ -1,0 +1,10 @@
+_target_: babybotreprise.training.nets.ProprioEncoder
+
+hidden_channels: [32,]
+embedding_size: ${embedding_size}
+
+activation_fn: ${activation_fn}
+
+normalization:
+  _target_: torch.nn.BatchNorm1d
+  _partial_: True
