@@ -1,0 +1,8 @@
+rename_transform:
+  _target_: torchrl.envs.transforms.RenameTransform
+  _convert_: partial
+
+  in_keys: ["eye_left", "eye_right"]
+  out_keys: 
+    - ${tuple:"input","eye_left"}
+    - ${tuple:"input","eye_right"}

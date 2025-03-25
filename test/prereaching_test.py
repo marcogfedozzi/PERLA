@@ -35,7 +35,7 @@ _PLOT_JOINT_OPTS = ['qpos', 'qvel', 'qacc', 'ctrl']
 #		  reach 0)
 
 
-@hydra.main(version_base="1.3.2", config_path="../config", config_name="test")
+@hydra.main(version_base="1.3.2", config_path="../config/simulation", config_name="test")
 def main(cfg: DictConfig):
 	bbr.utils.set_logging(cfg.loglevel)
 

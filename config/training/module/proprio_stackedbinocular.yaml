@@ -1,0 +1,22 @@
+defaults:
+  - vis_encoder: default
+  - vis_decoder: default
+  - ppc_encoder: default
+  - ppc_decoder: default
+  - _self_
+
+_target_: babybotreprise.training.autoencoder.LitStackedBinocularPPCAutoencoder
+
+relative_weight_vision: 0.5
+
+optimizer:
+  _target_: torch.optim.AdamW
+  _partial_: True
+  lr: 1e-3
+  weight_decay: 1e-2
+  betas: [0.9, 0.999]
+  eps: 1e-8
+
+
+vis_decoder:
+  output_channels: 6

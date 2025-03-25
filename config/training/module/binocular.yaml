@@ -1,0 +1,5 @@
+defaults:
+  - monocular
+  - _self_
+
+_target_: babybotreprise.training.autoencoder.LitBinocularAutoencoder
