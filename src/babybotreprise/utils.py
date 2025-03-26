@@ -1,3 +1,11 @@
+__all__ = [
+	"set_logging",
+	"make_env",
+	"make_policy",
+	"register_resolvers",
+	"get_scene_name"
+]
+
 import logging
 import numpy as np
 
@@ -67,6 +75,8 @@ def register_resolvers():
 	OmegaConf.register_new_resolver("get_thetas", lambda x: [float(np.pi * i / x) for i in range(x)])
 	OmegaConf.register_new_resolver("to_str", _to_str)
 	OmegaConf.register_new_resolver("get_c", lambda name: name[0])
+	OmegaConf.register_new_resolver("tuple", lambda *args: tuple(args))
+	OmegaConf.register_new_resolver("flatten", lambda: lambda x: x.reshape(-1))
 
 
 def get_scene_name(is_rand: bool = False, 
@@ -85,9 +95,19 @@ def get_scene_name(is_rand: bool = False,
 
 	outname = prefix
 
-	pattern = f"^{prefix}"
-	if seed is None or (isinstance(seed, list)) or (isinstance(seed, tuple) and len(seed) == 2):
-		pattern += "_s\d+"
+	pattern = r"^" + prefix
+
+	_seed_is_iter = False
+	try:
+		len(seed)
+	except TypeError:
+		_seed_is_iter = False
+	else:
+		_seed_is_iter = True
+
+
+	if seed is None or _seed_is_iter or (isinstance(seed, tuple) and len(seed) == 2):
+		pattern += r"_s\d+"
 		if seed is not None:
 			outname += f"_s{seed[0]}_{seed[-1]}"
 	elif isinstance(seed, int):
@@ -103,7 +123,7 @@ def get_scene_name(is_rand: bool = False,
 			wp = "_".join(map(lambda x: str(x).replace('.', ''), weights))
 			outname += "_w" + wp
 		else:
-			wp =  "_".join(['\d+' for _ in range(5)])
+			wp =  "_".join([r'\d+' for _ in range(5)])
 
 		pattern += "_w" +  wp
 
@@ -111,24 +131,24 @@ def get_scene_name(is_rand: bool = False,
 			if param is not None:
 				outname += f"_{name}" + param
 			else:
-				param = '\w'
+				param = r'\w'
 			pattern += f"_{name}" + param
 
 		if sp is not None:
 			outname += f"_sp" + str(sp).replace('.', '')
 			pattern += f"_sp" + str(sp).replace('.', '')
 		else:
-			sp = '\d+'
+			sp = r'\d+'
 			pattern += f"_sp" + sp
 
-	pattern += "$"
+	pattern += r"$"
 
 	def _filt(x):
 		flag = True
 		flag &= os.path.isdir(os.path.join(dirpath, x))
 		flag &= re.match(pattern, x) is not None
 
-		if seed is not None and (isinstance(seed, list) or (isinstance(seed, tuple) and len(seed) == 2)):
+		if seed is not None and (_seed_is_iter or (isinstance(seed, tuple) and len(seed) == 2)):
 			_s = re.search(r"_s(\d+)_", x)
 			if _s is None:
 				flag = False

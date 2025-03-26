@@ -1,0 +1,6 @@
+model_checkpoint:
+  _target_: lightning.pytorch.callbacks.ModelCheckpoint
+  
+  monitor: val_loss/loss
+  filename: "{epoch}-{val_loss/loss:.2f}"
+  every_n_epochs: 100

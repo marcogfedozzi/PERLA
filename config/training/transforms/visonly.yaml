@@ -1,0 +1,6 @@
+defaults:
+  - select_visonly
+  - double2float
+  - totensorimage
+  - rename_visonly
+  - _self_

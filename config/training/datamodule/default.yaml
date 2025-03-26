@@ -1,0 +1,39 @@
+defaults:
+  - _self_
+  - scene_params: default
+
+_target_: babybotreprise.training.datamodule.LitDataModule
+_convert_: all
+
+scene_params:
+  seed: [42,43]
+
+val_scene_params:
+  is_rand: ${datamodule.scene_params.is_rand}
+  seed: 44
+  weights: ${datamodule.scene_params.weights}
+  fp: ${datamodule.scene_params.fp}
+  jp: ${datamodule.scene_params.jp}
+  np: ${datamodule.scene_params.np}
+  tp: ${datamodule.scene_params.tp}
+  sp: ${datamodule.scene_params.sp}
+
+
+test_scene_params:
+  is_rand: ${datamodule.scene_params.is_rand}
+  seed: 45
+  weights: ${datamodule.scene_params.weights}
+  fp: ${datamodule.scene_params.fp}
+  jp: ${datamodule.scene_params.jp}
+  np: ${datamodule.scene_params.np}
+  tp: ${datamodule.scene_params.tp}
+  sp: ${datamodule.scene_params.sp}
+
+datapath: ${hydra:runtime.cwd}/data_local
+batch_size: 64
+train_val_split: 0.8
+download_nonlocal_data: false
+local_datapath: null
+transforms: null
+steps_per_epoch: null
+prefetch: 4

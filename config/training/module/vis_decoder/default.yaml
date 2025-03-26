@@ -1,0 +1,29 @@
+_target_: babybotreprise.training.nets.VisionDecoder
+#_partial_: True
+
+output_channels: ${module.vis_encoder.input_channels}
+embedding_size: ${module.vis_encoder.embedding_size}
+hidden_channels: [64,32,16]
+
+activation_fn: ${activation_fn}
+
+normalization: ${module.vis_encoder.normalization}
+
+output_activation_fn:
+  _target_: torch.nn.Tanh
+  _partial_: True
+
+conv_block:
+  - _target_: torch.nn.ConvTranspose2d
+    _partial_: True
+    kernel_size: 3
+    stride: 2
+    padding: 1
+    output_padding: 1
+
+  - _target_: torch.nn.Conv2d
+    _partial_: True
+    kernel_size: 3
+    stride: 1
+    padding: 1
+    padding_mode: reflect
