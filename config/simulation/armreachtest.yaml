@@ -1,33 +1,41 @@
 defaults:
   - test
   - _self_
-  - override policy/module/prereaching/field_params: strong
+  - override policy/module/prereaching/field_params: armreach
   - override policy/module/prereaching/joint_ctrl_params: default
   - override policy/module/prereaching/target_scheduler/weights: fixed
   - override policy/module/prereaching/noise_params: default
+  - override env/env/toy_controller/toys_path: static
+  - override env/env/vision_params: logpolar
   - override env/env/init_pose: sitting
 
-n_reps: 10
-fixed_target: null # [0.2, 0.08, 0.05] # null
+n_reps: 1
+fixed_target: [0.6, 0.0, -0.4] # null
+#fixed_target: [0.3, 0.0, -0.06] # null
+save_eye_every: 100
 
 simulation:
   n_pre_steps: 100
-  n_steps: 500
+  n_steps: 700
+  seed: 47
+  vision_params:
 
 env:
   env:
     render_mode: rgb_array
-    is_toy_control_active: false
+    is_toy_control_active: true
+    vision_class: ${cls:mimoVision.vision.LogPolarVision}
+
 
 policy:
   module:
     prereaching:
       target_scheduler:
-        fixed_tgt: [0, 0, 0] # sampled and overwritten in code
-      handedness: both
+        fixed_tgt: ${fixed_target} # sampled and overwritten in code
+      handedness: right
 
 video:
-  record: false
+  record: true
 
 fig_savedir: plots_local/armreach
 

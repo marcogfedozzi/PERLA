@@ -12,7 +12,7 @@ video:
 
 plot_params:
   start: 0
-  step: 50
+  step: 100
 
 datadir: data
 
@@ -21,13 +21,13 @@ scene_params:
   seed: ${tuple:42,46}
   weights:
     - [1, 0, 0, 0, 0]
-    - [0.8, 0.05, 0.1, 0.05, 0]
-    - [0, 1, 0, 0, 0]
+   # - [0.8, 0.05, 0.1, 0.05, 0]
+   # - [0, 1, 0, 0, 0]
     - [0, 0, 1, 0, 0]
-  fp: l #s
-  np: d
+  fp: null # l #s
+  np: null #d
   jp: d
-  tp: e
+  tp: null #e
   sp: 0.25
 
 hydra:
@@ -37,5 +37,5 @@ hydra:
       scene_params.np: c,d
 
   launcher:
-    n_jobs: 4
+    n_jobs: 1
     max_nbytes: 1M

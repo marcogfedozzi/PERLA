@@ -483,7 +483,7 @@ class AutonomousMocapControl(MocapControl):
         )
         self.add_target(motion_stack, raised_frame, self.points[0].time, self.points[0].wait, self.points[0].check_collision)
 
-        _, oy, _ = me_utils.world_pos_to_body(self.env.data, raised_frame.xpos, self.env.data.body("upper_body").id)
+        _, oy, _ = me_utils.world_pos_to_body(self.env.data, raised_frame.xpos, self.env.data.body("mimo_location").id)
 
         _c = np.array([1,np.sign(oy),1])
 
