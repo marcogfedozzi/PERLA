@@ -1,21 +1,10 @@
 defaults:
   - v1
-  - _self_
   - override hydra/launcher: joblib
-  - override policy/module/prereaching/controller: smooth
-  - override env/env/proprio_params: all
-  - override policy/module/prereaching/target_scheduler/rand_sched: wide
+  - _self_
 
 simulation:
   n_steps: 12000
-
-policy:
-  module:
-    prereaching:
-      controller:
-        alpha: 0.5
-      target_scheduler:
-        period: 0.25
 
 
 dataset: 
@@ -44,13 +33,7 @@ collector:
 hydra:
   sweeper:
     params:
-      simulation.seed: range(0,5)
-      #policy.module.prereaching.target_scheduler.period: 0.25
-      env/env: default,no_toy_ctrl
-      policy/module/prereaching/target_scheduler/weights: attn,rand,mixed,rand_multi
-      policy/module/prereaching/noise_params: consistent,default
-      policy/module/prereaching/field_params: lax,strong
-      policy/module/prereaching/joint_ctrl_params: default
+      simulation.seed: range(0,6)
 
   launcher:
     n_jobs: 4

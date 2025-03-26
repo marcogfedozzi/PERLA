@@ -7,10 +7,16 @@ metric:
 
 parameters:
   activation_fn._target_:
-    values: [torch.nn.modules.activation.LeakyReLU, torch.nn.modules.activation.ReLU, torch.nn.modules.activation.GELU]
+    values: [torch.nn.modules.activation.LeakyReLU, torch.nn.modules.activation.GELU]
 
   embedding_size:
-    values: [16,32,64,128,256]
+    values: [16,32,64]
+
+  module:
+    values: [proprio_binocular, proprio_stackedbinocular]
+  
+  module.ppc_encoder.hidden_channels: 
+    values: [[16,], [32,], [16,32], [64]]
 
 early_terminate:
   type: hyperband

@@ -19,7 +19,7 @@ activation_fn:
 embedding_size: 128
 
 logger:
-  project: bbr-ae-ppcvis
+  project: ppcvis-toy-attn-effects
 
 
 trainer:
@@ -39,12 +39,12 @@ module:
 
 datamodule:
   scene_params:
-    seed: [42]
-    fp:  l
-    np:  d
-    tp:  e
+    seed: [42, 43, 44, 45]
+    fp: l
+    np: d
+    tp: e
   val_scene_params:
-    seed: 46
+    seed: [46, 47]
   test_scene_params:
     seed: 50
   datapath:  ${hydra:runtime.cwd}/data
@@ -56,9 +56,9 @@ hydra:
       datamodule/scene_params/weights: attn,rand,mixed,rand_multi
       module.vis_encoder.embedding_size: 64 #, 128
       module.ppc_encoder.embedding_size: 64 #, 128
-      #datamodule/scene_params/fp: l,s
-      #datamodule/scene_params/np: c,d
-      #datamodule/scene_params/tp: e,n
+      #datamodule.scene_params.fp: l,s
+      #datamodule.scene_params.np: c,d
+      datamodule.scene_params.tp: e,n
 
   launcher:
     n_jobs: 1

@@ -1,0 +1,42 @@
+defaults:
+  - dataset
+  - _self_
+  - override policy/module/prereaching/controller: smooth
+  - override env/env/proprio_params: all
+  - override policy/module/prereaching/target_scheduler/rand_sched: wide
+
+policy:
+  module:
+    prereaching:
+      reference_qpos: ${env.env.init_pose.target_joint_posture}
+      controller:
+        alpha: 0.5
+      target_scheduler:
+        period: 0.25
+        attn_sched:
+          dominant_eye: eye_left
+
+logging:
+  prefix: scene
+  attn_weights_pretty: ${to_str:${policy.module.prereaching.target_scheduler.weights}}
+  
+  name: "${logging.prefix}_s${simulation.seed}\
+    _w${logging.attn_weights_pretty}\
+    _fp${get_c:${policy.module.prereaching.field_params.name}}\
+    _jp${get_c:${policy.module.prereaching.joint_ctrl_params.name}}\
+    _np${get_c:${policy.module.prereaching.noise_params.name}}\
+    _tp${get_c:${env.env.toy_controller.toys_path.name}}\
+    _sp${to_str:${policy.module.prereaching.target_scheduler.period}}"
+
+hydra:
+  sweeper:
+    params:
+      env/env: default,no_toy_ctrl
+      policy/module/prereaching/target_scheduler/weights: attn,rand,mixed,rand_multi
+      policy/module/prereaching/noise_params: consistent,default
+      policy/module/prereaching/field_params: lax,strong
+      policy/module/prereaching/joint_ctrl_params: default
+
+  launcher:
+    n_jobs: 4
+    max_nbytes: 1M

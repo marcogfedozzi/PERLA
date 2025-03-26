@@ -25,7 +25,10 @@ def main(cfg: DictConfig):
 
 	datamodule.prepare_data()
 	datamodule.setup("test")
-	td = next(iter(datamodule.test_dataloader()))[0]
+	for i, td in enumerate(datamodule.test_dataloader()):
+		if i == 3:
+			td = td[0]
+			break
 	callbacks.append(LogGeneratedVideoCallback(input_td=td, every_n_epochs=50))	 
 
 	module:     _LitAutoencoder      = hydra.utils.instantiate(cfg.module)

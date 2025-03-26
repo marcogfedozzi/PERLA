@@ -1,9 +1,0 @@
-components: 
-  - velocity
-  - torque
-  - limits
-  - actuation
-
-threshold: 0.035
-
-_convert_: all

@@ -45,7 +45,7 @@ from contextlib import nullcontext
 # TODO: see https://pytorch.org/rl/0.6/reference/data.html#checkpointing-replay-buffers to compress saved information
 
 
-@hydra.main(version_base="1.3.2", config_path="../config", config_name="dataset")
+@hydra.main(version_base="1.3.2", config_path="../config/simulation", config_name="dataset_rand")
 def main(cfg: DictConfig):
 	bbr.utils.set_logging(cfg.loglevel)
 
