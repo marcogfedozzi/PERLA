@@ -5,7 +5,7 @@ defaults:
 
 _target_: babybotreprise.training.autoencoder.LitMonocularAutoencoder
 
-dominant_eye: null
+dominant_eye: ${dominant_eye}
 
 optimizer:
   _target_: torch.optim.AdamW

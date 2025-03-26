@@ -1,0 +1,27 @@
+defaults:
+  - default
+  - override module: eef_regression
+  - override hydra/launcher: joblib
+  - _self_
+
+seed: 42
+compile_model: false
+
+activation_fn:
+  _target_: torch.nn.GELU
+  _partial_: True
+
+embedding_size: 64
+
+logger:
+  project: regress
+
+hydra:
+  sweeper:
+    params:
+      datamodule/scene_params/weights: rand_multi
+      datamodule.scene_params.tp: e
+
+  launcher:
+    n_jobs: 1
+  

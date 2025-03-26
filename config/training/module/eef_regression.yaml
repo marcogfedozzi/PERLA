@@ -1,3 +1,7 @@
+defaults:
+  - proprio_binocular@autoencoder
+  - _self_
+
 _target_: babybotreprise.training.regressor.LitHandXposRegressor
 
 optimizer:
@@ -18,6 +22,16 @@ head:
   norm_class:
     _target_: torch.nn.BatchNorm1d
     _partial_: True
+  norm_kwargs: [{"num_features": 64}, {"num_features": 32}, {"num_features": 16}]
 
-autoencoder_class: ${cls:babybotreprise.training.autoencoder.LitBinocularAutoencoder}
-load_path: ${hydra:runtime.cwd}/models/
+autoencoder:
+  ppc_decoder:
+    normalization: ${module.autoencoder.ppc_encoder.normalization} 
+  vis_decoder:
+    output_channels: ${module.autoencoder.vis_encoder.input_channels}
+    embedding_size: ${module.autoencoder.vis_encoder.embedding_size}
+    normalization: ${module.autoencoder.vis_encoder.normalization}
+
+
+#autoencoder_class: ${cls:babybotreprise.training.autoencoder.LitBinocularPPCAutoencoder}
+load_path: ${hydra:runtime.cwd}/models/ppcvis-toy-attn-effects/03dvmj43/checkpoints/epoch=199-val_loss/loss=0.03.ckpt
