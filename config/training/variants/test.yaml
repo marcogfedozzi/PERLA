@@ -1,6 +1,9 @@
 # @package _global_
 
-compile_model: true
+compile_model: false
+
+logger:
+  log_model: false
 
 trainer:
   default_root_dir: ${hydra:runtime.cwd}/models/

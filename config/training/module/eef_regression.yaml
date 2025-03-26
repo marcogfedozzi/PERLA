@@ -1,0 +1,23 @@
+_target_: babybotreprise.training.regressor.LitHandXposRegressor
+
+optimizer:
+  _target_: torch.optim.AdamW
+  _partial_: True
+  lr: 1e-3
+  weight_decay: 1e-2
+  betas: [0.9, 0.999]
+  eps: 1e-8
+
+handedness: "left"
+
+head:
+  _target_: torchrl.modules.MLP
+  out_features: 3
+  num_cells: [64, 32, 16]
+  activation_class: ${activation_fn}
+  norm_class:
+    _target_: torch.nn.BatchNorm1d
+    _partial_: True
+
+autoencoder_class: ${cls:babybotreprise.training.autoencoder.LitBinocularAutoencoder}
+load_path: ${hydra:runtime.cwd}/models/

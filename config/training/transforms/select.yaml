@@ -5,3 +5,4 @@ select_transform:
     - eye_left
     - eye_right
     - observation
+    - eef
