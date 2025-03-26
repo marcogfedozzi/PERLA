@@ -1,0 +1,7 @@
+defaults:
+  - default
+  - override toy_controller/toys_path: static
+  - _self_
+
+toy_controller: null
+is_toy_control_active: false
