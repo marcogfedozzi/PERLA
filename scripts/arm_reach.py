@@ -46,13 +46,6 @@ def misalignment(eef: Frame, target_xpos: NDArray) -> float:
 	proj = np.dot(w_k_eef, d_versor)
 	theta = np.arccos(proj)
 
-	"""
-	cp = np.cross(w_k_eef, d_versor)
-	cp_norm = np.linalg.norm(cp)
-
-	theta = np.arcsin(cp_norm)
-	"""
-	
 	return theta
 
 def hand_fovr_distance(env, td: TensorDict, dominant_hand="left", dominant_eye="left") -> float:
@@ -91,13 +84,6 @@ def cosine_distance(env, td: TensorDict, hand_side: str, eye_side: str):
 	eye_xmat = R.from_quat(me_utils.quat_wfirst_b(eye_xquat)).as_matrix()
 	t = eye_xmat[..., 0]#
 
-	"""
-	head_pos = me_utils.body_pos_to_world(env.data,
-		td["eef", "head", "xpos"],
-		me_utils.get_body_id(env.model, body_name="upper_body"),
-	)
-
-	"""
 	hand_pos = me_utils.body_pos_to_world(env.data,
 		td["eef", hand_side+"_hand", "xpos"],
 		me_utils.get_body_id(env.model, body_name="mimo_location"),
@@ -187,6 +173,8 @@ def main(cfg: DictConfig):
 			for k in keys:
 				geoms = me_utils.get_geoms_for_body_tree(env.model, env.model.body(k).id)
 			
+			orig_contype = env.model.geom_contype[geoms]
+			orig_conaff = env.model.geom_conaffinity[geoms]
 			env.model.geom_contype[geoms] = 0
 			env.model.geom_conaffinity[geoms] = 0
 
@@ -194,11 +182,18 @@ def main(cfg: DictConfig):
 			with tqdm(total=cfg.simulation.n_steps, desc="Simulation step") as step_pbar:
 				for i in range(cfg.simulation.n_steps):
 
+					if i > cfg.simulation.n_steps * 0.3:
+						env.model.geom_contype[geoms] = orig_contype
+						env.model.geom_conaffinity[geoms] = orig_conaff
+
 					td_waction = policy(td)
 
 					stepped_td = env.step(td_waction)
 
 					td = torchrl.envs.step_mdp(stepped_td)
+
+					if cfg.save_eye_every is not None and cfg.save_eye_every > 0 and i % cfg.save_eye_every == 0:
+						plt.imsave(os.path.join(cfg.fig_savedir, f"{cfg.logging.name}_{handedness}_step_{i}.png"), td["eye_left"].numpy())
 
 					for k in keys:
 						side = k.split("_")[0]
@@ -251,7 +246,7 @@ def main(cfg: DictConfig):
 
 	plot_mean_std(hand_msln_err, ax[1], ylabel="Error (rad)", title="Hand Alignment Error")
 
-	plot_mean_std(hand_fovr_err, ax[2], ylabel="Distance (m)", title="Hand Fovea Ray Distance", ylim=(0, 0.4), clip_std=True)
+	plot_mean_std(hand_fovr_err, ax[2], ylabel="Distance (m)", title="Hand Fovea Ray Distance", ylim=(0, 0.8), clip_std=True)
 	
 	plot_mean_std(hand_fovr_alg, ax[3], ylabel="Cosine Distance", title="Hand Fovea Ray Alignment", ylim=(-1, 1))
 
