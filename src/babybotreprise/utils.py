@@ -81,10 +81,23 @@ def register_resolvers():
 
 def get_scene_name(is_rand: bool = False, 
 				   seed:  Tuple[int, int] | List[int] | int | None = None, weights: List | None = None,
-				   fp: str | None = None, jp: str | None = None,
-				   np: str | None = None, tp: str | None = None,
-				   sp: int | None = None,
+				   fp: str | None = None, field_params: str | None = None,
+				   jp: str | None = None, joint_params: str | None = None,
+				   np: str | None = None, noise_params: str | None = None,
+				   tp: str | None = None, toys_path: str | None = None,
+				   sp: int | None = None, scheduler_period: int | None = None,
 				   datadir: str = "data"):
+	
+	if fp is None:
+		fp = field_params
+	if jp is None:
+		jp = joint_params
+	if np is None:
+		np = noise_params
+	if tp is None:
+		tp = toys_path
+	if sp is None:
+		sp = scheduler_period
 	
 	dirpath = os.path.join(os.getcwd(),  datadir)
 
