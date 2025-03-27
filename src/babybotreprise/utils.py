@@ -86,6 +86,7 @@ def get_scene_name(is_rand: bool = False,
 				   np: str | None = None, noise_params: str | None = None,
 				   tp: str | None = None, toys_path: str | None = None,
 				   sp: int | None = None, scheduler_period: int | None = None,
+				   mc: float | None = None, max_ctrl: float | None = None,
 				   datadir: str = "data"):
 	
 	if fp is None:
@@ -98,6 +99,8 @@ def get_scene_name(is_rand: bool = False,
 		tp = toys_path
 	if sp is None:
 		sp = scheduler_period
+	if mc is None:
+		mc = max_ctrl
 	
 	dirpath = os.path.join(os.getcwd(),  datadir)
 
@@ -153,6 +156,20 @@ def get_scene_name(is_rand: bool = False,
 		else:
 			sp = r'\d+'
 			pattern += f"_sp" + sp
+	
+	else:
+		if tp is not None:
+			outname += f"_tp" + tp
+		else:
+			tp = r'\w'
+		pattern += f"_tp" + tp
+	
+		if mc is not None:
+			outname += f"_mc" + str(mc).replace('.', '')
+			pattern += f"_mc" + str(mc).replace('.', '')
+		else:
+			mc = r'\d+'
+			pattern += f"_mc" + mc
 
 	pattern += r"$"
 
