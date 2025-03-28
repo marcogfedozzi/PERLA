@@ -10,7 +10,7 @@ from babybotreprise.training.nets import VisionEncoder, VisionDecoder, ProprioEn
 
 from babybotreprise.training.autoencoder import _LitPVAutoencoder
 
-from typing import Type
+from typing import Type, List, Dict
 import logging
 
 def _extract_subnets(module: TensorDictSequential):
@@ -41,9 +41,8 @@ class LitHandXposRegressor(pl.LightningModule):
                 autoencoder: _LitPVAutoencoder,
                 #autoencoder_class: Type[pl.LightningModule], 
                 load_path: str, 
-                head: nn.Module,
+                heads: Dict[str, TensorDictModule],
                 optimizer: torch.optim.Optimizer, 
-                handedness: str = "left",
                 *args, **kwargs):
         
         super().__init__(*args, **kwargs)
@@ -52,8 +51,6 @@ class LitHandXposRegressor(pl.LightningModule):
 
         self._optim = optimizer
 
-        vis_encoder, vis_decoder, ppc_encoder, ppc_decoder = _extract_subnets(autoencoder.module)
-
         try:
             sd = torch.load(load_path, weights_only=True)
         except Exception as e:
@@ -61,23 +58,21 @@ class LitHandXposRegressor(pl.LightningModule):
             sd = torch.load(load_path, weights_only=False)
 
         autoencoder.load_state_dict(sd['state_dict'])
-        """
-        autoencoder  = type(autoencoder).load_from_checkpoint(
-            load_path,
-            vis_encoder=vis_encoder, vis_decoder=vis_decoder,
-            ppc_encoder=ppc_encoder, ppc_decoder=ppc_decoder
-            )
-        """
         autoencoder.freeze()
 
         self.out_keys = []
 
         self.target_keys = [] # used to compute loss
 
-        for hand in ("left", "right"):
-            if handedness in (hand, "both"):
-                self.target_keys.append(("input", "eef", hand+"_hand", "xpos")) 
-                self.out_keys.append(("output", "eef", hand+"_hand", "xpos"))
+        for n, h in heads.items():
+            out_keys = h.out_keys
+            in_keys = []
+            for ok in out_keys:
+                in_keys.append(("input", ok[1:]))
+            
+            
+            self.out_keys += out_keys
+            self.target_keys += in_keys
 
         layers = []
 
@@ -93,15 +88,10 @@ class LitHandXposRegressor(pl.LightningModule):
             if ("embedding", "h") in m.out_keys:
                 break
 
-        layers.append(TensorDictModule(head, in_keys=[("embedding", "h")], out_keys=self.out_keys))
+        layers += heads.values()
 
         self.module = TensorDictSequential(*layers)
 
-        #self.backbone = TensorDictSequential(*layers)
-        #    
-        #self.head = TensorDictModule(head, in_keys=[("embedding", "h")], out_keys=self.out_keys)
-
-        
 
     def forward(self, x: TensorDict) -> TensorDict:
         x = x.reshape(-1)
@@ -109,22 +99,29 @@ class LitHandXposRegressor(pl.LightningModule):
         #x = self.backbone(x)
         #x = self.head(x)
         return x
+    
+    def _log_loss(self, loss, loss_dict, stage):
+        
+        self.log(f'{stage}_loss/loss', loss)
+        for out_k, l in loss_dict.items():
+            self.log(f'{stage}_loss/{"/".join(out_k)}', l)
 
     def training_step(self, batch: TensorDict, batch_idx):
-        loss = self._compute_loss(self(batch))
-        self.log('train_loss/loss', loss)
+        loss, loss_dict = self._compute_loss(self(batch))
+        self._log_loss(loss, loss_dict, "train")
 
         return loss
     
     def validation_step(self, batch: TensorDict, batch_idx):
-        loss = self._compute_loss(self(batch))
-        self.log('val_loss/loss', loss)
+        loss, loss_dict = self._compute_loss(self(batch))        
+        self._log_loss(loss, loss_dict, "val")
+
 
         return loss
     
     def test_step(self, batch: TensorDict, batch_idx):
-        loss = self._compute_loss(self(batch))
-        self.log('test_loss/loss', loss)
+        loss, loss_dict = self._compute_loss(self(batch))        
+        self._log_loss(loss, loss_dict, "test")
 
         return loss
 
@@ -135,7 +132,10 @@ class LitHandXposRegressor(pl.LightningModule):
     def _compute_loss(self, x: TensorDict):
 
         loss = 0
+        all_losses = {}
         for tgt_k, out_k in zip(self.target_keys, self.out_keys):
-            loss += nn.functional.mse_loss(x[out_k], x[tgt_k]) / len(self.out_keys)
+            _l = nn.functional.mse_loss(x[out_k], x[tgt_k])
+            loss +=  _l / len(self.out_keys)
+            all_losses[out_k] = _l.detach()
         
-        return loss
+        return loss, all_losses

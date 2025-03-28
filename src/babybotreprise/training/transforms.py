@@ -4,6 +4,7 @@ import torchrl.envs
 from typing import Dict, List
 from tensordict import TensorDictBase
 from tensordict.nn import dispatch
+from functools import partial
 
 class ExtractProprioTransform(torchrl.envs.transforms.Transform):
 	def __init__(self, out_keys_lengths: List[int],
@@ -32,3 +33,31 @@ class ExtractProprioTransform(torchrl.envs.transforms.Transform):
 			raise KeyError(f"'{in_key}' not found in tensordict {tensordict}")
 	
 		return tensordict
+	
+
+class ComputeDistanceTransform(torchrl.envs.transforms.Transform):
+	def __init__(self, norm = None,
+				 in_keys = None, out_keys = None, 
+				 in_keys_inv = None, out_keys_inv = None,
+				 ):
+		
+		self._norm = lambda x: x if norm is None else partial(torch.norm, p=norm)
+	
+
+		assert len(in_keys) == 2, "ComputeDistanceTransform can only compute the distance between 2 vectors"
+		assert len(out_keys) == 1, "ComputeDistanceTransform returns only one value (either scalar or vector)"
+
+		super().__init__(in_keys=in_keys, out_keys=out_keys, in_keys_inv=in_keys_inv, out_keys_inv=out_keys_inv)
+
+
+	@dispatch(source="in_keys", dest="out_keys")
+	def forward(self, tensordict: TensorDictBase) -> TensorDictBase:
+
+		p0 = tensordict.get(self.in_keys[0], None)
+		p1 = tensordict.get(self.in_keys[1], None)
+
+		tensordict.set(self.out_keys[0], self._norm(p0 - p1))
+
+		return tensordict
+	
+

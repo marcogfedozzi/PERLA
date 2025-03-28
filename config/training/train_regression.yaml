@@ -1,6 +1,8 @@
 defaults:
   - default
-  - override module: eef_regression
+  - override transforms: eef
+  - override module: regression_eef
+  - override datamodule/scene_params/weights: attn
   - override hydra/launcher: joblib
   - _self_
 
@@ -14,14 +16,29 @@ activation_fn:
 embedding_size: 64
 
 logger:
-  project: regress
+  project: regress-dist-babbling
+
+datamodule:
+  scene_params:
+    is_rand: true
+    fp: null #l
+    np: null #d
+    tp: null #e
+
+module:
+  load_path: ${hydra:runtime.cwd}/models/ppcvis-randbabbling/qwbkq0j5/checkpoints/epoch=419-val_loss/loss=0.12.ckpt # babbling
+  # load_path: ${hydra:runtime.cwd}/models/ppcvis-toy-attn-effects/03dvmj43/checkpoints/epoch=199-val_loss/loss=0.03.ckpt # rand_multi
+  # load_path: ${hydra:runtime.cwd}/models/ppcvis-toy-attn-effects/1mugyb4x/checkpoints/epoch=199-val_loss/loss=0.03.ckpt # attn
 
 hydra:
   sweeper:
     params:
+      seed: range(0,5)
       datamodule/scene_params/weights: rand_multi
+      datamodule.scene_params.fp: l #,s
+      datamodule.scene_params.np: d #,c
       datamodule.scene_params.tp: e
 
   launcher:
     n_jobs: 1
-  
+

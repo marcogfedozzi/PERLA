@@ -1,0 +1,22 @@
+defaults:
+  - regression_eef
+  - _self_
+
+heads:
+
+  target_head:
+    _target_: tensordict.nn.TensorDictModule
+    in_keys: ${tuple:embedding,h}
+    out_keys: ${tuple:output,targets,head,xpos}
+    #module: ${module.heads.eef_left_hand.module}
+
+    module:
+      _target_: torchrl.modules.MLP
+      out_features: 3
+      num_cells: [16,]
+      activation_class: ${activation_fn}
+      norm_class:
+        _target_: torch.nn.BatchNorm1d
+        _partial_: True
+      norm_kwargs: [{"num_features": 16}]
+  

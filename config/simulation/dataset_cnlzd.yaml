@@ -31,8 +31,8 @@ logging:
 hydra:
   sweeper:
     params:
-      env/env: no_toy_ctrl # default
-      policy/module/prereaching/target_scheduler/weights: attn,rand_multi #attn,rand,mixed,rand_multi
+      env/env: default
+      policy/module/prereaching/target_scheduler/weights: attn, mixed # attn,rand,mixed,rand_multi
       policy/module/prereaching/noise_params: consistent,default
       policy/module/prereaching/field_params: lax,strong
       policy/module/prereaching/joint_ctrl_params: default

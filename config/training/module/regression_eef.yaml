@@ -12,17 +12,21 @@ optimizer:
   betas: [0.9, 0.999]
   eps: 1e-8
 
-handedness: "left"
+heads:
+  eef_left_hand:
+    _target_: tensordict.nn.TensorDictModule
+    in_keys: ${tuple:embedding,h}
+    out_keys: ${tuple:output,eef,left_hand,xpos}
+    module:
+      _target_: torchrl.modules.MLP
+      out_features: 3
+      num_cells: [16,]
+      activation_class: ${activation_fn}
+      norm_class:
+        _target_: torch.nn.BatchNorm1d
+        _partial_: True
+      norm_kwargs: [{"num_features": 16}]
 
-head:
-  _target_: torchrl.modules.MLP
-  out_features: 3
-  num_cells: [64, 32, 16]
-  activation_class: ${activation_fn}
-  norm_class:
-    _target_: torch.nn.BatchNorm1d
-    _partial_: True
-  norm_kwargs: [{"num_features": 64}, {"num_features": 32}, {"num_features": 16}]
 
 autoencoder:
   ppc_decoder:
@@ -34,4 +38,3 @@ autoencoder:
 
 
 #autoencoder_class: ${cls:babybotreprise.training.autoencoder.LitBinocularPPCAutoencoder}
-load_path: ${hydra:runtime.cwd}/models/ppcvis-toy-attn-effects/03dvmj43/checkpoints/epoch=199-val_loss/loss=0.03.ckpt
