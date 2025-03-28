@@ -24,7 +24,7 @@ plt.rcParams.update({
 # =============================================================================
 
 # Load the dataset
-df = pd.read_csv(os.path.join(os.getcwd(),"results/distances.csv"))
+df = pd.read_csv(os.path.join(os.getcwd(),"results/distances_trajectory.csv"))
 
 # Convert variables to appropriate types:
 # 'hand' is categorical (left or right) and the simulation seed is treated separately.
@@ -36,6 +36,8 @@ if df.isnull().values.any():
     raise ValueError("Missing values detected. Please handle them before proceeding.")
 else:
     print("No missing values detected.")
+
+df["mean_distance"] = df["trajectory"].mean()
 
 metrics = ["mean_distance"]
 

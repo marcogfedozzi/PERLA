@@ -1,6 +1,6 @@
 _target_: babybotreprise.control.params.toys_path.ToysPath
 
-points: []
+points: {}
 
 offset_body: mimo_location
 time_between_motions: 0

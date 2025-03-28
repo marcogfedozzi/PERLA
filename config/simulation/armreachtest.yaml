@@ -5,25 +5,27 @@ defaults:
   - override policy/module/prereaching/joint_ctrl_params: default
   - override policy/module/prereaching/target_scheduler/weights: fixed
   - override policy/module/prereaching/noise_params: default
-  - override env/env/toy_controller/toys_path: static
+  - override env/env/toy_controller/toys_path: none
   - override env/env/vision_params: logpolar
   - override env/env/init_pose: sitting
+  - override env/env: no_toy_ctrl
 
 n_reps: 1
-fixed_target: [0.6, 0.0, -0.4] # null
+fixed_target: null #[0.6, 0.0, -0.4] # null
 #fixed_target: [0.3, 0.0, -0.06] # null
 save_eye_every: 100
+
 
 simulation:
   n_pre_steps: 100
   n_steps: 700
-  seed: 47
-  vision_params:
+  seed: 42
+  dominant_eye: left
 
 env:
   env:
     render_mode: rgb_array
-    is_toy_control_active: true
+    is_toy_control_active: false
     vision_class: ${cls:mimoVision.vision.LogPolarVision}
 
 

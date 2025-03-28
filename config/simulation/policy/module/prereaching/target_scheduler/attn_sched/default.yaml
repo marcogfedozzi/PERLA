@@ -6,7 +6,7 @@ defaults:
 _target_: babybotreprise.control.target_scheduler.AttentionTargetScheduler
 _partial_: true
 
-dominant_eye: null
+dominant_eye: ${simulation.dominant_eye}
 min_distance: 0.1
 max_distance: 1.0
 update_every_n_steps: 1
