@@ -28,7 +28,7 @@ from babybotreprise.utils import get_scene_name
 
 from babybotreprise.utils import get_scene_name
 import logging
-import pickle
+from tqdm import tqdm
 from dataclasses import dataclass
 from typing import List, Optional,Dict
 from dataclasses import asdict
@@ -36,6 +36,7 @@ from dataclasses import asdict
 import gc
 import pandas as pd
 from copy import deepcopy
+from itertools import product
 
 # NOTE on actions:
 # only the actuators controlled by the reflexes are present in the stored actions
@@ -46,20 +47,24 @@ from copy import deepcopy
 plt.rcParams["font.family"] = "STIXGeneral"
 #plt.rcParams["font.weight"] = "bold"
 plt.rcParams["font.size"] = "20"
-
-figtitlesize = 26
-axistitlesize = 24
-ticklabelsize = 20
-axislabelsize = 22
+plt.rcParams.update({
+	"figure.titlesize": 26,
+	"axes.titlesize": 24,
+	"axes.labelsize": 22,
+	"xtick.labelsize": 20,
+	"ytick.labelsize": 20
+})
 
 @dataclass
 class SceneParams:
+	is_rand: bool = False
 	seed: Optional[List[int]] = None
 	weights: Optional[List[float]] = None
 	field_params: Optional[str] = None
 	noise_params: Optional[str] = None
 	scheduler_period: Optional[float] = None
 	toys_path: Optional[str] = None
+	max_ctrl: Optional[float] = None
 
 
 def read_dist(scene_name: str):
@@ -122,15 +127,15 @@ def make_graph(scene_params: SceneParams, scene_limit: int | None = None, plotpa
 
 	fig, axes= plt.subplots(1, 2, figsize=(16, 6), dpi=300)
 
-	fig.suptitle("Distance between hand and optical axis", fontsize=figtitlesize)
+	fig.suptitle("Distance between hand and optical axis")
 	axes = axes.flatten()
-	axes[0].set_title("Mean distance", fontsize=axistitlesize)
-	axes[1].set_title("Distance distribution", fontsize=axistitlesize)
+	axes[0].set_title("Mean distance")
+	axes[1].set_title("Distance distribution")
 
-	axes[0].set_xlabel("Time (s)", fontsize=axislabelsize)
-	axes[0].set_ylabel("Distance (m)", fontsize=axislabelsize)
-	axes[1].set_xlabel("Distance (m)", fontsize=axislabelsize)
-	axes[1].set_ylabel("Distribution", fontsize=axislabelsize)
+	axes[0].set_xlabel("Time (s)")
+	axes[0].set_ylabel("Distance (m)")
+	axes[1].set_xlabel("Distance (m)")
+	axes[1].set_ylabel("Distribution")
 	
 	axes[0].set_ylim(0, 0.5)
 	axes[1].set_xlim(0.0, 0.5)
@@ -192,24 +197,26 @@ def make_graph(scene_params: SceneParams, scene_limit: int | None = None, plotpa
 
 	return tot_mean, tot_std
 
-def compute_mean_std(scene_params: SceneParams, scene_limit: int | None = None, plotpath: str | None = None) -> Dict[str, np.ndarray]:
+def get_trajectory(scene_params: SceneParams, scene_limit: int | None = None, plotpath: str | None = None, step: int =1) -> Dict[str, np.ndarray]:
+	
 	dists = {k: [] for k in ("left_hand", "right_hand")}
-	for k in dists:
-		dists[k] = np.zeros((len(scene_params.seed), 2), dtype=np.float32)
 
-	skip = 0
+	for k in dists:
+		dists[k] = np.zeros((len(scene_params.seed), 12000//step), dtype=np.float32)
+
 
 	for i, seed in enumerate(scene_params.seed):
 
 		_sparams = deepcopy(scene_params)
 		_sparams.seed = seed
 
-		scene_name, _ = get_scene_name(is_rand=False, **asdict(_sparams))
+		scene_name, _ = get_scene_name(**asdict(_sparams))
 
 		assert len(scene_name) == 1, f"More than one scene found for seed {seed}: {scene_name}"
 		scene_name = scene_name[0]
 
 		if scene_limit is not None and i >= scene_limit:
+			print("Scene limit reached")
 			break
 
 		d = read_dist(scene_name)
@@ -218,9 +225,9 @@ def compute_mean_std(scene_params: SceneParams, scene_limit: int | None = None, 
 			continue
 
 		for k in dists.keys():
-
-			dists[k][i, 0] = np.mean(d[k])
-			dists[k][i, 1] = np.std(d[k])
+			dists[k][i, :] = d[k][::step]
+		#	dists[k][i, 0] = np.mean(d[k])
+		#	dists[k][i, 1] = np.std(d[k])
 
 
 
@@ -228,70 +235,108 @@ def compute_mean_std(scene_params: SceneParams, scene_limit: int | None = None, 
 
 def main():
 
-	weights = [
-		[1, 0, 0, 0, 0],
-		[0, 1, 0, 0, 0],
-		[0, 0, 1, 0, 0],
-		[0.8, 0.05, 0.1, 0.05, 0]
-	]
+	is_rand = False
 
-	field_params = ["l", "s"]
-	noise_params = ["d", "c"]
-	toy_params	 = ["e", "n"]
-	scheduler_periods = [0.25,] #[0.25, 1]
+	if is_rand:
+		max_ctrl = [0.2, 0.5, 1.0, 10]
+		field_params = [None,]
+		noise_params = [None,]
+		toy_params	 = ["e",]
+		scheduler_periods = [None,]
+		weights_dict = {"": None}
+
+		columns = [
+			"hand", "seed", "mean_distance", "std_distance",
+			"max_ctrl", "toys_path"
+		]
+
+	else:
+
+		weights_dict = {
+			"attn": [1, 0, 0, 0, 0],
+			"rand": [0, 1, 0, 0, 0],
+			"rand_dsjnt": [0, 0, 1, 0, 0],
+			"mixed": [0.8, 0.05, 0.1, 0.05, 0]
+		}
+
+		field_params = ["l", "s"]
+		noise_params = ["d", "c"]
+		toy_params	 = ["e", "n"]
+		scheduler_periods = [0.25,] #[0.25, 1]
+		max_ctrl = [None,]
+		# Pre-allocate the DataFrame
+		columns = [
+			"hand", "seed", "mean_distance", "std_distance",
+			"weights", "field_params", "noise_params",
+			"scheduler_periods", "toys_path"
+		]
 
 	plotpath = os.path.join(os.getcwd(), "plots_local", "fr_dist")
 	os.makedirs(plotpath, exist_ok=True)
 
 	scene_params = SceneParams()
+	scene_params.seed = range(42, 48)
 
-	dist_dict = []
+	# Calculate the total number of rows
+	total_rows = (
+		len(weights_dict) *
+		len(field_params) *
+		len(noise_params) *
+		len(scheduler_periods) *
+		len(toy_params) *
+		len(scene_params.seed) *
+		len(max_ctrl) *
+		2  # For "left_hand" and "right_hand"
+	)
 
-	scene_params.seed = range(42, 52)
+	dist_df = pd.DataFrame(index=range(total_rows), columns=columns)
 
-	from tqdm import tqdm
-	with tqdm(total=len(weights) * len(field_params) * len(noise_params) * len(scheduler_periods) * len(toy_params), desc="Iterating Scenes") as pbar:
-		for _w in weights:
-			for _fp in field_params:
-				for _np in noise_params:
-					for _sp in scheduler_periods:
-						for _tp in toy_params:
-						
-							scene_params.weights = _w
-							scene_params.field_params = _fp
-							scene_params.noise_params = _np
-							scene_params.scheduler_period = _sp
-							scene_params.toys_path = _tp
+	# Fill the DataFrame
+	row_idx = 0
+	with tqdm(total=total_rows, desc="Iterating Scenes") as pbar:
+		for wname, _fp, _np, _sp, _tp, _mc in product(weights_dict.keys(), field_params, noise_params, scheduler_periods, toy_params, max_ctrl):
+			
+			_w = weights_dict[wname]
+			
+			scene_params.is_rand = is_rand
+			scene_params.weights = _w
+			scene_params.field_params = _fp
+			scene_params.noise_params = _np
+			scene_params.scheduler_period = _sp
+			scene_params.toys_path = _tp
+			scene_params.max_ctrl = _mc
 
-							#_mean, _std = make_graph(scene_params, plotpath, show_fig=False)
+			mean_std_by_hand = get_trajectory(scene_params, scene_limit=None, plotpath=plotpath, step=10)
 
-							mean_std_by_hand = compute_mean_std(scene_params, scene_limit=1, plotpath=plotpath)
+			for hand in mean_std_by_hand.keys():
+				for s, seed in enumerate(scene_params.seed):
+					if not is_rand:
+						dist_df.loc[row_idx] = {
+							"hand": hand,
+							"seed": seed,
+							"mean_distance": mean_std_by_hand[hand][s, 0],
+							"std_distance": mean_std_by_hand[hand][s, 1],
+							"weights": wname,
+							"field_params": _fp,
+							"noise_params": _np,
+							"scheduler_periods": _sp,
+							"toys_path": _tp,
+						}
+					else:
+						dist_df.loc[row_idx] = {
+							"hand": hand,
+							"seed": seed,
+							"mean_distance": mean_std_by_hand[hand][s, 0],
+							"std_distance": mean_std_by_hand[hand][s, 1],
+							"max_ctrl": _mc,
+							"toys_path": _tp,
+						}
+					row_idx += 1
+			pbar.update(len(scene_params.seed) * 2)
 
-							for hand in mean_std_by_hand.keys():
-
-								for s, seed in enumerate(scene_params.seed):
-
-									dist_dict.append({
-										"hand": hand,
-										"seed": seed,
-										"mean_distance": mean_std_by_hand[hand][s, 0],
-										"std_distance":  mean_std_by_hand[hand][s, 1],
-										"weights": _w,
-										"field_params": _fp,
-										"noise_params": _np,
-										"scheduler_periods": _sp,
-										"toys_path": _tp,
-									})
-							pbar.update(1)
-		
-	# Save the distances to a file using pickle
-
-	dist_df = pd.DataFrame(dist_dict)
-	dist_df = dist_df.sort_values(by=["weights", "field_params", "noise_params", "scheduler_periods", "toys_path", "hand", "seed"])
-	
+	# Save the DataFrame to a CSV file
 	respath = os.path.join(os.getcwd(), "results")
-
-	csv_path = os.path.join(respath, "distances.csv")
+	csv_path = os.path.join(respath, f"distances{'_rand' if is_rand else ''}_traj.csv")
 	dist_df.to_csv(csv_path, index=False)
 	print(f"Data saved to {csv_path}")
 

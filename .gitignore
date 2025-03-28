@@ -27,6 +27,8 @@ build
 ## Large Files ##
 
 *.pickle
+*.pkl
+*.csv
 output.mp4
 data
 data_local
