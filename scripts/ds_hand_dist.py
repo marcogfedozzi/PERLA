@@ -336,6 +336,7 @@ def main():
 
 	# Save the DataFrame to a CSV file
 	respath = os.path.join(os.getcwd(), "results")
+	os.makedirs(respath, exist_ok=True)
 	csv_path = os.path.join(respath, f"distances{'_rand' if is_rand else ''}_traj.csv")
 	dist_df.to_csv(csv_path, index=False)
 	print(f"Data saved to {csv_path}")

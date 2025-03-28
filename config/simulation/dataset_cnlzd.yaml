@@ -2,7 +2,7 @@ defaults:
   - dataset
   - _self_
   - override policy/module/prereaching/controller: smooth
-  - override env/env/proprio_params: all
+  - override env/env/proprio_params: torque
   - override policy/module/prereaching/target_scheduler/rand_sched: wide
 
 policy:
