@@ -2,7 +2,7 @@ defaults:
   - trainer: default
   - datamodule: default
   - module: proprio_binocular
-  - transforms: default
+  - transforms: eef #default
   - callbacks: default
   - logger: wandb
   - override hydra/launcher: joblib
@@ -16,10 +16,10 @@ activation_fn:
   _target_: torch.nn.GELU
   _partial_: True
 
-embedding_size: 128
+embedding_size: 64
 
 logger:
-  project: ppcvis-toy-attn-effects
+  project: ppcvis-randbabbling
 
 
 trainer:
@@ -34,31 +34,29 @@ trainer:
   check_val_every_n_epoch: 10
   log_every_n_steps: 25
 
-module:
-  dominant_eye: ${dominant_eye}
-
 datamodule:
   scene_params:
+    is_rand: true
     seed: [42, 43, 44, 45]
     fp: l
     np: d
     tp: e
   val_scene_params:
-    seed: [46, 47]
+    seed: 46
   test_scene_params:
-    seed: 50
+    seed: 47
   datapath:  ${hydra:runtime.cwd}/data
-  batch_size: 512
+  batch_size: 1024
 
 hydra:
   sweeper:
     params:
-      datamodule/scene_params/weights: attn,rand,mixed,rand_multi
-      module.vis_encoder.embedding_size: 64 #, 128
-      module.ppc_encoder.embedding_size: 64 #, 128
+      #datamodule/scene_params/weights: attn,rand,mixed,rand_multi
+      #module.vis_encoder.embedding_size: 64 #, 128
+      #module.ppc_encoder.embedding_size: 64 #, 128
       #datamodule.scene_params.fp: l,s
       #datamodule.scene_params.np: c,d
-      datamodule.scene_params.tp: e,n
+      #datamodule.scene_params.tp: e,n
 
   launcher:
     n_jobs: 1

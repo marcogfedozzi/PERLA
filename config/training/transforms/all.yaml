@@ -1,0 +1,8 @@
+defaults:
+  - select/targets
+  - totensorimage
+  - double2float/targets
+  - extract_proprio
+  - compute_distance
+  - rename/distance
+  - _self_

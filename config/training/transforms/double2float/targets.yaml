@@ -1,0 +1,9 @@
+double_to_float_transform:
+  _target_: torchrl.envs.transforms.DoubleToFloat
+  in_keys:
+    - eye_left
+    - eye_right
+    - observation
+    - eef
+    - targets
+  
