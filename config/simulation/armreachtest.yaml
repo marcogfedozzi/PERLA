@@ -1,7 +1,7 @@
 defaults:
   - test
   - _self_
-  - override policy/module/prereaching/field_params: armreach
+  - override policy/module/prereaching/field_params: strong
   - override policy/module/prereaching/joint_ctrl_params: default
   - override policy/module/prereaching/target_scheduler/weights: fixed
   - override policy/module/prereaching/noise_params: default
@@ -10,7 +10,7 @@ defaults:
   - override env/env/init_pose: sitting
   - override env/env: no_toy_ctrl
 
-n_reps: 1
+n_reps: 10
 fixed_target: null #[0.6, 0.0, -0.4] # null
 #fixed_target: [0.3, 0.0, -0.06] # null
 save_eye_every: 100
@@ -18,9 +18,9 @@ save_eye_every: 100
 
 simulation:
   n_pre_steps: 100
-  n_steps: 700
+  n_steps: 500
   seed: 42
-  dominant_eye: left
+  dominant_eye: right
 
 env:
   env:
@@ -37,7 +37,7 @@ policy:
       handedness: right
 
 video:
-  record: true
+  record: false
 
 fig_savedir: plots_local/armreach
 

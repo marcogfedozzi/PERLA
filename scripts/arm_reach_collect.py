@@ -24,7 +24,7 @@ import torch
 import random
 import mimoEnv.utils as me_utils
 from scipy.spatial.transform import Rotation as R
-
+import pandas as pd
 
 
 np.set_printoptions(precision=3, threshold=10000, linewidth=1000, suppress=False)
@@ -122,10 +122,10 @@ def main(cfg: DictConfig):
 
 	fig, ax = plt.subplots(1, 2, figsize=(12, 6))
 
-	ax = ax.flatten()
-	#ax[3].set_axis_off()
-	_side = 0
-	keys = ["left", "right"]
+	ax[0].set_ylim(0, 0.3)
+
+	_side = -1
+	keys = ["right"] # "left", 
 
 	hand_xpos_err 	= np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64)
 	eye_msln_err 	= np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64)
@@ -139,9 +139,9 @@ def main(cfg: DictConfig):
 			td = env.rollout(cfg.simulation.n_pre_steps)[-1]
 
 			if cfg.fixed_target is None:
-				rand_target = np.random.normal(np.array([0.16, _side*0.08, 0.05]), np.array([0.03, 0.1, 0.05]))
-				rand_target[0] = np.clip(rand_target[0], 0.1, 0.3)
-				rand_target[2] = np.clip(rand_target[0], 0.03, 0.12)
+				rand_target = np.random.normal(np.array([0.12, _side*0.1, -0.1]), np.array([0.03, 0.05, 0.05]))
+				rand_target[0] = np.clip(rand_target[0], 0.05, 0.2)
+				rand_target[2] = np.clip(rand_target[0], -0.2, -0.05)
 			else:
 				rand_target = np.asarray(cfg.fixed_target)
 
@@ -176,12 +176,21 @@ def main(cfg: DictConfig):
 										
 					step_pbar.update()
 					#step_pbar.write(str(hand_fovr_err[j, i]))
-
-			ax[0].plot(hand_xpos_err[j], label=str(j), alpha=0.2, ls="--")
-			ax[1].plot(eye_msln_err[j], label=str(j), alpha=0.2, ls="--")
+					if env.env.render_mode == "human":
+						env.render()
 
 			trial_pbar.update()
 
+	df_hand = pd.DataFrame(hand_xpos_err.T)
+	df_eye = pd.DataFrame(eye_msln_err.T)
+
+	print(f"df_hand has {df_hand.shape[0]} rows and {df_hand.shape[1]} columns.")
+
+	# Save the dataframes to CSV files
+	field_type = cfg.policy.module.prereaching.field_params.name
+	noise_type = cfg.policy.module.prereaching.noise_params.name
+	df_hand.to_csv(os.path.join("results", f"hand_xpos_err_ctrl{field_type}_noise{noise_type}.csv"), index=False)
+	df_eye.to_csv(os.path.join("results", f"eye_msln_err_ctrl{field_type}_noise{noise_type}.csv"), index=False)
 	
 	# -- Plotting -- #
 
@@ -203,14 +212,13 @@ def main(cfg: DictConfig):
 
 	plot_mean_std(eye_msln_err, ax[1], ylabel="Error (rad)", title="Hand Alignment Error")
 
-	plt.subplots_adjust(hspace=0.5)
 
 	fig.suptitle(f"Hand Control Error (N_REP={cfg.n_reps})")
 
 	os.makedirs(cfg.fig_savedir, exist_ok=True)
-	fig.savefig(os.path.join(cfg.fig_savedir, f"MIMo_extension_paper_reach.png"))
+	fig.savefig(os.path.join(cfg.fig_savedir, f"MIMo_extension_paper_reach_{field_type}.png"))
 
-	plt.show()
+	#plt.show()
 
 
 if __name__ == "__main__":
