@@ -67,7 +67,7 @@ class SceneParams:
 	max_ctrl: Optional[float] = None
 
 
-def read_dist(scene_name: str):
+def read_dist(scene_name: str, is_rand: bool = False):
 	file_dir = os.path.dirname(os.path.abspath(__file__))
 	scene_path = os.path.join(file_dir, "..",  "data", scene_name)
 
@@ -93,6 +93,8 @@ def read_dist(scene_name: str):
 	buffer._batch_size = batch_size
 	
 	dists = {k: np.zeros((len(buffer)), dtype=np.float32) for k in ("left_hand", "right_hand")}
+	tgt_hand_dists = {k: np.zeros((len(buffer)), dtype=np.float32) for k in ("left_hand", "right_hand")}
+	tgt_head_dists = {k: np.zeros((len(buffer)), dtype=np.float32) for k in ("left_hand", "right_hand")}
 
 	for i, batch in enumerate(buffer):
 		if i == 0:
@@ -109,13 +111,17 @@ def read_dist(scene_name: str):
 				
 			p0 = batch["eef", k+"_hand", "xpos"]
 			dists[k+"_hand"][i*batch_size:(i+1)*batch_size] = np.ndarray.astype(bbr.reflexes.utils.get_line_distance(p0, p1, t_line=t), np.float32)
+			
+			if not is_rand:
+				tgt_hand_dists[k+"_hand"][i*batch_size:(i+1)*batch_size] = np.linalg.norm(batch["targets", "head", "xpos"] - batch["eef", k+"_hand", "xpos"])
+				tgt_head_dists[k+"_hand"][i*batch_size:(i+1)*batch_size] = np.linalg.norm(batch["targets", "head", "xpos"] - batch["eef", "head", "xpos"])
 
 	buffer.empty()
 	del buffer
 
 	gc.collect() # Excplicitly call garbage collector to close up memmap'ed files
 
-	return dists
+	return dists, tgt_hand_dists, tgt_head_dists
 
 def make_graph(scene_params: SceneParams, scene_limit: int | None = None, plotpath: str | None = None, show_fig: bool = True):
 	timestep = 5e-3
@@ -197,12 +203,17 @@ def make_graph(scene_params: SceneParams, scene_limit: int | None = None, plotpa
 
 	return tot_mean, tot_std
 
-def get_trajectory(scene_params: SceneParams, scene_limit: int | None = None, plotpath: str | None = None, step: int =1) -> Dict[str, np.ndarray]:
+def get_mean_std(scene_params: SceneParams, scene_limit: int | None = None, plotpath: str | None = None, step: int =1) -> Dict[str, np.ndarray]:
 	
-	dists = {k: [] for k in ("left_hand", "right_hand")}
+	dists = []
 
-	for k in dists:
-		dists[k] = np.zeros((len(scene_params.seed), 12000//step), dtype=np.float32)
+	#for k in dists:
+	#	dists = {k: [] for k in ("left_hand", "right_hand")}
+	#	dists[k] = {
+	#		"mean_distance": None,  "std_distance": None, 
+	#		"mean_tgt_head_distance": None,  "std_tgt_head_distance": None, 
+	#		"mean_tgt_hand_distance": None,  "std_tgt_hand_distance": None, 
+	#		"CHV": None}
 
 
 	for i, seed in enumerate(scene_params.seed):
@@ -219,17 +230,24 @@ def get_trajectory(scene_params: SceneParams, scene_limit: int | None = None, pl
 			print("Scene limit reached")
 			break
 
-		d = read_dist(scene_name)
+		d, tgt_hand_d, tgt_head_d = read_dist(scene_name)
 		if d is None:
 			logging.warning(f"Error reading scene {scene_name}")
 			continue
-
-		for k in dists.keys():
-			dists[k][i, :] = d[k][::step]
+		
+		_data = {k: {} for k in ("left_hand", "right_hand")}
+		for k in _data.keys():
+			_data[k]["mean_distance"] = d[k].mean()
+			_data[k]["std_distance"] = d[k].std()
+			if not _sparams.is_rand:
+				_data[k]["mean_tgt_hand_distance"] = tgt_hand_d[k].mean()
+				_data[k]["std_tgt_hand_distance"] = tgt_hand_d[k].std()
+				_data[k]["mean_tgt_head_distance"] = tgt_head_d[k].mean()
+				_data[k]["std_tgt_head_distance"] = tgt_head_d[k].std()
+		
+		dists.append(_data)
 		#	dists[k][i, 0] = np.mean(d[k])
 		#	dists[k][i, 1] = np.std(d[k])
-
-
 
 	return dists
 
@@ -247,7 +265,7 @@ def main():
 
 		columns = [
 			"hand", "seed", "mean_distance", "std_distance",
-			"max_ctrl", "toys_path"
+			"max_ctrl", "toys_path", "mean_distance", "std_distance"
 		]
 
 	else:
@@ -268,7 +286,9 @@ def main():
 		columns = [
 			"hand", "seed", "mean_distance", "std_distance",
 			"weights", "field_params", "noise_params",
-			"scheduler_periods", "toys_path"
+			"scheduler_periods", "toys_path", "mean_distance", "std_distance",
+			"mean_tgt_hand_distance", "std_tgt_hand_distance", "mean_tgt_head_distance",
+			"std_tgt_head_distance"
 		]
 
 	plotpath = os.path.join(os.getcwd(), "plots_local", "fr_dist")
@@ -306,16 +326,14 @@ def main():
 			scene_params.toys_path = _tp
 			scene_params.max_ctrl = _mc
 
-			mean_std_by_hand = get_trajectory(scene_params, scene_limit=None, plotpath=plotpath, step=10)
+			dists = get_mean_std(scene_params, scene_limit=None, plotpath=plotpath, step=10)
 
-			for hand in mean_std_by_hand.keys():
+			for hand in ("left_hand", "right_hand"):
 				for s, seed in enumerate(scene_params.seed):
 					if not is_rand:
-						dist_df.loc[row_idx] = {
+						d = {
 							"hand": hand,
 							"seed": seed,
-							"mean_distance": mean_std_by_hand[hand][s, 0],
-							"std_distance": mean_std_by_hand[hand][s, 1],
 							"weights": wname,
 							"field_params": _fp,
 							"noise_params": _np,
@@ -323,19 +341,22 @@ def main():
 							"toys_path": _tp,
 						}
 					else:
-						dist_df.loc[row_idx] = {
+						d = {
 							"hand": hand,
 							"seed": seed,
-							"mean_distance": mean_std_by_hand[hand][s, 0],
-							"std_distance": mean_std_by_hand[hand][s, 1],
 							"max_ctrl": _mc,
 							"toys_path": _tp,
 						}
+
+					d.update(dists[s][hand])
+					
+					dist_df.loc[row_idx] = d
 					row_idx += 1
 			pbar.update(len(scene_params.seed) * 2)
 
 	# Save the DataFrame to a CSV file
 	respath = os.path.join(os.getcwd(), "results")
+	os.makedirs(respath, exist_ok=True)
 	csv_path = os.path.join(respath, f"distances{'_rand' if is_rand else ''}_traj.csv")
 	dist_df.to_csv(csv_path, index=False)
 	print(f"Data saved to {csv_path}")

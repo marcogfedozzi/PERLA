@@ -1,0 +1,7 @@
+defaults:
+  - select/targets
+  - totensorimage
+  - double2float
+  - extract_proprio
+  - rename/targets
+  - _self_

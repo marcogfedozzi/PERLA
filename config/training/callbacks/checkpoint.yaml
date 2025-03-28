@@ -3,4 +3,5 @@ model_checkpoint:
   
   monitor: val_loss/loss
   filename: "{epoch}-{val_loss/loss:.2f}"
-  every_n_epochs: 100
+  every_n_epochs: 20
+  save_weights_only: true

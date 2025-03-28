@@ -1,0 +1,40 @@
+defaults:
+  - proprio_binocular@autoencoder
+  - _self_
+
+_target_: babybotreprise.training.regressor.LitHandXposRegressor
+
+optimizer:
+  _target_: torch.optim.AdamW
+  _partial_: True
+  lr: 1e-3
+  weight_decay: 1e-2
+  betas: [0.9, 0.999]
+  eps: 1e-8
+
+heads:
+  eef_left_hand:
+    _target_: tensordict.nn.TensorDictModule
+    in_keys: ${tuple:embedding,h}
+    out_keys: ${tuple:output,eef,left_hand,xpos}
+    module:
+      _target_: torchrl.modules.MLP
+      out_features: 3
+      num_cells: [16,]
+      activation_class: ${activation_fn}
+      norm_class:
+        _target_: torch.nn.BatchNorm1d
+        _partial_: True
+      norm_kwargs: [{"num_features": 16}]
+
+
+autoencoder:
+  ppc_decoder:
+    normalization: ${module.autoencoder.ppc_encoder.normalization} 
+  vis_decoder:
+    output_channels: ${module.autoencoder.vis_encoder.input_channels}
+    embedding_size: ${module.autoencoder.vis_encoder.embedding_size}
+    normalization: ${module.autoencoder.vis_encoder.normalization}
+
+
+#autoencoder_class: ${cls:babybotreprise.training.autoencoder.LitBinocularPPCAutoencoder}
