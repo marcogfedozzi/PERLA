@@ -72,6 +72,15 @@ for metric in metrics:
     print(f"\nMixed-Effects Model Summary for {metric}:")
     print(mixed_result.summary())
 
+
+
+    # Fit the mixed-effects models with a random intercept for 'seed'
+    toy_mixed_model = smf.mixedlm("mean_distance ~ toys_path", data=df, groups=df["seed"])
+    toy_mixed_result = toy_mixed_model.fit()
+    
+    print(f"\nMixed-Effects Model Summary on Toys Presence for Attention for {metric}:")
+    print(toy_mixed_result.summary())
+
 # =============================================================================
 # 4. Tukey's HSD Post-Hoc Test
 # =============================================================================
@@ -101,9 +110,6 @@ significant_pairs = {}
 for metric in metrics:
     tukey = pairwise_tukeyhsd(combined_df[metric], combined_df["weights"])
     print(tukey)
-
-    for (a, b), p in zip(combinations(combined_df["weights"].cat.categories, 2), tukey.pvalues):
-        print(f"Comparison: {a} vs {b}, p-value: {p:.4f}")
 
     # Store significant results
     significant_pairs[metric] = [(a, b) for (a, b), p in zip(combinations(combined_df["weights"].cat.categories, 2), tukey.pvalues) if p < 0.05]
@@ -165,10 +171,6 @@ for i, (group1, group2) in enumerate(non_significant_pairs["mean_distance"]):
             
     if not freespot:
         layers.append([(x1, x2)])
-
-    print(layers)
-    print(l)
-
     y, h = combined_df["mean_distance"].max() + (l + 1) * 0.04, 0.02
     ax.plot([x1, x1, x2, x2], [y, y + h, y + h, y], lw=1.5, c="#212121")
     ax.text((x1 + x2) * 0.5, y + h, "ns", ha="center", va="bottom", color="#212121", fontweight="semibold", fontsize=18)
