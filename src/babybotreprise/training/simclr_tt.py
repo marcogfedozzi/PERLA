@@ -1,0 +1,238 @@
+import torch
+
+from torch import nn
+
+import lightning.pytorch as pl
+from tensordict import TensorDict
+from tensordict.nn import TensorDictModule, TensorDictSequential
+
+
+from torchrl.envs.transforms import CatTensors
+from functools import partial
+
+#from torchrl.envs.transforms import RenameTransform
+
+from typing import Type
+
+class SimCLR_TT_Loss(nn.Module):
+    """ SimCLR-TT code from https://github.com/trieschlab/CLTT/tree/release
+    # Schneider, Felix, et al. "Contrastive learning through time." SVRHM 2021 Workshop@ NeurIPS. 2021.
+    """
+
+    def __init__(self, sim_func, batch_size, temperature, num_negatives, is_bidirectional: bool = True):
+        """Initialize the SimCLR_TT_Loss class"""
+        super(SimCLR_TT_Loss, self).__init__()
+
+        self.batch_size = batch_size
+        self.temperature = temperature
+
+        self.mask = self.mask_correlated_samples(batch_size)
+        self.criterion = nn.CrossEntropyLoss(reduction="sum")
+        self.sim_func = sim_func
+
+        self.num_negatives = num_negatives
+
+        if self.num_negatives is not None and self.num_negatives > 0:
+            self._get_negative_samples = partial(self._pick_N_negative_samples, num_negatives=self.num_negatives)
+        else:
+            self._get_negative_samples = lambda x: x
+
+        self.is_bidirectional = is_bidirectional
+
+        if self.is_bidirectional:
+            self.N = 2 * self.batch_size
+            self._get_positive_samples = self._cat_positive_samples
+        else:
+            self.N = batch_size
+            self._get_positive_samples = lambda sim: torch.diag(sim, self.batch_size)
+
+    
+    def _pick_N_negative_samples(self, negative_samples, num_negatives):
+         # if we specify N negative samples: do random permutation of negative sample losses,
+        # such that we do consider different positions in the batch
+        negative_samples = torch.take_along_dim(
+            negative_samples, torch.rand(*negative_samples.shape).argsort(dim=1), dim=1)
+        # cut off array to only consider N_negative samples per positive pair
+        negative_samples = negative_samples[:, :num_negatives]
+        # so what we are doing here is basically using the batch to sample N negative
+        # samples.
+
+    def _cat_positive_samples(self, sim):
+
+        # get the entries corresponding to the positive pairs
+        sim_i_j = torch.diag(sim, self.batch_size)
+        sim_j_i = torch.diag(sim, -self.batch_size)
+
+        return torch.cat((sim_i_j, sim_j_i), dim=0).reshape(N, 1)
+
+    def mask_correlated_samples(self, batch_size):
+        """
+        mask_correlated_samples takes the int batch_size
+        and returns an np.array of size [2*batchsize, 2*batchsize]
+        which masks the entries that are the same image or
+        the corresponding positive contrast
+        """
+        mask = torch.ones(2 * batch_size, 2 * batch_size, dtype=torch.bool)
+        mask = mask.fill_diagonal_(0)
+
+        # fill off-diagonals corresponding to positive samples
+        for i in range(batch_size):
+            mask[i, batch_size + i] = 0
+            mask[batch_size + i, i] = 0
+        return mask
+
+    def forward(self, x, x_pair):
+        """
+        Given a positive pair, we treat the other 2(N - 1)
+        augmented examples within a minibatch as negative examples.
+        to control for negative samples we just cut off losses
+        """
+
+        z = torch.cat((x, x_pair), dim=0)
+
+        sim = self.sim_func(z, z) / self.temperature
+
+        positive_samples = self._get_positive_samples(sim)
+
+        # we take all of the negative samples
+        negative_samples = sim[self.mask].reshape(self.N, -1)
+
+        negative_samples = self._get_negative_samples(negative_samples)
+           
+        # the following is more or less a trick to reuse the cross-entropy function for the loss
+        # Think of the loss as a multi-class problem and the label is 0
+        # such that only the positive similarities are picked for the numerator
+        # and everything else is picked for the denominator in cross-entropy
+        labels = torch.zeros(self.N).long()
+        logits = torch.cat((positive_samples, negative_samples), dim=1)
+        loss = self.criterion(logits, labels)
+        loss /= self.N
+
+        return loss
+
+class LitPPCVis_SimCLR_TT(pl.LightningModule):
+    def __init__(self, 
+                 ppc_encoder: nn.Module,
+                 vis_encoder: nn.Module,
+                 projector: nn.Module,
+                 loss: SimCLR_TT_Loss,
+                 optimizer: Type[torch.optim.Optimizer], 
+                 relative_weight_vision: float = 0.5,
+                 **kwargs):
+
+        super().__init__(optimizer=optimizer, loss=loss)
+
+        self.save_hyperparameters({"optimizer": optimizer, "relative_weight_vision": relative_weight_vision})
+
+        assert relative_weight_vision >= 0, "Relative weight of vision must be non-negative"
+
+        self.alpha = relative_weight_vision
+
+        if self.alpha > 1:
+            self.alpha = self.alpha / (1 + self.alpha)
+
+        self.loss = loss
+        self._optim = optimizer
+
+        self.module = TensorDictSequential(
+            CatTensors(in_keys=[("input", "eye_left"), ("input", "eye_right")], out_key=("input", "eyes"), del_keys=False),
+            TensorDictModule(vis_encoder, in_keys=[("input", "eyes")], out_keys=[("embedding", "eyes")]),
+            TensorDictModule(ppc_encoder, in_keys=[("input", "qpos")],      out_keys=[("embedding", "qpos")]),
+            CatTensors(in_keys=[("embedding", "eyes"), ("embedding", "qpos")], out_key=("embedding", "h")),
+            TensorDictModule(projector, in_keys=("embedding", "h"), out_keys=("embedding", "z"))
+        )
+
+        """
+        self.next_renamer = RenameTransform(
+            in_keys=(("input", "next", "eye_left"), ("input", "next", "eye_right"), ("input", "next", "qpos"))
+            out_keys=(("input", "eye_left"), ("input", "eye_right"), ("input", "qpos"))
+        )
+        """
+    
+    def forward(self, x: TensorDict):
+
+        x = x.reshape(-1)
+
+        x = self.module(x)
+
+        with torch.no_grad():
+            # Rename the "next" entries to 
+            x_next = x["next"].detach() # does not require grad
+
+            self.module.eval()
+            x_next = self.module(x_next)
+
+            self.module.train(self.trainer.training)
+
+            x.set("next", x_next)
+
+        return x
+
+    
+    def _compute_loss(self, x: TensorDict):
+        return self.loss(x[("embedding", "z")], x[("next", "embedding", "z")])
+    
+    def training_step(self, batch: TensorDict, batch_idx):
+        loss = self._compute_loss(self(batch))
+        self.log('train_loss/loss', loss)
+
+        return loss
+    
+    def validation_step(self, batch: TensorDict, batch_idx):
+        loss = self._compute_loss(self(batch))
+        self.log('val_loss/loss', loss)
+
+        return loss
+    
+    def test_step(self, batch: TensorDict, batch_idx):
+        loss = self._compute_loss(self(batch))
+        self.log('test_loss/loss', loss)
+
+        return loss
+
+    def configure_optimizers(self):
+        optimizer = self._optim(self.parameters())
+        return optimizer
+
+
+################ 
+    
+def main():
+    import matplotlib.pyplot as plt
+    from functools import partial
+    from babybotreprise.training.nets import VisionEncoder, ProprioEncoder
+
+
+    module = LitPPCVis_SimCLR_TT(
+        vis_encoder=VisionEncoder(
+            input_channels=3, embedding_size=32, hidden_channels=[64, 128],
+            activation_fn=nn.ReLU,
+            conv_block=[
+                partial(nn.Conv2d, kernel_size=3, stride=1, padding=1, padding_mode="reflect"),
+                partial(nn.Conv2d, kernel_size=3, stride=2, padding=1, padding_mode="reflect"),
+            ]
+        ),
+
+        ppc_encoder=ProprioEncoder(...),
+
+        projector=...,
+
+        loss=...,
+
+        optimizer=...
+    )
+
+    data = TensorDict({
+        "input" : TensorDict({
+            "eye_left":     torch.randn(2, 32, 3, 64, 16).clip(-1, 1),
+            "eye_right":    torch.randn(2, 32, 3, 64, 16).clip(-1, 1),
+            "qpos":         torch.randn(2, 32, 68).clip(-torch.pi, torch.pi),
+        }, batch_size=[2, 32])
+    }, batch_size=[2, 32])
+
+    data = module(data)
+
+    print(data)
+
+if __name__ == '__main__':
+    main()
