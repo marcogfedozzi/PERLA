@@ -53,7 +53,7 @@ class _LitAutoencoder(pl.LightningModule):
     
 class _LitBinocularAutoencoder(_LitAutoencoder):
 
-    def _compute_loss(self, x: TensorDict):
+    def _compute_loss(self, x: TensorDict,):
         loss = 0
         for eye in ["left", "right"]:
             loss += nn.functional.mse_loss(x[("output", "eye_"+eye)], x[("input", "eye_"+eye)]) / 2
@@ -61,11 +61,10 @@ class _LitBinocularAutoencoder(_LitAutoencoder):
         return loss
 
 class _LitPVAutoencoder(_LitAutoencoder):
-    def __init__(self, optimizer: torch.optim.Optimizer, 
-                 relative_weight_vision: float = 0.5,):
+    def __init__(self, optimizer: torch.optim.Optimizer,
+                 relative_weight_vision: float = 0.5):
         super().__init__(optimizer=optimizer)
         self.save_hyperparameters({"optimizer": optimizer, "relative_weight_vision": relative_weight_vision})
-
 
         assert relative_weight_vision >= 0, "Relative weight of vision must be non-negative"
 
