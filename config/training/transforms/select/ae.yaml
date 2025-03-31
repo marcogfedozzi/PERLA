@@ -4,3 +4,4 @@ select_transform:
   _args_:
     - eye_left
     - eye_right
+    - observation

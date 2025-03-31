@@ -1,8 +1,8 @@
 defaults:
   - trainer: default
   - datamodule: default
-  - module: proprio_binocular
-  - transforms: eef #default
+  - module: proprio_stackedbinocular
+  - transforms: ae #default
   - callbacks: default
   - logger: wandb
   - override hydra/launcher: joblib
@@ -19,7 +19,7 @@ activation_fn:
 embedding_size: 64
 
 logger:
-  project: ppcvis-randbabbling
+  project: ppcvis-singleconfig
 
 
 trainer:
@@ -32,30 +32,35 @@ trainer:
   max_epochs: 1000
   enable_checkpointing: true
   check_val_every_n_epoch: 10
-  log_every_n_steps: 25
+  log_every_n_steps: 100
 
 datamodule:
   scene_params:
-    is_rand: true
+    is_rand: false
     seed: [42, 43, 44, 45]
-    fp: l
-    np: d
+    fp: null
+    np: null
     tp: e
   val_scene_params:
     seed: 46
   test_scene_params:
     seed: 47
   datapath:  ${hydra:runtime.cwd}/data
-  batch_size: 1024
+  batch_size: 2048
+
+module:
+  ppc_encoder:
+    embedding_size: ${module.vis_encoder.embedding_size}
 
 hydra:
   sweeper:
     params:
-      #datamodule/scene_params/weights: attn,rand,mixed,rand_multi
-      #module.vis_encoder.embedding_size: 64 #, 128
-      #module.ppc_encoder.embedding_size: 64 #, 128
-      #datamodule.scene_params.fp: l,s
+      seed: range(0,5)
+      datamodule/scene_params/weights: attn,rand_multi #,mixed,rand_multi
+      module.vis_encoder.embedding_size: 64 #, 128
+      #module.ppc_encoder.embedding_size: 64, 128
       #datamodule.scene_params.np: c,d
+      #datamodule.scene_params.fp: l,s
       #datamodule.scene_params.tp: e,n
 
   launcher:
