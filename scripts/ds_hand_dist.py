@@ -171,15 +171,71 @@ if __name__ == "__main__":
 	plotpath = os.path.join(os.getcwd(), "plots", "fr_dist")
 	os.makedirs(plotpath, exist_ok=True)
 
-	for _w in weights:
-		for _fp in field_params:
-			for _np in noise_params:
-				for _sp in scheduler_periods:
-					for _tp in toy_params:
-						scene_names, pattern = get_scene_name(is_rand=False, seed=(43,46), weights=_w, fp=_fp, np=_np, jp='d', sp=_sp, tp=_tp)
-					
-						save_name = os.path.join(plotpath, pattern+".png")
+	scene_params = SceneParams()
+	scene_params.seed = range(42, 48)
 
-						make_graph(scene_names, save_name=save_name, show_fig=False)
+	# Calculate the total number of rows
+	total_rows = (
+		len(weights_dict) *
+		len(field_params) *
+		len(noise_params) *
+		len(scheduler_periods) *
+		len(toy_params) *
+		len(scene_params.seed) *
+		len(max_ctrl) *
+		2  # For "left_hand" and "right_hand"
+	)
 
-						print(f"Saved {save_name}")
+	dist_df = pd.DataFrame(index=range(total_rows), columns=columns)
+
+	# Fill the DataFrame
+	row_idx = 0
+	with tqdm(total=total_rows, desc="Iterating Scenes") as pbar:
+		for wname, _fp, _np, _sp, _tp, _mc in product(weights_dict.keys(), field_params, noise_params, scheduler_periods, toy_params, max_ctrl):
+			
+			_w = weights_dict[wname]
+			
+			scene_params.is_rand = is_rand
+			scene_params.weights = _w
+			scene_params.field_params = _fp
+			scene_params.noise_params = _np
+			scene_params.scheduler_period = _sp
+			scene_params.toys_path = _tp
+			scene_params.max_ctrl = _mc
+
+			mean_std_by_hand = get_trajectory(scene_params, scene_limit=None, plotpath=plotpath, step=10)
+
+			for hand in mean_std_by_hand.keys():
+				for s, seed in enumerate(scene_params.seed):
+					if not is_rand:
+						dist_df.loc[row_idx] = {
+							"hand": hand,
+							"seed": seed,
+							"mean_distance": mean_std_by_hand[hand][s, 0],
+							"std_distance": mean_std_by_hand[hand][s, 1],
+							"weights": wname,
+							"field_params": _fp,
+							"noise_params": _np,
+							"scheduler_periods": _sp,
+							"toys_path": _tp,
+						}
+					else:
+						dist_df.loc[row_idx] = {
+							"hand": hand,
+							"seed": seed,
+							"mean_distance": mean_std_by_hand[hand][s, 0],
+							"std_distance": mean_std_by_hand[hand][s, 1],
+							"max_ctrl": _mc,
+							"toys_path": _tp,
+						}
+					row_idx += 1
+			pbar.update(len(scene_params.seed) * 2)
+
+	# Save the DataFrame to a CSV file
+	respath = os.path.join(os.getcwd(), "results")
+	csv_path = os.path.join(respath, f"distances{'_rand' if is_rand else ''}_traj.csv")
+	dist_df.to_csv(csv_path, index=False)
+	print(f"Data saved to {csv_path}")
+
+if __name__ == "__main__":
+	main()
