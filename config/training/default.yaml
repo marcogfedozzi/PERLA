@@ -19,7 +19,7 @@ activation_fn:
 embedding_size: 64
 
 logger:
-  project: ppcvis-singleconfig
+  project: simclr_tt-singleconfig # ppcvis-singleconfig
 
 
 trainer:
@@ -38,15 +38,15 @@ datamodule:
   scene_params:
     is_rand: false
     seed: [42, 43, 44, 45]
-    fp: null
-    np: null
+    fp: l #null
+    np: d #null
     tp: e
   val_scene_params:
     seed: 46
   test_scene_params:
     seed: 47
   datapath:  ${hydra:runtime.cwd}/data
-  batch_size: 2048
+  batch_size: 128
 
 module:
   ppc_encoder:

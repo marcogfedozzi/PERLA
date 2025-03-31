@@ -5,6 +5,7 @@ from torch import nn
 import lightning.pytorch as pl
 from tensordict import TensorDict
 from tensordict.nn import TensorDictModule, TensorDictSequential
+import torch.nn.functional as F
 
 
 from torchrl.envs.transforms import CatTensors
@@ -19,20 +20,23 @@ class SimCLR_TT_Loss(nn.Module):
     # Schneider, Felix, et al. "Contrastive learning through time." SVRHM 2021 Workshop@ NeurIPS. 2021.
     """
 
-    def __init__(self, sim_func, batch_size, temperature, num_negatives, is_bidirectional: bool = True):
+    def __init__(self, batch_size, temperature, num_negatives, is_bidirectional: bool = True):
         """Initialize the SimCLR_TT_Loss class"""
-        super(SimCLR_TT_Loss, self).__init__()
+        super().__init__()
+
+        self.sim_func = lambda x: F.cosine_similarity(x[:, None], x[None, :], dim=-1)
 
         self.batch_size = batch_size
         self.temperature = temperature
 
         self.mask = self.mask_correlated_samples(batch_size)
         self.criterion = nn.CrossEntropyLoss(reduction="sum")
-        self.sim_func = sim_func
+        #self.sim_func = sim_func
 
         self.num_negatives = num_negatives
 
         if self.num_negatives is not None and self.num_negatives > 0:
+            assert self.num_negatives < 2*batch_size-1, f"num_negatives must be smaller than 2*batch_size-1. Got {num_negatives} over {2*batch_size-1}" 
             self._get_negative_samples = partial(self._pick_N_negative_samples, num_negatives=self.num_negatives)
         else:
             self._get_negative_samples = lambda x: x
@@ -63,7 +67,7 @@ class SimCLR_TT_Loss(nn.Module):
         sim_i_j = torch.diag(sim, self.batch_size)
         sim_j_i = torch.diag(sim, -self.batch_size)
 
-        return torch.cat((sim_i_j, sim_j_i), dim=0).reshape(N, 1)
+        return torch.cat((sim_i_j, sim_j_i), dim=0).reshape(self.N, 1)
 
     def mask_correlated_samples(self, batch_size):
         """
@@ -90,7 +94,7 @@ class SimCLR_TT_Loss(nn.Module):
 
         z = torch.cat((x, x_pair), dim=0)
 
-        sim = self.sim_func(z, z) / self.temperature
+        sim = self.sim_func(z) / self.temperature
 
         positive_samples = self._get_positive_samples(sim)
 
@@ -103,7 +107,7 @@ class SimCLR_TT_Loss(nn.Module):
         # Think of the loss as a multi-class problem and the label is 0
         # such that only the positive similarities are picked for the numerator
         # and everything else is picked for the denominator in cross-entropy
-        labels = torch.zeros(self.N).long()
+        labels = torch.zeros(self.N, device=positive_samples.device).long()
         logits = torch.cat((positive_samples, negative_samples), dim=1)
         loss = self.criterion(logits, labels)
         loss /= self.N
@@ -120,7 +124,7 @@ class LitPPCVis_SimCLR_TT(pl.LightningModule):
                  relative_weight_vision: float = 0.5,
                  **kwargs):
 
-        super().__init__(optimizer=optimizer, loss=loss)
+        super().__init__()
 
         self.save_hyperparameters({"optimizer": optimizer, "relative_weight_vision": relative_weight_vision})
 
@@ -141,7 +145,6 @@ class LitPPCVis_SimCLR_TT(pl.LightningModule):
             CatTensors(in_keys=[("embedding", "eyes"), ("embedding", "qpos")], out_key=("embedding", "h")),
             TensorDictModule(projector, in_keys=("embedding", "h"), out_keys=("embedding", "z"))
         )
-
         """
         self.next_renamer = RenameTransform(
             in_keys=(("input", "next", "eye_left"), ("input", "next", "eye_right"), ("input", "next", "qpos"))
@@ -149,12 +152,23 @@ class LitPPCVis_SimCLR_TT(pl.LightningModule):
         )
         """
     
+    @property
+    def is_training(self):
+        try :
+            return self.trainer.training
+        except RuntimeError:
+            return False
+    
     def forward(self, x: TensorDict):
 
         x = x.reshape(-1)
 
         x = self.module(x)
 
+        x_next = self.module(x["next"])
+        x.set("next", x_next)
+
+        """
         with torch.no_grad():
             # Rename the "next" entries to 
             x_next = x["next"].detach() # does not require grad
@@ -162,9 +176,11 @@ class LitPPCVis_SimCLR_TT(pl.LightningModule):
             self.module.eval()
             x_next = self.module(x_next)
 
-            self.module.train(self.trainer.training)
+            #self.module.train(self.trainer.training)
+            self.module.train(self.is_training)
 
             x.set("next", x_next)
+        """
 
         return x
 
@@ -173,23 +189,35 @@ class LitPPCVis_SimCLR_TT(pl.LightningModule):
         return self.loss(x[("embedding", "z")], x[("next", "embedding", "z")])
     
     def training_step(self, batch: TensorDict, batch_idx):
-        loss = self._compute_loss(self(batch))
+        batch = self(batch)
+        loss = self._compute_loss(batch)
         self.log('train_loss/loss', loss)
 
-        return loss
+        return {"loss": loss, 
+                "features": batch[("embedding", "z")].detach(),
+                "features_next": batch[("next","embedding", "z")].detach()
+                }
     
     def validation_step(self, batch: TensorDict, batch_idx):
-        loss = self._compute_loss(self(batch))
+        batch = self(batch)
+        loss = self._compute_loss(batch)
         self.log('val_loss/loss', loss)
 
-        return loss
+        return {"loss": loss, 
+                "features": batch[("embedding", "z")].detach(),
+                "features_next": batch[("next","embedding", "z")].detach()
+                }
     
     def test_step(self, batch: TensorDict, batch_idx):
-        loss = self._compute_loss(self(batch))
+        batch = self(batch)
+        loss = self._compute_loss(batch)
         self.log('test_loss/loss', loss)
 
-        return loss
-
+        return {"loss": loss, 
+                "features": batch[("embedding", "z")].detach(),
+                "features_next": batch[("next","embedding", "z")].detach()
+                }
+    
     def configure_optimizers(self):
         optimizer = self._optim(self.parameters())
         return optimizer
@@ -201,7 +229,7 @@ def main():
     import matplotlib.pyplot as plt
     from functools import partial
     from babybotreprise.training.nets import VisionEncoder, ProprioEncoder
-
+    from torchrl.modules import MLP
 
     module = LitPPCVis_SimCLR_TT(
         vis_encoder=VisionEncoder(
@@ -213,13 +241,20 @@ def main():
             ]
         ),
 
-        ppc_encoder=ProprioEncoder(...),
+        ppc_encoder=ProprioEncoder([64, 32], 32, activation_fn=nn.ReLU, normalization=nn.LayerNorm),
 
-        projector=...,
+        projector=MLP(64, 128, 2, 64, activation_class=nn.ReLU, 
+                      norm_class=nn.LayerNorm, 
+                      norm_kwargs=dict(normalized_shape=64)),
 
-        loss=...,
+        loss=SimCLR_TT_Loss(
+            batch_size=32,
+            temperature=0.5,
+            num_negatives=10,
+            is_bidirectional=True
+        ),
 
-        optimizer=...
+        optimizer=torch.optim.Adam
     )
 
     data = TensorDict({
@@ -227,8 +262,18 @@ def main():
             "eye_left":     torch.randn(2, 32, 3, 64, 16).clip(-1, 1),
             "eye_right":    torch.randn(2, 32, 3, 64, 16).clip(-1, 1),
             "qpos":         torch.randn(2, 32, 68).clip(-torch.pi, torch.pi),
+        }, batch_size=[2, 32]), 
+        "next" : TensorDict({
+            "input" : TensorDict({
+                "eye_left":     torch.randn(2, 32, 3, 64, 16).clip(-1, 1),
+                "eye_right":    torch.randn(2, 32, 3, 64, 16).clip(-1, 1),
+                "qpos":         torch.randn(2, 32, 68).clip(-torch.pi, torch.pi),
+            }, batch_size=[2, 32])
         }, batch_size=[2, 32])
-    }, batch_size=[2, 32])
+        },
+        batch_size=[2, 32])
+    
+    #trainer = pl.Trainer(fast_dev_run=3)
 
     data = module(data)
 

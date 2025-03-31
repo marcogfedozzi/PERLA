@@ -4,7 +4,10 @@ import lightning.pytorch as pl
 
 import numpy as np
 import cv2 as cv
-
+import pacmap
+from functools import partial
+import PIL
+import matplotlib.pyplot as plt
 
 class LogGeneratedVideoCallback(pl.Callback):
 	def __init__(self, input_td, every_n_epochs=1):
@@ -61,3 +64,52 @@ class LogGeneratedVideoCallback(pl.Callback):
 									)
 		
 		return out_imgs.transpose(0, 3, 1, 2)  # (b, c, h, w)
+	
+class LogPacMap(pl.Callback):
+	"""
+	https://pypi.org/project/pacmap/
+	"""
+	
+	def __init__(self, every_n_epochs: int = 1, pacmap_kwargs={}):
+		super().__init__()
+		self.every_n_epochs = every_n_epochs
+
+		self.pacmap = partial(pacmap.PaCMAP, **dict(pacmap_kwargs))
+
+		self.features = []
+		self.features_next = []
+
+	def on_validation_batch_end(self, trainer, pl_module, outputs, batch, batch_idx, dataloader_idx = 0):
+		self.features.append(outputs["features"].detach().cpu().numpy())
+		self.features_next.append(outputs["features_next"].detach().cpu().numpy())
+
+	def on_validation_epoch_end(self, trainer, pl_module):
+		if trainer.current_epoch % self.every_n_epochs != 0:
+			return
+
+		self.features = np.concatenate(self.features, axis=0)
+		self.features_next = np.concatenate(self.features_next, axis=0)
+		embedding = self.pacmap()
+		repr 		= embedding.fit_transform(self.features)
+		repr_next 	= embedding.transform(self.features_next)
+
+		fig, ax = plt.subplots(1,1)
+		ax.scatter(repr[:, 0], repr[:, 1], s=1, c=np.arange(self.features.shape[0]), cmap=plt.get_cmap("Blues"), alpha=0.5)
+		ax.scatter(repr_next[:, 0], repr_next[:, 1], s=1, c=np.arange(self.features_next.shape[0]), cmap=plt.get_cmap("Oranges"), alpha=0.5)
+		ax.axis("off")
+		ax.axis("equal")
+		ax.set_xticks([])
+		ax.set_yticks([])
+
+		fig.canvas.draw()
+
+		trainer.logger.log_image("train/PaCMAP", 
+			[PIL.Image.frombytes('RGBA', fig.canvas.get_width_height(),
+				fig.canvas.buffer_rgba()),],
+				step=trainer.global_step,
+		)
+	
+	def on_validation_epoch_start(self, trainer, pl_module):
+		self.features = []
+		self.features_next = []
+

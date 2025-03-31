@@ -1,0 +1,9 @@
+defaults:
+  - select/simclr_tt@_here_
+  - totensorimage/default@_here_
+  - totensorimage/next@_here_
+  - double2float/simclr_tt@_here_
+  - extract_proprio/default@_here_
+  - extract_proprio/next@_here_
+  - rename/simclr_tt@_here_
+  - _self_

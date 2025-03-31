@@ -1,0 +1,3 @@
+log_generated_video_callback:
+  _target_: babybotreprise.training.callbacks.LogGeneratedVideoCallback
+  every_n_epochs: 50

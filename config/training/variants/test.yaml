@@ -25,4 +25,4 @@ datamodule:
   test_scene_params:
     seed: 50
   datapath:  ${hydra:runtime.cwd}/data
-  batch_size: 512
+  batch_size: 64

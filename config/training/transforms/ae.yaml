@@ -1,7 +1,7 @@
 defaults:
   - select/ae@_here_
-  - totensorimage
+  - totensorimage/default@_here_
   - double2float/ae@_here_
-  - extract_proprio
+  - extract_proprio/default@_here_
   - rename/ae@_here_
   - _self_

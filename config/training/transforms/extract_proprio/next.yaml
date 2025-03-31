@@ -1,0 +1,12 @@
+extract_proprio_transform_next:
+  _target_: babybotreprise.training.transforms.ExtractProprioTransform
+  _convert_: partial
+
+  in_keys:
+    - ${tuple:"next","observation"}
+
+  out_keys:
+    - ${tuple:"next","qpos"}
+    - ${tuple:"next","torque"}
+
+  out_keys_lengths: [68, 18]

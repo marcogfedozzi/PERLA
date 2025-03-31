@@ -1,0 +1,11 @@
+select_transform:
+  _target_: torchrl.envs.transforms.SelectTransform
+  _convert_: partial
+
+  _args_:
+    - eye_left
+    - eye_right
+    - observation
+    - ${tuple:"next","eye_left"}
+    - ${tuple:"next","eye_right"}
+    - ${tuple:"next","observation"}
