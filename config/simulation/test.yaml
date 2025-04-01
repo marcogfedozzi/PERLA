@@ -7,6 +7,7 @@ defaults:
   - override policy/module/prereaching/noise_params: default
   - override policy/module/prereaching/target_scheduler/weights: fixed
   - override policy/module/prereaching/controller: multi
+  - override env/env/toy_controller/toys_path: close
 
 show_attention: false
 show_attention_type: rect
