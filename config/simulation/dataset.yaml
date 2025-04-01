@@ -26,7 +26,7 @@ buffer:
 collector:
   _target_: torchrl.collectors.SyncDataCollector
 
-  frames_per_batch: 1000
+  frames_per_batch: 500
   total_frames: ${simulation.n_steps}
   max_frames_per_traj: ${simulation.n_steps}
 
