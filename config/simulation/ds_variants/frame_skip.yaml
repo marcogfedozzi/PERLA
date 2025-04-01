@@ -1,0 +1,5 @@
+# @package _global_
+
+simulation:
+  frame_skip: 4
+  n_steps: ${eval:"${simulation.n_steps} // ${simulation.frame_skip}""}

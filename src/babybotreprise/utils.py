@@ -77,7 +77,7 @@ def register_resolvers():
 	OmegaConf.register_new_resolver("get_c", lambda name: name[0])
 	OmegaConf.register_new_resolver("tuple", lambda *args: tuple(args))
 	OmegaConf.register_new_resolver("flatten", lambda: lambda x: x.reshape(-1))
-
+	OmegaConf.register_new_resolver("eval", eval)
 
 def get_scene_name(is_rand: bool = False, 
 				   seed:  Tuple[int, int] | List[int] | int | None = None, weights: List | None = None,

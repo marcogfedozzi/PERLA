@@ -13,7 +13,7 @@ output_scene_file: random_explore_scene.xml
 deco_template_asset_file: asset_deco_template.xml
 deco_template_geom_file: geom_deco_template.xml
 
-toys_num_range: [2,6]
+toys_num_range: [3,8]
 toy_template_asset_file: asset_toy_template.xml
 toy_template_body_file: body_toy_template.xml
 toy_area_frustum_deg: 30
