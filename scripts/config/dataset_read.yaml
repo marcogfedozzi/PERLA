@@ -1,7 +1,7 @@
 defaults:
   - _self_
+  - weights@scene_params.weights: attn
   - override hydra/launcher: joblib
-  - weights@scene_params.weights: rand
 
 _convert_: partial
 video:
@@ -17,12 +17,13 @@ download_nonlocal: false
 
 scene_params:
   is_rand: false
-  seed: 42
+  seed: 0
   weights: null
-  fp: s
+  fp: l
   np: d
   jp: d
-  tp: e
+  tp: c
+  fs: 4
   sp: 0.25
 
 hydra:
