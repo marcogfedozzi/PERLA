@@ -5,3 +5,4 @@ model_checkpoint:
   filename: "{epoch}-{val_loss/loss:.2f}"
   every_n_epochs: 20
   save_weights_only: true
+  save_top_k: -1

@@ -1,0 +1,6 @@
+defaults:
+  - select/visonly@_here_
+  - totensorimage
+  - double2float/visonly@_here_
+  - rename/visonly@_here_
+  - _self_

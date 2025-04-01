@@ -36,6 +36,7 @@ videos
 video*_local
 plots
 plots_local
+results
 
 ## Hydra logs ##
 

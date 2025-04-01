@@ -19,7 +19,7 @@ activation_fn:
 embedding_size: 64
 
 logger:
-  project: ppcvis-singleconfig
+  project: ppcvis-singleconfig-short
 
 
 trainer:
@@ -28,11 +28,11 @@ trainer:
   devices: -1
   num_nodes: 1
   #fast_dev_run: 100
-  min_epochs: 100
-  max_epochs: 1000
+  min_epochs: 0 # 100
+  max_epochs: 100 # 1000
   enable_checkpointing: true
   check_val_every_n_epoch: 10
-  log_every_n_steps: 100
+  log_every_n_steps: 25
 
 datamodule:
   scene_params:
@@ -55,7 +55,7 @@ module:
 hydra:
   sweeper:
     params:
-      seed: range(0,5)
+      seed: range(0,10)
       datamodule/scene_params/weights: attn,rand_multi #,mixed,rand_multi
       module.vis_encoder.embedding_size: 64 #, 128
       #module.ppc_encoder.embedding_size: 64, 128

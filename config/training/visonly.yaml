@@ -1,0 +1,29 @@
+defaults:
+  - default
+  - override module: stackedbinocular
+  - override transforms: visonly
+  - _self_
+
+activation_fn:
+  _target_: torch.nn.GELU
+  _partial_: True
+
+embedding_size: 64
+
+logger:
+  project: vis-singleconfig
+
+hydra:
+  sweeper:
+    params:
+      seed: range(0,5)
+      datamodule/scene_params/weights: attn,rand_multi #,mixed,rand_multi
+      module.vis_encoder.embedding_size: 64 #, 128
+      #module.ppc_encoder.embedding_size: 64, 128
+      #datamodule.scene_params.np: c,d
+      #datamodule.scene_params.fp: l,s
+      #datamodule.scene_params.tp: e,n
+
+  launcher:
+    n_jobs: 1
+  
