@@ -5,31 +5,40 @@ defaults:
   - override policy/module/prereaching/field_params: strong
   - override policy/module/prereaching/joint_ctrl_params: default
   - override policy/module/prereaching/noise_params: default
-  - override policy/module/prereaching/target_scheduler/weights: fixed
-  - override policy/module/prereaching/controller: multi
+  - override policy/module/prereaching/target_scheduler/weights: attn
+  - override policy/module/prereaching/controller: smooth
   - override env/env/toy_controller/toys_path: close
 
 show_attention: false
-show_attention_type: rect
+show_attention_type: multirect
+show_every: 1
 plot_joints: null
 video: 
-  record: false
+  record: true
   start_after: 0
-  record_for: 4000
+  record_for: 6000
 
 
 simulation:
   n_pre_steps: 200
-  n_steps: 1500
-  frame_skip: 1
+  n_steps: 6000
+  frame_skip: 4
 
 env:
   env:
-    render_mode: human
+    render_mode: rgb_array
 
 policy:
   module:
     prereaching:
       target_scheduler:
-        fixed_tgt: [0.15, 0.0, 0.2]
-        period: 0.1
+        fixed_tgt: [0.3, 0.0, 0.2]
+        period: 1
+        attn_sched:
+          v1sh:
+            chroma:
+              weight: 1
+            orientation:
+              weight: 1
+            motion:
+              weight: 1

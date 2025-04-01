@@ -3,9 +3,9 @@ _partial_: true
 
 params:
   _target_: babybotreprise.vision.types.DoGParams
-  kernel_size: 7
-  inner_sigma: 3
-  outer_sigma: 1
+  kernel_size: 31 # 21 #7
+  inner_sigma: 7 #11 #3
+  outer_sigma: 17 #3 #1
 
 
 _convert_: all

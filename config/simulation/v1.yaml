@@ -30,4 +30,5 @@ logging:
   prefix: scene
   name: "${logging.prefix}_s${simulation.seed}\
     _tp${get_c:${env.env.toy_controller.toys_path.name}}\
-    _sp${to_str:${policy.module.prereaching.target_scheduler.period}}"
+    _sp${to_str:${policy.module.prereaching.target_scheduler.period}}\
+    _fs${simulation.frame_skip}"

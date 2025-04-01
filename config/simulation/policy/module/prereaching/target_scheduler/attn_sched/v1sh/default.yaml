@@ -12,4 +12,4 @@ _partial_: true
 padding_mode: null
 downsample_iterations: 4
 device: cuda
-dtype: ${type:torch.half}
+dtype: ${type:torch.float32}
