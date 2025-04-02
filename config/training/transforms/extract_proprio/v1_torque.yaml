@@ -8,4 +8,4 @@ extract_proprio_transform:
     - qpos
     - torque
 
-  out_keys_lengths: [68, 18]
+  out_keys_lengths: [47, 63]

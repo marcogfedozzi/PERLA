@@ -6,7 +6,7 @@ defaults:
 _convert_: partial
 video:
   writer: pillow
-  path: videos_local/eyes
+  path: videos/eyes
 
 plot_params:
   start: 0
@@ -23,15 +23,18 @@ scene_params:
   np: d
   jp: d
   tp: c
-  fs: 4
+  fs: 1
   sp: 0.25
 
 hydra:
   sweeper:
     params:
-      scene_params.seed: range(0,5)
-      scene_params.fp: l,s
-      scene_params.np: c,d
-      scene_params.sp: 0.25,1
-      weights@scene_params.weights: attn,rand,rand_multi,mixed
+      scene_params.seed: range(0,3)
+      # scene_params.fp: l,s
+      # scene_params.np: c,d
+      # scene_params.sp: 0.25,1
+      weights@scene_params.weights: attn #, rand_multi #rand,mixed
 
+  launcher:
+    n_jobs: 1
+    max_nbytes: 1M

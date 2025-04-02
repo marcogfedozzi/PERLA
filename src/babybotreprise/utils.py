@@ -166,18 +166,15 @@ def get_scene_name(is_rand: bool = False,
 		"""
 	
 	else:
-		if tp is not None:
-			outname += f"_tp" + tp
-		else:
-			tp = r'\w'
-		pattern += f"_tp" + tp
-	
-		if mc is not None:
-			outname += f"_mc" + str(mc).replace('.', '')
-			pattern += f"_mc" + str(mc).replace('.', '')
-		else:
-			mc = r'\d+'
-			pattern += f"_mc" + mc
+		for param, name in zip([tp, fs, mc], ["tp","fs","mc"]):
+			
+			if param is not None:
+				if isinstance(param, float):
+					param = str(param).replace('.', '')
+				outname += f"_{name}" + str(param)
+			else:
+				param = r'\d+' if name in ('sp','mc') else r'\w'
+			pattern += f"_{name}" + str(param)
 
 	pattern += r"$"
 

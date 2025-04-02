@@ -2,6 +2,6 @@ defaults:
   - select/eef@_here_
   - totensorimage
   - double2float/eef@_here_
-  - extract_proprio
+  - extract_proprio/v1_all@_here_
   - rename/eef@_here_
   - _self_

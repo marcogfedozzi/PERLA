@@ -53,6 +53,7 @@ main.py
 ## Local Utils ##
 
 mount_data.sh
+.nas_credentials
 
 ## Containers ##
 
