@@ -14,19 +14,20 @@ show_attention_type: multirect
 show_every: 1
 plot_joints: null
 video: 
-  record: true
+  record: false
   start_after: 0
   record_for: 6000
 
 
 simulation:
+  seed: 0
   n_pre_steps: 200
   n_steps: 6000
   frame_skip: 4
 
 env:
   env:
-    render_mode: rgb_array
+    render_mode: human
 
 policy:
   module:

@@ -18,6 +18,17 @@ plt.rcParams.update({
 	"xtick.labelsize": 20,
 	"ytick.labelsize": 20
 })
+"""
+plt.rcParams.update({
+	"figure.titlesize": 14,
+	"axes.titlesize": 10,
+	"axes.labelsize": 8,
+    "font.family": "TimesNewRoman",
+	"xtick.labelsize": 8,
+	"ytick.labelsize": 8
+})
+"""
+
 def main():
     # =============================================================================
     # 1. Data Loading and Preprocessing
@@ -152,7 +163,7 @@ def main():
 
     print(non_significant_pairs)
 
-    xoffset = 0 #0.05
+    xoffset = 0.01 #0.05
 
     layers = []
 
@@ -166,7 +177,12 @@ def main():
         freespot = False
         l = 0
         for seq in layers:
+            freespot = True
             for b, block in enumerate(seq):
+                if (x1 > block[0] and x1 < block[1]) or (x2 > block[0] and x2 < block[1]):
+                    freespot = False
+                    break
+                """
                 if x1 > block[1]:
                     seq.append((x1, x2))
                     freespot = True
@@ -175,9 +191,13 @@ def main():
                     seq.insert(b, (x1, x2))
                     freespot = True
                     break
+                """
             if freespot:
+                seq.append((x1, x2))
                 break
             l += 1
+        
+        print(layers)
                 
         if not freespot:
             layers.append([(x1, x2)])

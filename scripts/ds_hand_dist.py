@@ -67,8 +67,8 @@ class SceneParams:
 	frame_skip: Optional[int] = None
 	max_ctrl: Optional[float] = None
 
+def read_buffer(scene_name: str, is_rand: bool = False):
 
-def read_dist(scene_name: str, is_rand: bool = False):
 	file_dir = os.path.dirname(os.path.abspath(__file__))
 	scene_path = os.path.join(file_dir, "..",  "data", scene_name)
 
@@ -92,10 +92,18 @@ def read_dist(scene_name: str, is_rand: bool = False):
 
 	buffer.set_sampler(SamplerWithoutReplacement(shuffle=False))
 	buffer._batch_size = batch_size
+
+	return buffer
+
+def read_dist(scene_name: str, is_rand: bool = False):
+	buffer = read_buffer(scene_name, is_rand)
+	batch_size = buffer._batch_size
 	
 	dists = {k: np.zeros((len(buffer)), dtype=np.float32) for k in ("left_hand", "right_hand")}
 	tgt_hand_dists = {k: np.zeros((len(buffer)), dtype=np.float32) for k in ("left_hand", "right_hand")}
 	tgt_head_dists = {k: np.zeros((len(buffer)), dtype=np.float32) for k in ("left_hand", "right_hand")}
+	eef_hand_dists = {k: np.zeros((len(buffer)), dtype=np.float32) for k in ("left_hand", "right_hand")}
+
 
 	for i, batch in enumerate(buffer):
 		if i == 0:
@@ -112,17 +120,19 @@ def read_dist(scene_name: str, is_rand: bool = False):
 				
 			p0 = batch["eef", k+"_hand", "xpos"]
 			dists[k+"_hand"][i*batch_size:(i+1)*batch_size] = np.ndarray.astype(bbr.reflexes.utils.get_line_distance(p0, p1, t_line=t), np.float32)
-			
+			eef_hand_dists[k+"_hand"][i*batch_size:(i+1)*batch_size] = batch["eef", k+"_hand", "xpos"]
+
 			if not is_rand:
 				tgt_hand_dists[k+"_hand"][i*batch_size:(i+1)*batch_size] = np.linalg.norm(batch["targets", "head", "xpos"] - batch["eef", k+"_hand", "xpos"])
 				tgt_head_dists[k+"_hand"][i*batch_size:(i+1)*batch_size] = np.linalg.norm(batch["targets", "head", "xpos"] - batch["eef", "head", "xpos"])
+
 
 	buffer.empty()
 	del buffer
 
 	gc.collect() # Excplicitly call garbage collector to close up memmap'ed files
 
-	return dists, tgt_hand_dists, tgt_head_dists
+	return dists, tgt_hand_dists, tgt_head_dists, eef_hand_dists
 
 def make_graph(scene_params: SceneParams, scene_limit: int | None = None, plotpath: str | None = None, show_fig: bool = True):
 	timestep = 5e-3
@@ -208,15 +218,6 @@ def get_mean_std(scene_params: SceneParams, scene_limit: int | None = None, plot
 	
 	dists = []
 
-	#for k in dists:
-	#	dists = {k: [] for k in ("left_hand", "right_hand")}
-	#	dists[k] = {
-	#		"mean_distance": None,  "std_distance": None, 
-	#		"mean_tgt_head_distance": None,  "std_tgt_head_distance": None, 
-	#		"mean_tgt_hand_distance": None,  "std_tgt_hand_distance": None, 
-	#		"CHV": None}
-
-
 	for i, seed in enumerate(scene_params.seed):
 
 		_sparams = deepcopy(scene_params)
@@ -231,7 +232,7 @@ def get_mean_std(scene_params: SceneParams, scene_limit: int | None = None, plot
 			print("Scene limit reached")
 			break
 
-		d, tgt_hand_d, tgt_head_d = read_dist(scene_name, _sparams.is_rand)
+		d, tgt_hand_d, tgt_head_d, eef_xpos = read_dist(scene_name, _sparams.is_rand)
 		if d is None:
 			logging.warning(f"Error reading scene {scene_name}")
 			continue
@@ -240,6 +241,8 @@ def get_mean_std(scene_params: SceneParams, scene_limit: int | None = None, plot
 		for k in _data.keys():
 			_data[k]["mean_distance"] = d[k].mean()
 			_data[k]["std_distance"] = d[k].std()
+			_data[k]["mean_eef_xpos"] = eef_xpos[k].mean()
+			_data[k]["std_eef_xpos"] = eef_xpos[k].std()
 			if not _sparams.is_rand:
 				_data[k]["mean_tgt_hand_distance"] = tgt_hand_d[k].mean()
 				_data[k]["std_tgt_hand_distance"] = tgt_hand_d[k].std()
@@ -251,6 +254,7 @@ def get_mean_std(scene_params: SceneParams, scene_limit: int | None = None, plot
 		#	dists[k][i, 1] = np.std(d[k])
 
 	return dists
+
 
 def main():
 
@@ -267,7 +271,8 @@ def main():
 
 		columns = [
 			"hand", "seed", "mean_distance", "std_distance",
-			"max_ctrl", "toys_path", "mean_distance", "std_distance", "frame_skip"
+			"max_ctrl", "toys_path", "mean_distance", "std_distance", "frame_skip",
+			"hand_xpos"
 		]
 
 	else:
@@ -291,7 +296,7 @@ def main():
 			"weights", "field_params", "noise_params", "frame_skip",
 			"scheduler_periods", "toys_path", "mean_distance", "std_distance",
 			"mean_tgt_hand_distance", "std_tgt_hand_distance", "mean_tgt_head_distance",
-			"std_tgt_head_distance"
+			"std_tgt_head_distance", "hand_xpos"
 		]
 
 	plotpath = os.path.join(os.getcwd(), "plots_local", "fr_dist")
