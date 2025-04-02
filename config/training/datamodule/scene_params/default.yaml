@@ -8,5 +8,6 @@ weights: null
 fp: 'l'
 jp: 'd'
 np: 'd'
-tp: 'e'
+tp: 'c'
+fs: 1
 sp: 0.25

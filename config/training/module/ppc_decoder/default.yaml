@@ -1,7 +1,7 @@
 _target_: babybotreprise.training.nets.ProprioDecoder
 
 hidden_channels: [32,]
-output_size: 68 # len of qpos
+output_size: 47 # len of qpos
 
 activation_fn: ${activation_fn}
 

@@ -18,12 +18,14 @@ class ExtractProprioTransform(torchrl.envs.transforms.Transform):
 
 		super().__init__(in_keys=in_keys, out_keys=out_keys, in_keys_inv=in_keys_inv, out_keys_inv=out_keys_inv)
 
+		self._tot_l = sum(self.out_keys_lengths)
 
 	@dispatch(source="in_keys", dest="out_keys")
 	def forward(self, tensordict: TensorDictBase) -> TensorDictBase:
 		in_key = self.in_keys[0]
 		obs = tensordict.get(in_key, None)
 		if obs is not None:
+			assert obs.shape[-1] == self._tot_l, f"Total length of keys {self._tot_l} does not correspond to the len of {in_key}: {obs.shape[-1]}"
 			idx = 0
 			for l, out_key in zip(self.out_keys_lengths, self.out_keys):
 				tensordict.set(out_key, obs[..., idx:idx+l])
