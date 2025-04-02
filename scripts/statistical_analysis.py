@@ -24,7 +24,7 @@ def main():
     # =============================================================================
 
     # Load the dataset
-    df = pd.read_csv(os.path.join(os.getcwd(),"results/distances_traj.csv"))
+    df = pd.read_csv(os.path.join(os.getcwd(),"results/distances_traj_fs.csv"))
 
     # Convert variables to appropriate types:
     # 'hand' is categorical (left or right) and the simulation seed is treated separately.
@@ -84,42 +84,41 @@ def main():
     # =============================================================================
     # 4. Tukey's HSD Post-Hoc Test
     # =============================================================================
+    read_rand = True
+    print("Tukey for ", metric)
+    if read_rand:
 
-    for metric in metrics:
-        read_rand = False
-        if read_rand:
+        df_rand = pd.read_csv("results/distances_rand_traj_fs.csv")
+        df_rand["weights"] = "babbling"
+        df_rand["weights"] = df_rand["weights"].astype("category")
 
-            df_rand = pd.read_csv("results/distances_rand.csv")
-            df_rand["weights"] = "babbling"
-            df_rand["weights"] = df_rand["weights"].astype("category")
+        combined_df = pd.concat([df[["mean_distance", "std_distance", "hand", "weights", "seed"]],
+                                df_rand[["mean_distance", "hand", "weights", "seed"]]])
 
-            combined_df = pd.concat([df[["mean_distance", "hand", "weights", "seed"]],
-                                    df_rand[["mean_distance", "hand", "weights", "seed"]]])
+        from pandas.api.types import CategoricalDtype
 
-            from pandas.api.types import CategoricalDtype
+        # Define the custom order for the weights categories
+        weights_order = CategoricalDtype(categories=["attn", "mixed", "rand", "rand_dsjnt", "babbling"], ordered=True)
 
-            # Define the custom order for the weights categories
-            weights_order = CategoricalDtype(categories=["attn", "mixed", "rand", "rand_dsjnt", "babbling"], ordered=True)
-
-            # Apply the custom order to the weights column
-            combined_df["weights"] = combined_df["weights"].astype("category")
-        
-        else:
-            combined_df = df
+        # Apply the custom order to the weights column
+        combined_df["weights"] = combined_df["weights"].astype("category")
+    
+    else:
+        combined_df = df
 
 
-        significant_pairs = {}
-        non_significant_pairs = {}
+    significant_pairs = {}
+    non_significant_pairs = {}
 
-        non_significant_pairs = {}
-        significant_pairs = {}
-        for metric in metrics:
-            tukey = pairwise_tukeyhsd(combined_df[metric], combined_df["weights"])
-            print(tukey)
+    non_significant_pairs = {}
+    significant_pairs = {}
+    for metric in ["mean_distance", "std_distance"]:
+        tukey = pairwise_tukeyhsd(combined_df[metric], combined_df["weights"])
+        print(tukey)
 
-            # Store significant results
-            significant_pairs[metric] = [(a, b) for (a, b), p in zip(combinations(combined_df["weights"].cat.categories, 2), tukey.pvalues) if p < 0.05]
-            non_significant_pairs[metric] = [(a, b) for (a, b), p in zip(combinations(combined_df["weights"].cat.categories, 2), tukey.pvalues) if p >= 0.05]
+        # Store significant results
+        significant_pairs[metric] = [(a, b) for (a, b), p in zip(combinations(combined_df["weights"].cat.categories, 2), tukey.pvalues) if p < 0.05]
+        non_significant_pairs[metric] = [(a, b) for (a, b), p in zip(combinations(combined_df["weights"].cat.categories, 2), tukey.pvalues) if p >= 0.05]
 
 
     
@@ -132,7 +131,9 @@ def main():
 
     fig, ax = plt.subplots(1, 1, figsize=(10, 8))
 
-    sns.violinplot(x="weights", y="mean_distance", data=combined_df, ax=ax, palette="Blues", inner="quart")
+    sns.violinplot(x="weights", y="mean_distance", data=combined_df, ax=ax, palette="Blues", inner="quart", saturation=0.7, split=False)
+    ax.set_xticks(range(len(combined_df["weights"].cat.categories)))
+    ax.set_xticklabels(["Canalizing", "Mixed", "Random", "Random Disjoint", "Motor"], rotation=45, ha="right")
     #sns.boxplot(x="weights", y="mean_distance", data=combined_df, ax=ax, palette="Blues")
     ax.set_title("Effect of Target Type on Mean Distance")
     ax.set_ylabel("Mean Distance")
@@ -151,7 +152,7 @@ def main():
 
     print(non_significant_pairs)
 
-    xoffset = 0.05
+    xoffset = 0 #0.05
 
     layers = []
 
@@ -180,7 +181,7 @@ def main():
                 
         if not freespot:
             layers.append([(x1, x2)])
-        y, h = combined_df["mean_distance"].max() + (l + 1) * 0.04, 0.02
+        y, h = combined_df["mean_distance"].max() + (l + 1) * 0.08, 0.02
         ax.plot([x1, x1, x2, x2], [y, y + h, y + h, y], lw=1.5, c="#212121")
         ax.text((x1 + x2) * 0.5, y + h, "ns", ha="center", va="bottom", color="#212121", fontweight="semibold", fontsize=18)
 
