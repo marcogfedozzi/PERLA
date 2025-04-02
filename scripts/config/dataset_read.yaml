@@ -6,7 +6,7 @@ defaults:
 _convert_: partial
 video:
   writer: pillow
-  path: video_local/eyes
+  path: videos_local/eyes
 
 plot_params:
   start: 0
@@ -17,7 +17,7 @@ download_nonlocal: false
 
 scene_params:
   is_rand: false
-  seed: 0
+  seed: 1
   weights: null
   fp: l
   np: d
@@ -29,7 +29,7 @@ scene_params:
 hydra:
   sweeper:
     params:
-      scene_params.seed: range(42,49)
+      scene_params.seed: range(0,5)
       scene_params.fp: l,s
       scene_params.np: c,d
       scene_params.sp: 0.25,1

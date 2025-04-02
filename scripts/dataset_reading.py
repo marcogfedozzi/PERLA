@@ -120,8 +120,10 @@ def main(cfg: DictConfig):
 		return [im1, im2]
 	
 	os.makedirs(cfg.video.path, exist_ok=True)
-	ani = FuncAnimation(fig, update, frames=enumerate(buffer), interval=5)
-	ani.save(os.path.join(cfg.video.path, "eyes_"+save_name+".gif"), writer=cfg.video.writer, fps=200//buffer._batch_size)
+	ani = FuncAnimation(fig, update, frames=enumerate(buffer), interval=5*cfg.scene_params.fs)
+	ani.save(os.path.join(cfg.video.path, "eyes_"+save_name+".gif"), writer=cfg.video.writer, fps=200//(buffer._batch_size*cfg.scene_params.fs))
+
+	logging.info(f"Video saved to {os.path.join(cfg.video.path, 'eyes_'+save_name+'.gif')}")
 
 	if is_tmpdir:
 		try:
