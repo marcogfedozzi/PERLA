@@ -14,7 +14,7 @@ points:
 
   p1:
     _target_: babybotreprise.control.params.toys_path.MidPointR
-    time: [2,4]
+    time: [1,2]
     wait: [0,0]
     offset:
       _target_: babybotreprise.control.params.toys_path.MidPointR._Offset
@@ -25,11 +25,11 @@ points:
   p2:
     _target_: babybotreprise.control.params.toys_path.MidPointR
     time: [2,4]
-    wait: [0,3]
+    wait: [0,2]
     offset:
       _target_: babybotreprise.control.params.toys_path.MidPointR._Offset
-      min: [0.2,-0.1,-0.1]
-      max: [0.3,0.1,0.1]
+      min: [0.15,-0.05,-0.05]
+      max: [0.25,0.05,0.15]
     check_collision: true
 
   p3:
@@ -41,7 +41,7 @@ points:
       time: [6, 10]
     linear:
       _target_: babybotreprise.control.params.toys_path.OscillationR._Linear
-      amplitude: [0.05, 0.15]
+      amplitude: [0.0, 0.05]
       frequency: [1, 3]
       time: [6, 10]
       xz_vel_noise: [0, 0.2]
@@ -53,14 +53,14 @@ points:
     wait: [0,1]
     offset:
       _target_: babybotreprise.control.params.toys_path.MidPointR._Offset
-      min: [0.3,0.1,0.0]
-      max: [0.5,0.3,0.2]
+      min: [0.15,-0.05,-0.05]
+      max: [0.25,0.05,0.15]
     check_collision: false
 
   p5:
     _target_: babybotreprise.control.params.toys_path.MidPointR
-    time: [3,7]
-    wait: [0,3]
+    time: [1,2]
+    wait: [0,0]
     offset:
       _target_: babybotreprise.control.params.toys_path.MidPointR._Offset
       min: [-0.1,-0.1,0.1]

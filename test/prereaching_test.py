@@ -66,11 +66,6 @@ def main(cfg: DictConfig):
 	else:
 		td: TensorDict = env.reset()
 
-	print(td['observation'].shape)
-	print(f"{env.model.nu=} {env.model.nq=} {len(env.proprioception.sensors)=} {env.model.nv=}")
-	print(f"{len(env.actuation_model.observations().flatten())=} {len(env.proprioception.joint_qpos)=} {len(env.proprioception.joint_limits)=} {len(env.proprioception.joint_qvel)=}")
-	print(f"{env.actuation_model.observations()=} ")
-	return
 
 	if cfg.plot_joints in _PLOT_JOINT_OPTS:
 		target_joint_values = {}
