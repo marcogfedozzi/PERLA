@@ -1,12 +1,12 @@
 defaults:
   - _self_
+  - weights@scene_params.weights: attn
   - override hydra/launcher: joblib
-  - weights@scene_params.weights: rand
 
 _convert_: partial
 video:
   writer: pillow
-  path: video_local/eyes
+  path: videos_local/eyes
 
 plot_params:
   start: 0
@@ -17,18 +17,19 @@ download_nonlocal: false
 
 scene_params:
   is_rand: false
-  seed: 42
+  seed: 1
   weights: null
-  fp: s
+  fp: l
   np: d
   jp: d
-  tp: e
+  tp: c
+  fs: 4
   sp: 0.25
 
 hydra:
   sweeper:
     params:
-      scene_params.seed: range(42,49)
+      scene_params.seed: range(0,5)
       scene_params.fp: l,s
       scene_params.np: c,d
       scene_params.sp: 0.25,1

@@ -85,7 +85,8 @@ def get_scene_name(is_rand: bool = False,
 				   jp: str | None = None, joint_params: str | None = None,
 				   np: str | None = None, noise_params: str | None = None,
 				   tp: str | None = None, toys_path: str | None = None,
-				   sp: int | None = None, scheduler_period: int | None = None,
+				   sp: float | None = None, scheduler_period: float | None = None,
+				   fs: int | None = None, frame_skip: int | None = None,
 				   mc: float | None = None, max_ctrl: float | None = None,
 				   datadir: str = "data"):
 	
@@ -99,6 +100,8 @@ def get_scene_name(is_rand: bool = False,
 		tp = toys_path
 	if sp is None:
 		sp = scheduler_period
+	if fs is None:
+		fs = frame_skip
 	if mc is None:
 		mc = max_ctrl
 	
@@ -131,7 +134,6 @@ def get_scene_name(is_rand: bool = False,
 		outname += f"_s{seed}"
 	else:
 		raise NotImplementedError("Seed can only be a single int or a list of two ints specifying a range")
-
 	
 
 	if not is_rand:
@@ -143,19 +145,25 @@ def get_scene_name(is_rand: bool = False,
 
 		pattern += "_w" +  wp
 
-		for param, name in zip([fp, jp, np, tp], ["fp", "jp", "np", "tp"]):
+		for param, name in zip([fp, jp, np, tp, sp, fs], ["fp", "jp", "np", "tp", "sp", "fs"]):
+			
+			
 			if param is not None:
-				outname += f"_{name}" + param
+				if isinstance(param, float):
+					param = str(param).replace('.', '')
+				outname += f"_{name}" + str(param)
 			else:
-				param = r'\w'
-			pattern += f"_{name}" + param
+				param = r'\d+' if name == 'sp' else r'\w'
+			pattern += f"_{name}" + str(param)
 
+		"""
 		if sp is not None:
 			outname += f"_sp" + str(sp).replace('.', '')
 			pattern += f"_sp" + str(sp).replace('.', '')
 		else:
 			sp = r'\d+'
 			pattern += f"_sp" + sp
+		"""
 	
 	else:
 		if tp is not None:
