@@ -24,7 +24,7 @@ def main():
     # =============================================================================
 
     # Load the dataset
-    df = pd.read_csv(os.path.join(os.getcwd(),"results/distances_traj.csv"))
+    df = pd.read_csv(os.path.join(os.getcwd(),"results/distances_traj_fs.csv"))
 
     # Convert variables to appropriate types:
     # 'hand' is categorical (left or right) and the simulation seed is treated separately.
@@ -85,7 +85,7 @@ def main():
     # 4. Tukey's HSD Post-Hoc Test
     # =============================================================================
 
-    for metric in metrics:
+    for metric in ["mean_distance"]:
         read_rand = False
         if read_rand:
 

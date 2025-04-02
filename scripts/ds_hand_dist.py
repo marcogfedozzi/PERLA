@@ -64,6 +64,7 @@ class SceneParams:
 	noise_params: Optional[str] = None
 	scheduler_period: Optional[float] = None
 	toys_path: Optional[str] = None
+	frame_skip: Optional[int] = None
 	max_ctrl: Optional[float] = None
 
 
@@ -230,7 +231,7 @@ def get_mean_std(scene_params: SceneParams, scene_limit: int | None = None, plot
 			print("Scene limit reached")
 			break
 
-		d, tgt_hand_d, tgt_head_d = read_dist(scene_name)
+		d, tgt_hand_d, tgt_head_d = read_dist(scene_name, _sparams.is_rand)
 		if d is None:
 			logging.warning(f"Error reading scene {scene_name}")
 			continue
@@ -253,19 +254,20 @@ def get_mean_std(scene_params: SceneParams, scene_limit: int | None = None, plot
 
 def main():
 
-	is_rand = False
+	is_rand = True
 
 	if is_rand:
-		max_ctrl = [0.2, 0.5, 1.0, 10]
+		max_ctrl = [1,]
 		field_params = [None,]
 		noise_params = [None,]
-		toy_params	 = ["e",]
+		toy_params	 = ["c",]
 		scheduler_periods = [None,]
+		frame_skip	 = [4,]
 		weights_dict = {"": None}
 
 		columns = [
 			"hand", "seed", "mean_distance", "std_distance",
-			"max_ctrl", "toys_path", "mean_distance", "std_distance"
+			"max_ctrl", "toys_path", "mean_distance", "std_distance", "frame_skip"
 		]
 
 	else:
@@ -279,13 +281,14 @@ def main():
 
 		field_params = ["l", "s"]
 		noise_params = ["d", "c"]
-		toy_params	 = ["e", "n"]
+		toy_params	 = ["c", "n"]
+		frame_skip	 = [4,]
 		scheduler_periods = [0.25,] #[0.25, 1]
 		max_ctrl = [None,]
 		# Pre-allocate the DataFrame
 		columns = [
 			"hand", "seed", "mean_distance", "std_distance",
-			"weights", "field_params", "noise_params",
+			"weights", "field_params", "noise_params", "frame_skip",
 			"scheduler_periods", "toys_path", "mean_distance", "std_distance",
 			"mean_tgt_hand_distance", "std_tgt_hand_distance", "mean_tgt_head_distance",
 			"std_tgt_head_distance"
@@ -295,7 +298,7 @@ def main():
 	os.makedirs(plotpath, exist_ok=True)
 
 	scene_params = SceneParams()
-	scene_params.seed = range(42, 48)
+	scene_params.seed = range(0,5) #range(42, 48)
 
 	# Calculate the total number of rows
 	total_rows = (
@@ -306,6 +309,7 @@ def main():
 		len(toy_params) *
 		len(scene_params.seed) *
 		len(max_ctrl) *
+		len(frame_skip) *
 		2  # For "left_hand" and "right_hand"
 	)
 
@@ -314,7 +318,7 @@ def main():
 	# Fill the DataFrame
 	row_idx = 0
 	with tqdm(total=total_rows, desc="Iterating Scenes") as pbar:
-		for wname, _fp, _np, _sp, _tp, _mc in product(weights_dict.keys(), field_params, noise_params, scheduler_periods, toy_params, max_ctrl):
+		for wname, _fp, _np, _sp, _tp, _fs, _mc in product(weights_dict.keys(), field_params, noise_params, scheduler_periods, toy_params, frame_skip, max_ctrl):
 			
 			_w = weights_dict[wname]
 			
@@ -324,6 +328,7 @@ def main():
 			scene_params.noise_params = _np
 			scene_params.scheduler_period = _sp
 			scene_params.toys_path = _tp
+			scene_params.frame_skip = _fs
 			scene_params.max_ctrl = _mc
 
 			dists = get_mean_std(scene_params, scene_limit=None, plotpath=plotpath, step=10)
@@ -339,6 +344,7 @@ def main():
 							"noise_params": _np,
 							"scheduler_periods": _sp,
 							"toys_path": _tp,
+							"frame_skip": _fs
 						}
 					else:
 						d = {
@@ -346,6 +352,7 @@ def main():
 							"seed": seed,
 							"max_ctrl": _mc,
 							"toys_path": _tp,
+							"frame_skip": _fs
 						}
 
 					d.update(dists[s][hand])
@@ -357,9 +364,12 @@ def main():
 	# Save the DataFrame to a CSV file
 	respath = os.path.join(os.getcwd(), "results")
 	os.makedirs(respath, exist_ok=True)
-	csv_path = os.path.join(respath, f"distances{'_rand' if is_rand else ''}_traj.csv")
+	csv_path = os.path.join(respath, f"distances{'_rand' if is_rand else ''}_traj_fs.csv")
 	dist_df.to_csv(csv_path, index=False)
 	print(f"Data saved to {csv_path}")
 
 if __name__ == "__main__":
+	from babybotreprise.utils import register_resolvers
+
+	register_resolvers()
 	main()
