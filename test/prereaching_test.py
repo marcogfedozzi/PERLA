@@ -101,11 +101,21 @@ def main(cfg: DictConfig):
 
 	logging.info("Starting simulation...")
 
-	if cfg.video.record:
+	_vr = cfg.video.record
+
+	if _vr:
+		if isinstance(_vr, bool):
+			_vr == "out"
+		assert _vr in ("left", "right", "out"), "unrecognized value for video.record, expected either a boolean or one of 'left', 'right' or 'out'" 
 		logging.info("Starting video recording...")
 		# Define the codec and create a VideoWriter object
+		if _vr == "out":
+			_w, _h = 500, 500
+		else:
+			_w, _h = env.vision.width["eye_"+_vr], env.vision.height["eye_"+_vr]
+		
 		fourcc = cv.VideoWriter_fourcc(*'mp4v')
-		out = cv.VideoWriter(os.path.join("videos", cfg.logging.name+".mp4"), fourcc, int(1/(env.dt*cfg.simulation.frame_skip)), (500, 500))
+		out = cv.VideoWriter(os.path.join("videos", cfg.logging.name+"_"+_vr+".mp4"), fourcc, int(1/(env.dt*cfg.simulation.frame_skip)), (_w, _h))
 
 	pbar = tqdm(total=cfg.simulation.n_steps, desc="Simulation Progress", unit="step")
 
@@ -139,13 +149,17 @@ def main(cfg: DictConfig):
 			plt.show(block=False)
 			plt.pause(1e-4)
 
-		if cfg.video.record and i > cfg.video.start_after and i < cfg.video.start_after + cfg.video.record_for:
-			img = env.render()
+		if _vr and i > cfg.video.start_after and i < cfg.video.start_after + cfg.video.record_for:
+			if _vr == "out":
+				img = env.render()
+			else:       
+				img = env.vision.get_cartesian_image(td["eye_"+_vr].numpy(), "eye_"+_vr)     
 			img_bgr = cv.cvtColor(img, cv.COLOR_RGB2BGR)
 			out.write(img_bgr)
 	
 		else:
 			env.render()
+		
 
 		pbar.update(1)
 
@@ -156,7 +170,7 @@ def main(cfg: DictConfig):
 	# Release the VideoWriter object
 	if cfg.video.record:
 		out.release()
-		logging.info(f"Video recording {cfg.logging.name} saved.")
+		logging.info(f"Video recording {cfg.logging.name}_{_vr} saved.")
 
 	pbar.close()
 
