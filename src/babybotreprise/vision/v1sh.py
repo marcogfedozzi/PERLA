@@ -12,7 +12,11 @@ from torch import nn
 
 from functools import partial
 from typing import Tuple
-from babybotreprise.vision.filters import ChromaFilter, OrientationFilter, MotionFilter, RecurrentSuppressionFilter, SoftmaxSaliencyFilter, SaliencyFilter
+from babybotreprise.vision.filters import (
+    ChromaFilter, OrientationFilter, MotionFilter, 
+    RecurrentSuppressionFilter, SoftmaxSaliencyFilter, 
+    SaliencyFilter, PeripheryMask
+)
 
 import logging
 
@@ -23,6 +27,7 @@ class V1SH(nn.Module):
                 motion:      MotionFilter,
                 recurrent_suppression: RecurrentSuppressionFilter,
                 saliency_suppression: SaliencyFilter,
+                periphery_mask: PeripheryMask,
                 downsample_iterations: int,
                 height: int, width: int,
                 padding_mode=None,
@@ -63,6 +68,9 @@ class V1SH(nn.Module):
 
         self.chroma_orientation_weight = chroma_orientation_weight
         self.orientation_motion_weight = orientation_motion_weight
+
+        # ---- Periphery Mask ---- #
+        self.periphery_mask = periphery_mask(img_size=(height, width), device=self.device, dtype=self.dtype)
 
         # ---- Padding ---- #
 
@@ -219,7 +227,7 @@ class V1SH(nn.Module):
         # NOTE: is the concat final image too big? Would it be better to
         # compute the maxima of each map keeping only the best one at each
         # given moment?
-
+        
         saliency_bank = torch.concat(
                 [center_crop(_img, (h,w)) for _img in (chroma_img, orientation_img, motion_img)],
                 dim=0) # [4+num_gabor, h, w]
@@ -325,6 +333,8 @@ class V1SH(nn.Module):
             #  and add it to the 
 
         superimg = superimg / (1+self.downsample_iterations)
+
+        superimg = self.periphery_mask(superimg) # potentially filter out the fovea
 
         self.previous_image = img.clone()
 

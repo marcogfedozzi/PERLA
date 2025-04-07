@@ -4,6 +4,7 @@ defaults:
   - motion: default
   - saliency_suppression: softmax
   - recurrent_suppression: default
+  - periphery_mask: logpolar
   - _self_
 
 _target_: babybotreprise.vision.V1SH

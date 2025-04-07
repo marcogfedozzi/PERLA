@@ -112,11 +112,13 @@ def main(cfg: DictConfig):
 		if _vr == "out":
 			_w, _h = 500, 500
 		else:
-			_w, _h = env.vision.width["eye_"+_vr], env.vision.height["eye_"+_vr]
-		
+			# _w, _h = env.vision.width["eye_"+_vr], env.vision.height["eye_"+_vr]
+			_h = env.vision.height["eye_"+_vr]
+			_w = _h
+
 		fourcc = cv.VideoWriter_fourcc(*'mp4v')
 		out = cv.VideoWriter(os.path.join("videos", cfg.logging.name+"_"+_vr+".mp4"), fourcc, int(1/(env.dt*cfg.simulation.frame_skip)), (_w, _h))
-
+		
 	pbar = tqdm(total=cfg.simulation.n_steps, desc="Simulation Progress", unit="step")
 
 	for i in range(cfg.simulation.n_steps):

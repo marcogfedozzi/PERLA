@@ -1,0 +1,5 @@
+_target_: babybotreprise.vision.filters.CartesianPeripheryMask
+_partial_: true
+
+inner_radius: 0.06
+outer_radius: 0.12
