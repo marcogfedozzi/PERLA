@@ -28,8 +28,8 @@ points:
     wait: [0,2]
     offset:
       _target_: babybotreprise.control.params.toys_path.MidPointR._Offset
-      min: [0.15,-0.05,-0.05]
-      max: [0.25,0.05,0.15]
+      min: [0.2,-0.05,-0.05]
+      max: [0.3,0.05,0.15]
     check_collision: true
 
   p3:

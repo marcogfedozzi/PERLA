@@ -105,14 +105,6 @@ def read_buffer(scene_name: str, is_rand: bool = False):
 
 	return buffer
 
-def _to_np(img: torch.Tensor | NDArray) -> NDArray:
-
-	if isinstance(img, np.ndarray):
-		return img
-	# consider batch dimension as channels
-	return torch.permute(img.view((-1, *img.shape[-2:])), (1, 2, 0)).cpu().numpy()
-    
-
 def image_analysis(scene_params: SceneParams) -> Dict[str, np.ndarray]:
 
 	results = defaultdict(lambda : [None,] * len(scene_params.seed))
@@ -141,7 +133,7 @@ def image_analysis(scene_params: SceneParams) -> Dict[str, np.ndarray]:
 				for image in batch["eye_" + eye]:
 					image = image.numpy()
 
-					glcm_features = compute_glcm_features(image)
+					glcm_features = compute_glcm_features(image, [5])
 					results["entropy"][i].append(compute_image_entropy(image))
 					#results["color_hist_entropy"].append(compute_color_histogram_entropy(image))
 				
@@ -153,8 +145,8 @@ def image_analysis(scene_params: SceneParams) -> Dict[str, np.ndarray]:
 		
 
 	for k in results.keys():
-		results[k] = np.stack(results[k], axis=0)
-		results[k] = np.mean(results[k], axis=0)
+		results[k] = np.concatenate(results[k], axis=0)
+		#results[k] = np.mean(results[k], axis=0)
 	
 	buffer.empty()
 	del buffer
@@ -201,18 +193,22 @@ def compute_color_histogram_entropy(image):
 
 
 
-def plot_distributions(results_list, dataset_name_list):
+def plot_distributions(results: Dict[str, NDArray], dataset_name_list):
 	"""
 	Plot histograms for computed metrics.
 	"""
 	metrics = ["entropy", "contrast", "dissimilarity", "homogeneity", "energy"]
-	
+
 	fig = plt.figure(figsize=(18, 10))
 	for i, metric in enumerate(metrics, 1):
 		ax = fig.add_subplot(2, 3, i)
-		for res, name in zip(results_list, dataset_name_list):
-			# TODO: fixed binning depending on the metric
-			sns.histplot(res[metric], label=name, kde=True, alpha=0.5, ax=ax)
+
+		_m = np.min(results[metric])
+		_M = np.max(results[metric])
+		res = (results[metric] - _m) / (_M - _m)
+
+		for j, name in enumerate(dataset_name_list):
+			sns.histplot(res[j].squeeze(), label=name, binrange=(0, 1), bins=50, kde=True, alpha=0.5, ax=ax)
 
 		ax.set_title(metric)
 	
@@ -267,7 +263,7 @@ def main():
 	os.makedirs(plotpath, exist_ok=True)
 
 	scene_params = SceneParams()
-	scene_params.seed = range(0,6)
+	scene_params.seed = range(13,16)
 
 	# Calculate the total number of rows
 	total_rows = (
@@ -287,7 +283,9 @@ def main():
 	# Fill the DataFrame
 	row_idx = 0
 
-	results_list = []
+
+	results = {}
+
 
 	scene_names = []
 
@@ -307,13 +305,22 @@ def main():
 
 			_, scene_name = get_scene_name(**asdict(scene_params))
 			
+			out = image_analysis(scene_params)
 
-			results_list.append(image_analysis(scene_params))
+			if results == {}:
+				for k in out:
+					results[k] = [out[k],]
+
+			else:
+				for k in results:
+					results[k].append(out[k])
 			scene_names.append(scene_name)
 
 			pbar.update(len(scene_params.seed) * 2)
-	
-	plot_distributions(results_list, scene_names)
+	for k in results:
+		results[k] = np.stack(results[k], axis=0)
+
+	plot_distributions(results, scene_names)
 
 if __name__ == "__main__":
 	from babybotreprise.utils import register_resolvers

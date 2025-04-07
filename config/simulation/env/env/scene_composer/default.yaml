@@ -18,7 +18,7 @@ toy_template_asset_file: asset_toy_template.xml
 toy_template_body_file: body_toy_template.xml
 toy_area_frustum_deg: 30
 toy_distance_range: [0.5, 1.5]
-toy_scale_range: [0.015, 0.03]
+toy_scale_range: [0.02, 0.05]
 toy_z_max: 1.0
 
 init_mimo_pos: null # [0.0579584, -0.00157173, 0.0566738]

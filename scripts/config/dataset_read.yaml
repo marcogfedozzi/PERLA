@@ -17,13 +17,13 @@ download_nonlocal: false
 
 scene_params:
   is_rand: false
-  seed: 1
+  seed: 10
   weights: null
   fp: l
   np: d
   jp: d
   tp: c
-  fs: 1
+  fs: 4
   sp: 0.25
 
 hydra:

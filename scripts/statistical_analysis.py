@@ -48,7 +48,8 @@ def main():
     else:
         print("No missing values detected.")
 
-    metrics = ["mean_distance", "std_distance", "mean_tgt_hand_distance", "std_tgt_hand_distance", "mean_tgt_head_distance", "std_tgt_head_distance"]
+    metrics = ["mean_distance", "std_distance"] #, "mean_tgt_hand_distance", "std_tgt_hand_distance", "mean_tgt_head_distance", "std_tgt_head_distance"]
+
 
     # =============================================================================
     # 2. Preliminary Assumption Checks for ANOVA
@@ -77,7 +78,8 @@ def main():
     for metric in metrics:
         
         # Fit the mixed-effects models with a random intercept for 'seed'
-        mixed_model = smf.mixedlm(f"{metric} ~ hand + C(weights, Treatment(reference='attn')) + field_params + noise_params + scheduler_periods + toys_path", data=df, groups=df["seed"])
+        #mixed_model = smf.mixedlm(f"{metric} ~ hand + C(weights, Treatment(reference='attn')) + field_params + noise_params + scheduler_periods + toys_path", data=df, groups=df["seed"])
+        mixed_model = smf.ols(f"{metric} ~ hand + C(weights, Treatment(reference='attn')) + field_params + noise_params + scheduler_periods + toys_path", data=df)
         mixed_result = mixed_model.fit()
         
         print(f"\nMixed-Effects Model Summary for {metric}:")
