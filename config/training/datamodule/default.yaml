@@ -10,6 +10,7 @@ scene_params:
 
 val_scene_params:
   is_rand: ${datamodule.scene_params.is_rand}
+  prefix: ${datamodule.scene_params.prefix}
   seed: 44
   weights: ${datamodule.scene_params.weights}
   fp: ${datamodule.scene_params.fp}
@@ -21,6 +22,7 @@ val_scene_params:
 
 test_scene_params:
   is_rand: ${datamodule.scene_params.is_rand}
+  prefix: ${datamodule.scene_params.prefix}
   seed: 45
   weights: ${datamodule.scene_params.weights}
   fp: ${datamodule.scene_params.fp}

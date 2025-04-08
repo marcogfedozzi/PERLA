@@ -2,4 +2,4 @@
 
 simulation:
   frame_skip: 4
-  n_steps: ${eval:"12000 // ${simulation.frame_skip}"}
+  n_steps: 6000

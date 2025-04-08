@@ -3,4 +3,5 @@ defaults:
   - lr_monitor
   - checkpoint
   - progressbar
+  - loggenvideo
   - _self_

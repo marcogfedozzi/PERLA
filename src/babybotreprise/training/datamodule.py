@@ -87,13 +87,13 @@ class LitDataModule(pl.LightningDataModule):
 		self.steps_per_epoch = steps_per_epoch
 		self.prefetch = prefetch
 
-		self.scene_names        = bbr.utils.get_scene_name(**scene_params, datadir=self.datapath)[0]
-		self.val_scene_names	= bbr.utils.get_scene_name(**val_scene_params, datadir=self.datapath)[0] if val_scene_params is not None else None
-		self.test_scene_names   = bbr.utils.get_scene_name(**test_scene_params, datadir=self.datapath)[0]
+		self.scene_names, scene_pattern = bbr.utils.get_scene_name(**scene_params, datadir=self.datapath)
+		self.val_scene_names, val_pattern = bbr.utils.get_scene_name(**val_scene_params, datadir=self.datapath) if val_scene_params is not None else [None, None]
+		self.test_scene_names, test_pattern = bbr.utils.get_scene_name(**test_scene_params, datadir=self.datapath)
 
-		assert len(self.scene_names) > 0, "No scene names found"
-		assert self.val_scene_names is None or len(self.val_scene_names) > 0, "No validation scene names found"
-		assert len(self.test_scene_names) > 0, "No test scene names found"
+		assert len(self.scene_names) > 0, f"No scene names found for pattern {scene_pattern}"
+		assert self.val_scene_names is None or len(self.val_scene_names) > 0, f"No validation scene names found for pattern {val_pattern}"
+		assert len(self.test_scene_names) > 0, f"No test scene names found for pattern {test_pattern}"
 
 		if self.val_scene_names is None and self.train_val_split is not None:
 			logging.warning("Validation scene parameters were specified, together with a train-val split: the latter will be ignored.")

@@ -88,6 +88,7 @@ def get_scene_name(is_rand: bool = False,
 				   sp: float | None = None, scheduler_period: float | None = None,
 				   fs: int | None = None, frame_skip: int | None = None,
 				   mc: float | None = None, max_ctrl: float | None = None,
+				   prefix: str = "scene",
 				   datadir: str = "data"):
 	
 	if fp is None:
@@ -110,7 +111,7 @@ def get_scene_name(is_rand: bool = False,
 	if not os.path.isdir(dirpath):
 		return None, None
 
-	prefix = "randscene" if is_rand else "scene"
+	prefix = "randscene" if is_rand else prefix
 
 	outname = prefix
 

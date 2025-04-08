@@ -19,7 +19,6 @@ def main(cfg: DictConfig):
 	pl.seed_everything(cfg.seed)
 
 	transforms  = bbr.training.utils.instantiate_transforms(cfg.transforms)
-	callbacks   = bbr.training.utils.instantiate_callbacks(cfg.callbacks)
 
 	datamodule: pl.LightningDataModule  = hydra.utils.instantiate(cfg.datamodule, transforms=transforms)
 
@@ -29,7 +28,10 @@ def main(cfg: DictConfig):
 		if i == 3:
 			td = td[0]
 			break
-	callbacks.append(LogGeneratedVideoCallback(input_td=td, every_n_epochs=50))	 
+
+	callbacks   = bbr.training.utils.instantiate_callbacks(cfg.callbacks, input_td=td)
+
+	print(callbacks)
 
 	module:     _LitAutoencoder      = hydra.utils.instantiate(cfg.module)
 

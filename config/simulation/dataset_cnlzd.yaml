@@ -33,8 +33,8 @@ logging:
 hydra:
   sweeper:
     params:
-      simulation.seed: range(0,3)
-      env/env: no_toy_ctrl
+      simulation.seed: range(10,13)
+      env/env: default
       policy/module/prereaching/target_scheduler/weights: attn,rand,mixed,rand_multi
       policy/module/prereaching/noise_params: consistent,default
       policy/module/prereaching/field_params: lax,strong
