@@ -1,0 +1,14 @@
+defaults:
+  - dataset_cnlzd
+  - _self_
+  - override env/env: cartesian_vision
+  - override policy/module/prereaching/target_scheduler/attn_sched/v1sh/periphery_mask: cartesian
+
+logging:
+  prefix: scenecart
+
+
+hydra:
+  sweeper:
+    params:
+      env/env: cartesian_vision, cartesian_vision_no_toy_ctrl

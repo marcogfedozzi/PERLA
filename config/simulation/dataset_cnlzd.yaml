@@ -4,6 +4,9 @@ defaults:
   - override policy/module/prereaching/controller: smooth
   - override env/env/proprio_params: all
   - override policy/module/prereaching/target_scheduler/rand_sched: wide
+  - override env/env/toy_controller/toys_path: eye
+  - override policy/module/prereaching/target_scheduler/attn_sched/v1sh/periphery_mask: logpolar
+
 
 
 policy:
@@ -13,7 +16,7 @@ policy:
       controller:
         alpha: 0.5
       target_scheduler:
-        period: 0.25
+        period: 1
         attn_sched:
           dominant_eye: eye_left
 
@@ -33,9 +36,9 @@ logging:
 hydra:
   sweeper:
     params:
-      simulation.seed: range(13,16)
+      simulation.seed: range(0,6)
       env/env: default,no_toy_ctrl
-      policy/module/prereaching/target_scheduler/weights: attn,rand,mixed,rand_multi
+      policy/module/prereaching/target_scheduler/weights: attn,rand_multi #attn,rand,mixed,rand_multi
       policy/module/prereaching/noise_params: consistent,default
       policy/module/prereaching/field_params: lax,strong
       policy/module/prereaching/joint_ctrl_params: default
