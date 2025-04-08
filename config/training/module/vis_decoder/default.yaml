@@ -13,6 +13,8 @@ output_activation_fn:
   _target_: torch.nn.Tanh
   _partial_: True
 
+unflatten_size: ${tuple:8,2}
+
 conv_block:
   - _target_: torch.nn.ConvTranspose2d
     _partial_: True

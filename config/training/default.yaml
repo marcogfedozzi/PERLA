@@ -28,8 +28,8 @@ trainer:
   devices: -1
   num_nodes: 1
   #fast_dev_run: 100
-  min_epochs: 300 # 100
-  max_epochs: 300 # 1000
+  min_epochs: 100 # 100
+  max_epochs: 1000 # 1000
   enable_checkpointing: true
   check_val_every_n_epoch: 10
   log_every_n_steps: 25
@@ -41,7 +41,8 @@ datamodule:
     fp: null
     np: null
     fs: 4
-    tp: c
+    tp: e
+    sp: 1
   val_scene_params:
     seed: 14 #46
   test_scene_params:

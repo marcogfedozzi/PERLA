@@ -8,15 +8,15 @@ activation_fn:
   _target_: torch.nn.ReLU #GELU
   _partial_: True
 
-embedding_size: 256
+embedding_size: 128
 
 logger:
-  project: vis-singleconfig-fs
+  project: vis-split-fs
 
 hydra:
   sweeper:
     params:
-      seed: range(0,5)
+      seed: range(0,6)
       datamodule/scene_params/weights: attn,rand_multi #,mixed,rand_multi
       module.vis_encoder.embedding_size: ${embedding_size} #, 128
       #module.ppc_encoder.embedding_size: 64, 128

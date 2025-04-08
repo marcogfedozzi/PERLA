@@ -36,7 +36,7 @@ def instantiate_transforms(transform_cfg: DictConfig):
 	return T.Compose(*transforms)
 
 
-def instantiate_callbacks(callbacks_cfg: DictConfig) -> List[pl.Callback]:
+def instantiate_callbacks(callbacks_cfg: DictConfig, input_td: TensorDict) -> List[pl.Callback]:
 	"""Instantiates callbacks from config.
 
 	:param callbacks_cfg: A DictConfig object containing callback configurations.
@@ -54,7 +54,12 @@ def instantiate_callbacks(callbacks_cfg: DictConfig) -> List[pl.Callback]:
 	for _, cb_conf in callbacks_cfg.items():
 		if isinstance(cb_conf, DictConfig) and "_target_" in cb_conf:
 			logging.info(f"Instantiating callback <{cb_conf._target_}>")
-			callbacks.append(hydra.utils.instantiate(cb_conf))
+			kwargs = {}
+			
+			if "LogGeneratedVideoCallback" in cb_conf._target_:
+				kwargs["input_td"] = input_td
+
+			callbacks.append(hydra.utils.instantiate(cb_conf, **kwargs))
 
 	return callbacks
 

@@ -2,7 +2,7 @@ import torch
 
 from torch import nn
 
-from typing import List
+from typing import List, Tuple
 
 def _make_conv_blocks(channels: List[int], activation_fn: nn.Module, 
                       conv_block: nn.Module | List[nn.Module], 
@@ -81,19 +81,20 @@ class VisionEncoder(nn.Module):
 class VisionDecoder(nn.Module):
     def __init__(self, output_channels: int, embedding_size: int, hidden_channels: List[int], 
                  activation_fn: nn.Module, output_activation_fn: nn.Module, 
-                 conv_block: nn.Module | List[nn.Module], normalization: nn.Module = nn.Identity):
+                 conv_block: nn.Module | List[nn.Module], normalization: nn.Module = nn.Identity,
+                 unflatten_size: List | Tuple = (8, 2)):
         super().__init__()
 
         normalization = normalization if normalization is not None else nn.Identity
 
         act_fn = activation_fn
 
-        _first_c = embedding_size//4
+        _first_c = 4*embedding_size//(unflatten_size[0]*unflatten_size[1])
 
         channels = hidden_channels + [output_channels]
         layers = [
             nn.LazyLinear(embedding_size*4),
-            nn.Unflatten(1, (_first_c, 8, 2)),
+            nn.Unflatten(1, (_first_c, *unflatten_size)),
             nn.Conv2d(_first_c, hidden_channels[0], kernel_size=3, stride=1, padding=1) if _first_c != hidden_channels[0] else nn.Identity(),
             normalization(num_channels=hidden_channels[0]),
             act_fn(),

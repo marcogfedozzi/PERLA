@@ -1,0 +1,4 @@
+log_gen_video:
+  _target_: babybotreprise.training.callbacks.LogGeneratedVideoCallback
+  every_n_epochs: 50
+  unwrap_images: True

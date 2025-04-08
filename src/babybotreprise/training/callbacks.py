@@ -7,12 +7,14 @@ import cv2 as cv
 
 
 class LogGeneratedVideoCallback(pl.Callback):
-	def __init__(self, input_td, every_n_epochs=1):
+	def __init__(self, input_td, every_n_epochs=1, unwrap_images=True):
 		super().__init__()
 
 		self.input_td = input_td  # Images to reconstruct during training
 		# Only save those images every N epochs (otherwise tensorboard gets quite large)
 		self.every_n_epochs = every_n_epochs
+
+		self._process_img = self.unwrap_lp if unwrap_images else self._to_img
 
 	def on_train_epoch_end(self, trainer, pl_module):
 		if trainer.current_epoch % self.every_n_epochs == 0:
