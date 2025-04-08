@@ -1,6 +1,6 @@
 defaults:
   - _self_
-  - weights@scene_params.weights: attn
+  - weights@scene_params.weights: mixed
   - override hydra/launcher: joblib
 
 _convert_: partial
@@ -12,18 +12,18 @@ plot_params:
   start: 0
   step: 1000
 
-datadir: data
+datadir: data_local
 download_nonlocal: false
 
 scene_params:
   is_rand: false
-  seed: 10
+  seed: 0
   weights: null
   fp: l
   np: d
   jp: d
   tp: c
-  fs: 4
+  fs: 1
   sp: 0.25
 
 hydra:

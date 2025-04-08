@@ -62,8 +62,6 @@ def main(cfg: DictConfig):
 
 	# Load using the same replay buffer used for dumping
 
-
-
 	buffer: ReplayBuffer = hydra.utils.instantiate(cfg_env.buffer, batch_size=1)
 
 	is_tmpdir = False
@@ -92,19 +90,22 @@ def main(cfg: DictConfig):
 
 
 	# Create a figure and axes
-	fig, (ax1, ax2) = plt.subplots(1, 2)
+	fig, axes = plt.subplots(2, 2)
 	fig.suptitle("Frame 0")
 
 	func = partial(unwrap_lp, vision_params=dict(cfg_env.env.env.vision_params)) if cfg_env.env.env.vision_class==LogPolarVision else lambda x: x
 
 	# Initialize the two image plots
-	im1 = ax1.imshow(func(buffer["eye_left"][0], eye="eye_left"))
-	im2 = ax2.imshow(func(buffer["eye_right"][0], eye="eye_right"))
+	imgs = [[None, None], [None, None]]
+	for i, eye in enumerate(("eye_left_lp", "eye_right_lp")):
+		imgs[0][i] = axes[0, i].imshow(unwrap_lp(buffer[eye][0], eye, cfg_env.env.env.vision_params))
 
-	ax1.set_xticks([])
-	ax1.set_yticks([])
-	ax2.set_xticks([])
-	ax2.set_yticks([])
+	for i, eye in enumerate(("eye_left", "eye_right")):
+		imgs[1][i] = axes[1, i].imshow(buffer[eye][0].numpy())
+
+	for ax in axes.flatten():
+		ax.set_xticks([])
+		ax.set_yticks([])
 
 	fig.tight_layout()
 
@@ -113,11 +114,15 @@ def main(cfg: DictConfig):
 	def update(frame):
 		idx, batch = frame
 		pbar.update(buffer._batch_size)
-		im1.set_array(func(batch["eye_left"][0], eye="eye_left"))
-		im2.set_array(func(batch["eye_right"][0], eye="eye_right"))
+		for i, eye in enumerate(("eye_left_lp", "eye_right_lp")):
+			imgs[0][i].set_array(unwrap_lp(batch[eye][0], eye, cfg_env.env.env.vision_params))
+
+		for i, eye in enumerate(("eye_left", "eye_right")):
+			imgs[1][i].set_array(batch[eye][0].numpy())
+
 
 		fig.suptitle(f"Frame {idx}")
-		return [im1, im2]
+		return imgs
 	
 	os.makedirs(cfg.video.path, exist_ok=True)
 	ani = FuncAnimation(fig, update, frames=enumerate(buffer), interval=5*cfg.scene_params.fs)
