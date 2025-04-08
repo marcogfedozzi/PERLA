@@ -62,4 +62,3 @@ class ComputeDistanceTransform(torchrl.envs.transforms.Transform):
 
 		return tensordict
 	
-

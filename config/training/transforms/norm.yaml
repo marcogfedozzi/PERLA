@@ -1,0 +1,10 @@
+observation_norm:
+  _target_: torchrl.envs.transforms.ObservationNorm
+
+  loc: 0.5
+  scale: 0.5
+  standard_normal: true
+
+  in_keys:
+    - eye_left
+    - eye_right

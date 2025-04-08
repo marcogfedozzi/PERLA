@@ -1,6 +1,7 @@
 defaults:
   - select/targets@_here_
   - totensorimage
+  - norm
   - double2float/targets@_here_
   - extract_proprio/v1_all@_here_
   - rename/targets@_here_

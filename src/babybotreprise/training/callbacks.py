@@ -14,6 +14,7 @@ class LogGeneratedVideoCallback(pl.Callback):
 		# Only save those images every N epochs (otherwise tensorboard gets quite large)
 		self.every_n_epochs = every_n_epochs
 
+		self.unwrap_images = unwrap_images
 		self._process_img = self.unwrap_lp if unwrap_images else self._to_img
 
 	def on_train_epoch_end(self, trainer, pl_module):
@@ -29,6 +30,19 @@ class LogGeneratedVideoCallback(pl.Callback):
 
 				if input_td[("input",  k)].ndim == 4:
 
+					trainer.logger.log_text(key=f"Reconstruction {k}",
+							 columns=["img_min", "img_max", "img_mean", "img_std"],
+							 data=[[input_td[("input",  k)].min().item(),
+								   input_td[("input",  k)].max().item(),
+								   input_td[("input",  k)].mean().item(),
+								   input_td[("input",  k)].std().item()],
+								   [input_td[("output",  k)].min().item(),
+								   input_td[("output",  k)].max().item(),
+								   input_td[("output",  k)].mean().item(),
+								   input_td[("output",  k)].std().item()]],
+								   step=trainer.global_step)
+					
+
 					_in = self._to_img(input_td[("input",  k)])
 					_out = self._to_img(input_td[("output",  k)])
 
@@ -36,9 +50,10 @@ class LogGeneratedVideoCallback(pl.Callback):
 								videos=[_in, _out], 
 								step=trainer.global_step, fps=[10,10])
 					
-					trainer.logger.log_video(f"Unwrapped Reconstructions {k}", 
-								videos=[self.unwrap_lp(_in), self.unwrap_lp(_out)], 
-								step=trainer.global_step, fps=[10,10])
+					if self.unwrap_images:
+						trainer.logger.log_video(f"Unwrapped Reconstructions {k}", 
+									videos=[self.unwrap_lp(_in), self.unwrap_lp(_out)], 
+									step=trainer.global_step, fps=[10,10])
 					
 	def _to_img(self, imgs):
 		imgs = imgs.detach().cpu().numpy()

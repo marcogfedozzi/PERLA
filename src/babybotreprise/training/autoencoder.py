@@ -56,6 +56,7 @@ class _LitBinocularAutoencoder(_LitAutoencoder):
     def _compute_loss(self, x: TensorDict,):
         loss = 0
         for eye in ["left", "right"]:
+            
             loss += nn.functional.mse_loss(x[("output", "eye_"+eye)], x[("input", "eye_"+eye)]) / 2
 
         return loss
