@@ -14,16 +14,16 @@ plot_params:
 
 datadir: data_local
 download_nonlocal: false
-
+# scenelpc_s0_w08_005_01_005_0_fpl_jpd_npd_tpc_sp025_fs4
 scene_params:
-  is_rand: false
+  prefix: scenelpc
   seed: 0
   weights: null
   fp: l
   np: d
   jp: d
-  tp: c
-  fs: 1
+  tp: e
+  fs: 8
   sp: 0.25
 
 hydra:

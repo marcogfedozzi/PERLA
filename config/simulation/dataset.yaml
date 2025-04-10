@@ -5,7 +5,9 @@ defaults:
 
 simulation:
   n_steps: 12000
+  skip: 1
 
+overwrite: false
 
 dataset: 
   path: ${hydra:runtime.cwd}/data_local
@@ -18,7 +20,7 @@ buffer:
 
   storage:
     _target_: torchrl.data.LazyMemmapStorage
-    max_size: ${simulation.n_steps}
+    max_size: ${eval:"${simulation.n_steps} // ${simulation.skip}"}
   
   checkpointer:
     _target_: torchrl.data.NestedStorageCheckpointer

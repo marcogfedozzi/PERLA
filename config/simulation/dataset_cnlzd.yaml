@@ -33,9 +33,10 @@ logging:
 hydra:
   sweeper:
     params:
-      simulation.seed: range(10,13)
-      env/env: default
-      policy/module/prereaching/target_scheduler/weights: attn,rand,mixed,rand_multi
+      simulation.seed: range(0,6)
+      #env/env: default
+      policy.module.prereaching.target_scheduler.period: 0.25,1,5,10
+      policy/module/prereaching/target_scheduler/weights: attn,rand,rand_multi
       policy/module/prereaching/noise_params: consistent,default
       policy/module/prereaching/field_params: lax,strong
       policy/module/prereaching/joint_ctrl_params: default

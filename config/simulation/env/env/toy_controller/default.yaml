@@ -1,6 +1,6 @@
 defaults:
   - _self_
-  - toys_path: close
+  - toys_path: eye
 
 _target_: babybotreprise.control.mocap_traj_ctrl.AutonomousMocapControl
 _partial_: true
