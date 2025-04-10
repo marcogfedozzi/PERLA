@@ -8,6 +8,8 @@ video:
   writer: pillow
   path: videos/eyes
 
+# scenelpc_s0_w08_005_01_005_0_fpl_jpd_npd_tpc_sp025_fs4
+
 plot_params:
   start: 0
   step: 1000
