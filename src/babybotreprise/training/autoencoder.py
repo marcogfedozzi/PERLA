@@ -11,13 +11,16 @@ from babybotreprise.training.nets import VisionEncoder, VisionDecoder
 from torchrl.envs.transforms import CatTensors
 
 class _LitAutoencoder(pl.LightningModule):
-    def __init__(self, optimizer: torch.optim.Optimizer):
+    def __init__(self, optimizer: torch.optim.Optimizer, use_target=False):
         super().__init__()
 
         self.module = nn.Identity()
 
         self.save_hyperparameters({"optimizer": optimizer})
         self._optim = optimizer
+
+
+        self.tgt_key = "target" if use_target else "input"
 
     def forward(self, x: TensorDict):
 
@@ -48,7 +51,7 @@ class _LitAutoencoder(pl.LightningModule):
         return optimizer
 
     def _compute_loss(self, x: TensorDict):
-        loss = nn.functional.mse_loss(x[("output", "eye_"+self.dominant_eye)], x[("input", "eye_"+self.dominant_eye)])
+        loss = nn.functional.mse_loss(x[("output", "eye_"+self.dominant_eye)], x[(self.tgt_key, "eye_"+self.dominant_eye)])
         return loss
     
 class _LitBinocularAutoencoder(_LitAutoencoder):
@@ -56,13 +59,13 @@ class _LitBinocularAutoencoder(_LitAutoencoder):
     def _compute_loss(self, x: TensorDict,):
         loss = 0
         for eye in ["left", "right"]:
-            loss += nn.functional.mse_loss(x[("output", "eye_"+eye)], x[("input", "eye_"+eye)]) / 2
+            loss += nn.functional.mse_loss(x[("output", "eye_"+eye)], x[(self.tgt_key, "eye_"+eye)]) / 2
 
         return loss
 
 class _LitPVAutoencoder(_LitAutoencoder):
     def __init__(self, optimizer: torch.optim.Optimizer,
-                 relative_weight_vision: float = 0.5):
+                 relative_weight_vision: float = 0.5, use_target=False):
         super().__init__(optimizer=optimizer)
         self.save_hyperparameters({"optimizer": optimizer, "relative_weight_vision": relative_weight_vision})
 
@@ -72,6 +75,7 @@ class _LitPVAutoencoder(_LitAutoencoder):
 
         if self.alpha > 1:
             self.alpha = self.alpha / (1 + self.alpha)
+
         
 
     def _compute_loss(self, x: TensorDict):
@@ -79,9 +83,9 @@ class _LitPVAutoencoder(_LitAutoencoder):
         p_loss = 0
         
         for eye in ["left", "right"]:
-            v_loss += nn.functional.mse_loss(x[("output", "eye_"+eye)], x[("input", "eye_"+eye)]) / 2
+            v_loss += nn.functional.mse_loss(x[("output", "eye_"+eye)], x[(self.tgt_key, "eye_"+eye)]) / 2
 
-        p_loss =  nn.functional.mse_loss(x[("output", "qpos")], x[("input", "qpos")])
+        p_loss =  nn.functional.mse_loss(x[("output", "qpos")], x[(self.tgt_key, "qpos")])
 
         loss = self.alpha * v_loss + (1-self.alpha) * p_loss
 

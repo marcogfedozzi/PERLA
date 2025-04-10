@@ -2,5 +2,7 @@ select_transform:
   _target_: torchrl.envs.transforms.SelectTransform
 
   _args_:
-    - eye_left
-    - eye_right
+    - ${tuple:"input","eye_left"}
+    - ${tuple:"input","eye_right"}
+    - ${tuple:"target","eye_left"}
+    - ${tuple:"target","eye_right"}

@@ -11,6 +11,9 @@ defaults:
 dominant_eye: null
 seed: 42
 compile_model: true
+input_eye_suffix:   ${eyes_logpolar:true}
+target_eye_suffix:  ${eyes_logpolar:true}
+
 
 activation_fn:
   _target_: torch.nn.GELU
@@ -33,6 +36,8 @@ trainer:
   enable_checkpointing: true
   check_val_every_n_epoch: 10
   log_every_n_steps: 25
+  num_workers: 2
+  pin_memory: true
 
 datamodule:
   scene_params:

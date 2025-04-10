@@ -15,6 +15,7 @@ from lightning.pytorch.loggers import WandbLogger
 def main(cfg: DictConfig):
 
 	torch.set_float32_matmul_precision('medium')
+	torch.backends.cudnn.benchmark = True
 
 	pl.seed_everything(cfg.seed)
 
