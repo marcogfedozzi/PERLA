@@ -25,12 +25,11 @@ import os
 import logging
 from tqdm import tqdm
 import gc
-import ctypes
 
 import numpy as np
 
 
-from torchrl.data import TensorDictReplayBuffer, H5StorageCheckpointer
+from torchrl.data import TensorDictReplayBuffer
 from torchrl.collectors import SyncDataCollector
 from torchrl.envs import ExcludeTransform
 

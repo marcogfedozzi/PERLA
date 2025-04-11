@@ -1,0 +1,16 @@
+defaults:
+  - v1
+  - _self_
+  - override env/env/toy_controller/toys_path: none
+
+simulation:
+  n_pre_steps: 200
+
+env:
+  env:
+    scene_composer:
+      template_scene_file: mocap_template_scene.xml
+      output_scene_file: mocap_ctrl_scene.xml
+    
+    render_mode: human
+    is_toy_control_active: false
