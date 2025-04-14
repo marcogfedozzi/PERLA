@@ -4,6 +4,7 @@ old_models
 bbr-ae*
 
 ## Logs ##
+artifact*
 MUJOCO_LOG.TXT
 nohup*.out
 .cache

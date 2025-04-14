@@ -1,8 +1,14 @@
 defaults:
+  - rename/vistargets@_here_
+  - rename/visonly@_here_
+
   - select/targets@_here_
   - totensorimage
   - norm
   - double2float/targets@_here_
   - extract_proprio/v1_all@_here_
+
+  - rename/ppctargets@_here_
+
   - rename/targets@_here_
   - _self_

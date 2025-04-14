@@ -38,8 +38,13 @@ def set_logging(loglevel: str = "INFO"):
 
 	loglevel = getattr(logging, ll, None)
 
-	logging.getLogger().setLevel(loglevel)
+	logging.basicConfig(level=loglevel)
+
+	#logging.getLogger('root').setLevel(loglevel)
+
 	logging.getLogger().handlers[0].setFormatter(logging.Formatter('%(levelname)s:%(message)s'))
+
+	
 
 def make_env(cfg: omegaconf.DictConfig, **kwargs) -> MIMoToysEnv:
 	"""Create the environment using hydra utils."""
@@ -78,6 +83,7 @@ def register_resolvers():
 	OmegaConf.register_new_resolver("tuple", lambda *args: tuple(args))
 	OmegaConf.register_new_resolver("flatten", lambda: lambda x: x.reshape(-1))
 	OmegaConf.register_new_resolver("eval", eval)
+	OmegaConf.register_new_resolver("eyes_logpolar", lambda eyes_lp: "_lp" if eyes_lp else "")
 
 def get_scene_name(is_rand: bool = False, 
 				   seed:  Tuple[int, int] | List[int] | int | None = None, weights: List | None = None,

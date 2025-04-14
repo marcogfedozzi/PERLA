@@ -1,6 +1,6 @@
 defaults:
   - _self_
-  - weights@scene_params.weights: attn
+  - weights@scene_params.weights: mixed
   - override hydra/launcher: joblib
 
 _convert_: partial
@@ -8,22 +8,24 @@ video:
   writer: pillow
   path: videos/eyes
 
+# scenelpc_s0_w08_005_01_005_0_fpl_jpd_npd_tpc_sp025_fs4
+
 plot_params:
   start: 0
   step: 1000
 
-datadir: data
+datadir: data_local
 download_nonlocal: false
-
+# scenelpc_s0_w08_005_01_005_0_fpl_jpd_npd_tpc_sp025_fs4
 scene_params:
-  is_rand: false
-  seed: 10
+  prefix: scenelpc
+  seed: 0
   weights: null
   fp: l
   np: d
   jp: d
-  tp: c
-  fs: 4
+  tp: e
+  fs: 8
   sp: 0.25
 
 hydra:
