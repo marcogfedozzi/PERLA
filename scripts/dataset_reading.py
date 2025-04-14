@@ -88,6 +88,8 @@ def main(cfg: DictConfig):
 	buffer.set_sampler(SamplerWithoutReplacement(drop_last=True, shuffle=False))
 	buffer._batch_size = 1
 
+	print(f"Buffer size: {len(buffer)}")
+
 
 	# Create a figure and axes
 	fig, axes = plt.subplots(2, 2)

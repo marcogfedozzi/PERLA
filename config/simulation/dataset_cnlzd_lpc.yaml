@@ -5,3 +5,9 @@ defaults:
 
 logging:
   prefix: scenelpc
+
+
+hydra:
+  sweeper:
+    params:
+      simulation.seed: range(0,6)
