@@ -4,6 +4,9 @@ defaults:
   - override policy/module/prereaching/controller: smooth
   - override env/env/proprio_params: all
   - override policy/module/prereaching/target_scheduler/rand_sched: wide
+  - override env/env/toy_controller/toys_path: eye
+  - override policy/module/prereaching/target_scheduler/attn_sched/v1sh/periphery_mask: logpolar
+
 
 
 policy:
@@ -13,7 +16,7 @@ policy:
       controller:
         alpha: 0.5
       target_scheduler:
-        period: 0.25
+        period: 1
         attn_sched:
           dominant_eye: eye_left
 

@@ -1,7 +1,7 @@
 defaults:
   - trainer: default
   - datamodule: default
-  - module: proprio_stackedbinocular
+  - module: proprio_binocular
   - transforms: ae #default
   - callbacks: default
   - logger: wandb
@@ -22,10 +22,10 @@ activation_fn:
   _target_: torch.nn.GELU
   _partial_: True
 
-embedding_size: 128
+embedding_size: 256
 
 logger:
-  project: ppcvis-all-fs
+  project: ppcvis-split-all-fs-largeds
 
 
 trainer:
@@ -45,16 +45,16 @@ trainer:
 datamodule:
   scene_params:
     is_rand: false
-    seed:  [0,1,2,3] #[42, 43, 44, 45]
+    seed:  [10,11] #[42, 43, 44, 45]
     fp: null
     np: null
     fs: 4
     tp: e
     sp: 1
   val_scene_params:
-    seed: 4 #46
+    seed: 14 #46
   test_scene_params:
-    seed: 5 #47
+    seed: 15 #47
   datapath:  ${hydra:runtime.cwd}/data
   batch_size: 2048
 
@@ -66,7 +66,7 @@ hydra:
   sweeper:
     params:
       seed: range(0,5)
-      datamodule/scene_params/weights: attn #,rand_multi #,mixed,rand_multi
+      datamodule/scene_params/weights: attn,rand_multi #,mixed,rand_multi
       module.vis_encoder.embedding_size: ${embedding_size} #, 128
       #module.ppc_encoder.embedding_size: 64, 128
       #datamodule.scene_params.np: c,d
