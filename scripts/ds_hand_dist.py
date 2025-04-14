@@ -196,8 +196,6 @@ def make_graph(scene_params: SceneParams, scene_limit: int | None = None, plotpa
 		for k in dists.keys():
 			dists[k].append(d[k])
 
-	print(f"Number of scenes: {i+1}")
-
 	dists = {k: np.stack(dists[k], axis=0)[:,skip:] for k in dists.keys()}
 
 	tot_v = []

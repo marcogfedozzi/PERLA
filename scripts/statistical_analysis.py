@@ -124,7 +124,11 @@ def main():
     
     else:
         combined_df = df
-        weights_order = CategoricalDtype(categories=["attn", "mixed", "rand", "rand_dsjnt"], ordered=True)
+        #weights_order = CategoricalDtype(categories=["attn", "mixed", "rand", "rand_dsjnt"], ordered=True)
+        weights_order = CategoricalDtype(categories=["attn", "rand", "rand_dsjnt"], ordered=True)
+
+    #combined_df = combined_df[combined_df["scheduler_periods"] == 1]
+    combined_df = combined_df[combined_df["field_params"] == "s"]
 
 
     significant_pairs = {}
@@ -149,22 +153,28 @@ def main():
     # NOTE: doing this before tukey messes up the order of the categorical keys
     combined_df["weights"] = combined_df["weights"].astype(weights_order)
 
-    fig, axes = plt.subplots(len(metrics)//2, 2, figsize=(32, 16))
+    fig, axes = plt.subplots(len(metrics)//2, 2, figsize=(64, 8))
 
     axes = axes.flatten()
 
-    labels = ["Canalizing", "Mixed", "Random", "Random Disjoint"]
+    labels = ["Canalizing", "Random", "Random Disjoint"]
     if read_rand:
         labels.append("Motor")
-
-    for ax, metric in zip(axes, metrics):
-        sns.violinplot(x="weights", y=metric, data=combined_df, ax=ax, palette="Blues", inner="quart", saturation=0.7, split=False)
+    
+    for i, (ax, metric) in enumerate(zip(axes, metrics)):
+        sns.violinplot(x="weights", y=metric, orient="v", data=combined_df, ax=ax, palette="Blues", inner="quart", saturation=0.7, split=False)
         ax.set_xticks(range(len(combined_df["weights"].cat.categories)))
-        ax.set_xticklabels(labels, rotation=45, ha="right")
+
+        if i >= len(metrics)-2:
+            ax.set_xlabel("Babbling Type", labelpad=10)
+
+            ax.set_xticklabels(labels, rotation=45, ha="right")
+        else:
+
+            ax.set_xticklabels(["a", "b", "c"], rotation=45, ha="right")
         #sns.boxplot(x="weights", y="mean_distance", data=combined_df, ax=ax, palette="Blues")
-        ax.set_title("Effect of Target Type on Mean Distance")
-        ax.set_ylabel(metric)
-        ax.set_xlabel("Target Type", labelpad=10)
+        #ax.set_title("Effect of Babbling Type on Mean Distance")
+        ax.set_ylabel(metric+" (m)")
 
         # Remove the box around the axes
         ax.spines["top"].set_visible(False)
@@ -208,10 +218,8 @@ def main():
             ax.plot([x1, x1, x2, x2], [y, y + h, y + h, y], lw=1.5, c="#212121")
             ax.text((x1 + x2) * 0.5, y + h, "ns", ha="center", va="bottom", color="#212121", fontweight="semibold", fontsize=18)
 
-    plt.tight_layout()
+    #plt.tight_layout()
     plt.show()
-
-    print("plot?")
 
 
 if __name__ == "__main__":
