@@ -1,0 +1,13 @@
+defaults:
+  - dataset_cnlzd
+  - _self_
+  - override env/env: lpc_vision
+
+logging:
+  prefix: scenelpc
+
+
+hydra:
+  sweeper:
+    params:
+      simulation.seed: range(0,6)

@@ -8,23 +8,25 @@ video:
   writer: pillow
   path: videos/eyes
 
+# scenelpc_s0_w08_005_01_005_0_fpl_jpd_npd_tpc_sp025_fs4
+
 plot_params:
   start: 0
   step: 1000
 
 datadir: data
 download_nonlocal: false
-
+# scenelpc_s0_w08_005_01_005_0_fpl_jpd_npd_tpc_sp025_fs4
 scene_params:
-  is_rand: false
-  seed: 10
+  prefix: scenelpc
+  seed: 0
   weights: null
   fp: l
   np: d
   jp: d
-  tp: c
-  fs: 4
-  sp: 0.25
+  tp: e
+  fs: 10
+  sp: 5
 
 hydra:
   sweeper:

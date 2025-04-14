@@ -1,11 +1,15 @@
 {
     "files.exclude": {
         "data": true,
-        "data_local": true
+        "data_local": true,
+        "models": true,
+        "old_models": true
     },
     "files.watcherExclude": {
         "data": true,
-        "data_local": true
+        "data_local": true,
+        "models": true,
+        "old_models": true
     },
     "python.analysis.exclude": [
         "**/__pycache__",
@@ -19,7 +23,11 @@
         "./videos",
         "./videos_local",
         "./plots",
-        "./plots_local"
+        "./plots_local",
+        "./models",
+        "./old_models",
+        "./outputs",
+        "./results"
     ],
     "python.analysis.ignore": [
         "**/__pycache__",
@@ -33,7 +41,11 @@
         "./videos",
         "./videos_local",
         "./plots",
-        "./plots_local"
+        "./plots_local",
+        "./models",
+        "./old_models",
+        "./outputs",
+        "./results"
     ],
     "python.analysis.diagnosticSeverityOverrides": {
         "reportShadowedImports": false

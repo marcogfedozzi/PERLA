@@ -65,6 +65,11 @@ def main(cfg: DictConfig):
 
 	run_dir_name =  cfg.logging.name
 	dirpath = os.path.join(cfg.dataset.path, run_dir_name)
+
+	if not(cfg.overwrite) and os.path.exists(dirpath):
+		logging.warning(f"Directory {dirpath} already exists, skipping this run. Use 'overwrite=true' to overwrite it.")
+		return
+
 	#os.makedirs(dirpath, exist_ok=False)
 
 	aux_path = os.path.join(dirpath, "aux_data.pt")
@@ -123,8 +128,9 @@ def main(cfg: DictConfig):
 		
 		for i, data in enumerate(collector):
 			pbar.update(data.numel())
-			buffer.extend(data)
-			buffer.dump(dumpdir)
+			buffer.extend(data[::cfg.simulation.skip])
+		
+		buffer.dump(dumpdir)
 		
 		if cfg.dataset.use_tempdir:
 			logging.info(f"Moving data from {dumpdir} to {dirpath}")
