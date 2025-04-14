@@ -32,6 +32,7 @@ from tqdm import tqdm
 from dataclasses import dataclass
 from typing import List, Optional,Dict
 from dataclasses import asdict
+from numpy.typing import NDArray
 
 import gc
 import pandas as pd
@@ -58,6 +59,7 @@ plt.rcParams.update({
 @dataclass
 class SceneParams:
 	is_rand: bool = False
+	prefix: str = "scene"
 	seed: Optional[List[int]] = None
 	weights: Optional[List[float]] = None
 	field_params: Optional[str] = None
@@ -82,7 +84,7 @@ def read_buffer(scene_name: str, is_rand: bool = False):
 
 	assert os.path.exists(scene_path), f"Directory {scene_path} does not exist"
 
-	batch_size = 10
+	batch_size = 3
 	buffer: ReplayBuffer = hydra.utils.instantiate(cfg.buffer)
 	try:
 		buffer.load(scene_path)
@@ -95,6 +97,23 @@ def read_buffer(scene_name: str, is_rand: bool = False):
 
 	return buffer
 
+def cleanup_quat(quat: torch.Tensor) -> NDArray:
+
+	quat = quat.numpy()
+
+	zero_indexes = np.where(np.sum(quat, axis=1) == 0)[0]
+
+	for i in zero_indexes:
+		if i > 0 and not i-1 in zero_indexes:
+			quat[i] = quat[i - 1]
+		elif i < len(quat) - 1 and not i+1 in zero_indexes:
+			quat[i] = quat[i + 1]
+		else:
+			quat[i] = np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32)
+	return quat
+
+	# quat[np.isclose(quat, np.zeros(4))] = 1.0
+
 def read_dist(scene_name: str, is_rand: bool = False):
 	buffer = read_buffer(scene_name, is_rand)
 	batch_size = buffer._batch_size
@@ -105,6 +124,8 @@ def read_dist(scene_name: str, is_rand: bool = False):
 	eef_hand_dists = {k: np.zeros((len(buffer)), dtype=np.float32) for k in ("left_hand", "right_hand")}
 
 
+	t = np.asarray([1, 0, 0], dtype=np.float32)
+
 	for i, batch in enumerate(buffer):
 		if i == 0:
 			batch["eef"][0] = batch["eef"][1] # first element has uninitialized values
@@ -112,15 +133,18 @@ def read_dist(scene_name: str, is_rand: bool = False):
 		for k in ("left", "right"):
 			p1 = batch["eef", k+"_eye", "xpos"]
 			p1_xquat = batch["eef", k+"_eye", "xquat"]
+
+			p1_xquat = cleanup_quat(p1_xquat)
+
 			try:
 				p1_xmat = R.from_quat(me_utils.quat_wfirst_b(p1_xquat)).as_matrix()
 				t = p1_xmat[..., 0]
 			except ValueError:
-				logging.warning(f"Invalid quaternion for {k}_eye in scene {scene_name} at index {i}. Using previous value for t")
+				logging.warning(f"Invalid quaternion {p1_xquat} for {k}_eye in scene {scene_name} at index {i}. Using previous value for t")
 				
 			p0 = batch["eef", k+"_hand", "xpos"]
 			dists[k+"_hand"][i*batch_size:(i+1)*batch_size] = np.ndarray.astype(bbr.reflexes.utils.get_line_distance(p0, p1, t_line=t), np.float32)
-			eef_hand_dists[k+"_hand"][i*batch_size:(i+1)*batch_size] = batch["eef", k+"_hand", "xpos"]
+			eef_hand_dists[k+"_hand"][i*batch_size:(i+1)*batch_size] = np.linalg.norm(batch["eef", k+"_hand", "xpos"])
 
 			if not is_rand:
 				tgt_hand_dists[k+"_hand"][i*batch_size:(i+1)*batch_size] = np.linalg.norm(batch["targets", "head", "xpos"] - batch["eef", k+"_hand", "xpos"])
@@ -223,7 +247,7 @@ def get_mean_std(scene_params: SceneParams, scene_limit: int | None = None, plot
 		_sparams = deepcopy(scene_params)
 		_sparams.seed = seed
 
-		scene_name, _ = get_scene_name(**asdict(_sparams))
+		scene_name, scene_pattern = get_scene_name(**asdict(_sparams))
 
 		assert len(scene_name) == 1, f"More than one scene found for seed {seed}: {scene_name}"
 		scene_name = scene_name[0]
@@ -241,8 +265,8 @@ def get_mean_std(scene_params: SceneParams, scene_limit: int | None = None, plot
 		for k in _data.keys():
 			_data[k]["mean_distance"] = d[k].mean()
 			_data[k]["std_distance"] = d[k].std()
-			_data[k]["mean_eef_xpos"] = eef_xpos[k].mean()
-			_data[k]["std_eef_xpos"] = eef_xpos[k].std()
+			_data[k]["mean_hand_orig_distance"] = eef_xpos[k].mean()
+			_data[k]["std_hand_orig_distance"] = eef_xpos[k].std()
 			if not _sparams.is_rand:
 				_data[k]["mean_tgt_hand_distance"] = tgt_hand_d[k].mean()
 				_data[k]["std_tgt_hand_distance"] = tgt_hand_d[k].std()
@@ -258,7 +282,7 @@ def get_mean_std(scene_params: SceneParams, scene_limit: int | None = None, plot
 
 def main():
 
-	is_rand = True
+	is_rand = False
 
 	if is_rand:
 		max_ctrl = [1,]
@@ -266,7 +290,7 @@ def main():
 		noise_params = [None,]
 		toy_params	 = ["c",]
 		scheduler_periods = [None,]
-		frame_skip	 = [4,]
+		frame_skip	 = [10,]
 		weights_dict = {"": None}
 
 		columns = [
@@ -281,14 +305,14 @@ def main():
 			"attn": [1, 0, 0, 0, 0],
 			"rand": [0, 1, 0, 0, 0],
 			"rand_dsjnt": [0, 0, 1, 0, 0],
-			"mixed": [0.8, 0.05, 0.1, 0.05, 0]
+			#"mixed": [0.8, 0.05, 0.1, 0.05, 0]
 		}
 
 		field_params = ["l", "s"]
 		noise_params = ["d", "c"]
-		toy_params	 = ["c", "n"]
-		frame_skip	 = [4,]
-		scheduler_periods = [0.25,] #[0.25, 1]
+		toy_params	 = ["e",]
+		frame_skip	 = [10,]
+		scheduler_periods = [0.25,1,5,10] #[0.25, 1]
 		max_ctrl = [None,]
 		# Pre-allocate the DataFrame
 		columns = [
@@ -296,14 +320,15 @@ def main():
 			"weights", "field_params", "noise_params", "frame_skip",
 			"scheduler_periods", "toys_path", "mean_distance", "std_distance",
 			"mean_tgt_hand_distance", "std_tgt_hand_distance", "mean_tgt_head_distance",
-			"std_tgt_head_distance", "hand_xpos"
+			"std_tgt_head_distance", "mean_hand_orig_distance", "std_hand_orig_distance"
 		]
 
 	plotpath = os.path.join(os.getcwd(), "plots_local", "fr_dist")
 	os.makedirs(plotpath, exist_ok=True)
 
 	scene_params = SceneParams()
-	scene_params.seed = range(0,5) #range(42, 48)
+	scene_params.seed = range(0,6) #range(42, 48)
+	scene_params.prefix = "scenelpc"
 
 	# Calculate the total number of rows
 	total_rows = (
@@ -369,7 +394,7 @@ def main():
 	# Save the DataFrame to a CSV file
 	respath = os.path.join(os.getcwd(), "results")
 	os.makedirs(respath, exist_ok=True)
-	csv_path = os.path.join(respath, f"distances{'_rand' if is_rand else ''}_traj_fs.csv")
+	csv_path = os.path.join(respath, f"distances_{scene_params.prefix}_traj_fs.csv")
 	dist_df.to_csv(csv_path, index=False)
 	print(f"Data saved to {csv_path}")
 

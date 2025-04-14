@@ -7,6 +7,7 @@ from statsmodels.stats.multicomp import pairwise_tukeyhsd
 import os
 import seaborn as sns
 import matplotlib.pyplot as plt
+from pandas.api.types import CategoricalDtype
 from itertools import combinations
 
 #plt.rcParams["font.weight"] = "bold"
@@ -35,7 +36,8 @@ def main():
     # =============================================================================
 
     # Load the dataset
-    df = pd.read_csv(os.path.join(os.getcwd(),"results/distances_traj_fs.csv"))
+    prefix = "scenelpc"
+    df = pd.read_csv(os.path.join(os.getcwd(), f"results/distances{prefix}_traj_fs.csv"), index_col=False)
 
     # Convert variables to appropriate types:
     # 'hand' is categorical (left or right) and the simulation seed is treated separately.
@@ -43,12 +45,17 @@ def main():
         df[var] = df[var].astype("category")
 
     # Check for missing values.
+
+    # Print the lines where null values are present
+    print("Rows with missing values:")
+    print(df[df.isnull().any(axis=1)])
+
     if df.isnull().values.any():
         raise ValueError("Missing values detected. Please handle them before proceeding.")
     else:
         print("No missing values detected.")
 
-    metrics = ["mean_distance", "std_distance"] #, "mean_tgt_hand_distance", "std_tgt_hand_distance", "mean_tgt_head_distance", "std_tgt_head_distance"]
+    metrics = ["mean_distance", "std_distance", "mean_tgt_hand_distance", "std_tgt_hand_distance", "mean_tgt_head_distance", "std_tgt_head_distance"]
 
 
     # =============================================================================
@@ -78,8 +85,8 @@ def main():
     for metric in metrics:
         
         # Fit the mixed-effects models with a random intercept for 'seed'
-        #mixed_model = smf.mixedlm(f"{metric} ~ hand + C(weights, Treatment(reference='attn')) + field_params + noise_params + scheduler_periods + toys_path", data=df, groups=df["seed"])
-        mixed_model = smf.ols(f"{metric} ~ hand + C(weights, Treatment(reference='attn')) + field_params + noise_params + scheduler_periods + toys_path", data=df)
+        mixed_model = smf.mixedlm(f"{metric} ~ hand + C(weights, Treatment(reference='attn')) + field_params + noise_params + scheduler_periods + toys_path", data=df, groups=df["seed"])
+        #mixed_model = smf.ols(f"{metric} ~ hand + C(weights, Treatment(reference='attn')) + field_params + noise_params + scheduler_periods + toys_path", data=df)
         mixed_result = mixed_model.fit()
         
         print(f"\nMixed-Effects Model Summary for {metric}:")
@@ -97,7 +104,7 @@ def main():
     # =============================================================================
     # 4. Tukey's HSD Post-Hoc Test
     # =============================================================================
-    read_rand = True
+    read_rand = False
     print("Tukey for ", metric)
     if read_rand:
 
@@ -108,7 +115,6 @@ def main():
         combined_df = pd.concat([df[["mean_distance", "std_distance", "hand", "weights", "seed"]],
                                 df_rand[["mean_distance", "hand", "weights", "seed"]]])
 
-        from pandas.api.types import CategoricalDtype
 
         # Define the custom order for the weights categories
         weights_order = CategoricalDtype(categories=["attn", "mixed", "rand", "rand_dsjnt", "babbling"], ordered=True)
@@ -118,6 +124,7 @@ def main():
     
     else:
         combined_df = df
+        weights_order = CategoricalDtype(categories=["attn", "mixed", "rand", "rand_dsjnt"], ordered=True)
 
 
     significant_pairs = {}
@@ -125,7 +132,7 @@ def main():
 
     non_significant_pairs = {}
     significant_pairs = {}
-    for metric in ["mean_distance", "std_distance"]:
+    for metric in metrics:
         tukey = pairwise_tukeyhsd(combined_df[metric], combined_df["weights"])
         print(tukey)
 
@@ -134,7 +141,7 @@ def main():
         non_significant_pairs[metric] = [(a, b) for (a, b), p in zip(combinations(combined_df["weights"].cat.categories, 2), tukey.pvalues) if p >= 0.05]
 
 
-    
+
     # =============================================================================
     # 5. Visualization with Statistical Significance Annotations
     # =============================================================================
@@ -142,73 +149,69 @@ def main():
     # NOTE: doing this before tukey messes up the order of the categorical keys
     combined_df["weights"] = combined_df["weights"].astype(weights_order)
 
-    fig, ax = plt.subplots(1, 1, figsize=(10, 8))
+    fig, axes = plt.subplots(len(metrics)//2, 2, figsize=(32, 16))
 
-    sns.violinplot(x="weights", y="mean_distance", data=combined_df, ax=ax, palette="Blues", inner="quart", saturation=0.7, split=False)
-    ax.set_xticks(range(len(combined_df["weights"].cat.categories)))
-    ax.set_xticklabels(["Canalizing", "Mixed", "Random", "Random Disjoint", "Motor"], rotation=45, ha="right")
-    #sns.boxplot(x="weights", y="mean_distance", data=combined_df, ax=ax, palette="Blues")
-    ax.set_title("Effect of Target Type on Mean Distance")
-    ax.set_ylabel("Mean Distance")
-    ax.set_xlabel("Target Type", labelpad=10)
+    axes = axes.flatten()
 
-    # Remove the box around the axes
-    ax.spines["top"].set_visible(False)
-    ax.spines["right"].set_visible(False)
-    # Add more space between labels and spines
-    ax.spines["left"].set_position(("outward", 5))
-    ax.spines["bottom"].set_position(("outward", 1))
+    labels = ["Canalizing", "Mixed", "Random", "Random Disjoint"]
+    if read_rand:
+        labels.append("Motor")
 
-    # Add more space between title and axes
-    ax.title.set_position([0.5, 1.05])
-    ax.spines["bottom"].set_visible(False)
+    for ax, metric in zip(axes, metrics):
+        sns.violinplot(x="weights", y=metric, data=combined_df, ax=ax, palette="Blues", inner="quart", saturation=0.7, split=False)
+        ax.set_xticks(range(len(combined_df["weights"].cat.categories)))
+        ax.set_xticklabels(labels, rotation=45, ha="right")
+        #sns.boxplot(x="weights", y="mean_distance", data=combined_df, ax=ax, palette="Blues")
+        ax.set_title("Effect of Target Type on Mean Distance")
+        ax.set_ylabel(metric)
+        ax.set_xlabel("Target Type", labelpad=10)
 
-    print(non_significant_pairs)
+        # Remove the box around the axes
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+        # Add more space between labels and spines
+        ax.spines["left"].set_position(("outward", 5))
+        ax.spines["bottom"].set_position(("outward", 1))
 
-    xoffset = 0.01 #0.05
+        # Add more space between title and axes
+        ax.title.set_position([0.5, 1.05])
+        ax.spines["bottom"].set_visible(False)
 
-    layers = []
+        xoffset = 0.01 #0.05
 
-    # Add statistical significance annotations
-    for i, (group1, group2) in enumerate(non_significant_pairs["mean_distance"]):
-        
-        x1, x2 = combined_df["weights"].cat.categories.get_loc(group1), combined_df["weights"].cat.categories.get_loc(group2)
-        x1, x2 = sorted([x1, x2])
-        x1, x2 = x1 + xoffset, x2 - xoffset
+        layers = []
 
-        freespot = False
-        l = 0
-        for seq in layers:
-            freespot = True
-            for b, block in enumerate(seq):
-                if (x1 > block[0] and x1 < block[1]) or (x2 > block[0] and x2 < block[1]):
-                    freespot = False
-                    break
-                """
-                if x1 > block[1]:
+        # Add statistical significance annotations
+        for i, (group1, group2) in enumerate(non_significant_pairs[metric]):
+            
+            x1, x2 = combined_df["weights"].cat.categories.get_loc(group1), combined_df["weights"].cat.categories.get_loc(group2)
+            x1, x2 = sorted([x1, x2])
+            x1, x2 = x1 + xoffset, x2 - xoffset
+
+            freespot = False
+            l = 0
+            for seq in layers:
+                freespot = True
+                for b, block in enumerate(seq):
+                    if (x1 > block[0] and x1 < block[1]) or (x2 > block[0] and x2 < block[1]):
+                        freespot = False
+                        break
+                if freespot:
                     seq.append((x1, x2))
-                    freespot = True
                     break
-                elif x2 < block[0]:
-                    seq.insert(b, (x1, x2))
-                    freespot = True
-                    break
-                """
-            if freespot:
-                seq.append((x1, x2))
-                break
-            l += 1
-        
-        print(layers)
-                
-        if not freespot:
-            layers.append([(x1, x2)])
-        y, h = combined_df["mean_distance"].max() + (l + 1) * 0.08, 0.02
-        ax.plot([x1, x1, x2, x2], [y, y + h, y + h, y], lw=1.5, c="#212121")
-        ax.text((x1 + x2) * 0.5, y + h, "ns", ha="center", va="bottom", color="#212121", fontweight="semibold", fontsize=18)
+                l += 1
+            
+                    
+            if not freespot:
+                layers.append([(x1, x2)])
+            y, h = combined_df[metric].max() + (l + 1) * 0.08, 0.02
+            ax.plot([x1, x1, x2, x2], [y, y + h, y + h, y], lw=1.5, c="#212121")
+            ax.text((x1 + x2) * 0.5, y + h, "ns", ha="center", va="bottom", color="#212121", fontweight="semibold", fontsize=18)
 
     plt.tight_layout()
     plt.show()
+
+    print("plot?")
 
 
 if __name__ == "__main__":
