@@ -17,18 +17,20 @@ plot_params:
 datadir: data
 
 scene_params:
+  prefix: scenelpc
   is_rand: false
-  seed: ${tuple:42,46}
+  seed: ${tuple:0,5}
   weights:
     - [1, 0, 0, 0, 0]
    # - [0.8, 0.05, 0.1, 0.05, 0]
    # - [0, 1, 0, 0, 0]
     - [0, 0, 1, 0, 0]
-  fp: null # l #s
-  np: null #d
+  fp: l # l #s
+  np: d #d
   jp: d
-  tp: null #e
-  sp: 0.25
+  tp: e
+  sp: 10 # 0.25
+  fs: 10
 
 hydra:
   sweeper:
