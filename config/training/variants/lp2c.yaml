@@ -1,0 +1,15 @@
+# @package _global_
+
+module:
+  use_target: true
+  vis_decoder:
+    unflatten_size: ${tuple:8,8}
+
+
+input_eyes_logpolar: true
+target_eyes_logpolar: false
+
+
+datamodule:
+  scene_params:
+    prefix: scenelpc

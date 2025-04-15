@@ -7,7 +7,7 @@ import cv2 as cv
 
 
 class LogGeneratedVideoCallback(pl.Callback):
-	def __init__(self, input_td, every_n_epochs=1, unwrap_images=True):
+	def __init__(self, input_td, every_n_epochs=1, unwrap_images=True, use_target=False):
 		super().__init__()
 
 		self.input_td = input_td  # Images to reconstruct during training
@@ -16,6 +16,8 @@ class LogGeneratedVideoCallback(pl.Callback):
 
 		self.unwrap_images = unwrap_images
 		self._process_img = self.unwrap_lp if unwrap_images else self._to_img
+
+		self.ref = "target" if use_target else "input"
 
 	def on_train_epoch_end(self, trainer, pl_module):
 		if trainer.current_epoch % self.every_n_epochs == 0:
@@ -28,14 +30,14 @@ class LogGeneratedVideoCallback(pl.Callback):
 
 			for k in input_td["output"].keys():
 
-				if input_td[("input",  k)].ndim == 4:
+				if input_td[(self.ref,  k)].ndim == 4:
 
 					trainer.logger.log_text(key=f"Reconstruction {k}",
 							 columns=["img_min", "img_max", "img_mean", "img_std"],
-							 data=[[input_td[("input",  k)].min().item(),
-								   input_td[("input",  k)].max().item(),
-								   input_td[("input",  k)].mean().item(),
-								   input_td[("input",  k)].std().item()],
+							 data=[[input_td[(self.ref,  k)].min().item(),
+								   input_td[(self.ref,  k)].max().item(),
+								   input_td[(self.ref,  k)].mean().item(),
+								   input_td[(self.ref,  k)].std().item()],
 								   [input_td[("output",  k)].min().item(),
 								   input_td[("output",  k)].max().item(),
 								   input_td[("output",  k)].mean().item(),
@@ -43,7 +45,7 @@ class LogGeneratedVideoCallback(pl.Callback):
 								   step=trainer.global_step)
 					
 
-					_in = self._to_img(input_td[("input",  k)])
+					_in = self._to_img(input_td[(self.ref,  k)])
 					_out = self._to_img(input_td[("output",  k)])
 
 					trainer.logger.log_video(f"Reconstructions {k}", 

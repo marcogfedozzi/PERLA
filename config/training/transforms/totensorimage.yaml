@@ -1,5 +1,6 @@
 to_tensor_image:
   _target_: torchrl.envs.transforms.ToTensorImage
+  _convert_: partial
 
   in_keys:
     - ${tuple:"input","eye_left"}
