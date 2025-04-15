@@ -12,7 +12,7 @@ FILES_TO_COPY="config src scripts hpc MIMo"
 # check the command line arguments:
 # if -d is passed, then add "data" to FILES_TO_COPY
 # if -m is passed, then add "dmbn-train.sif" to FILES_TO_COPY
-while getopts ":dm" opt; do
+while getopts ":dtc" opt; do
 	case ${opt} in
 		d )
 			FILES_TO_COPY="$FILES_TO_COPY data"
