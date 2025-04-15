@@ -23,9 +23,8 @@ From: nvidia/opengl:1.0-glvnd-runtime
     #     libegl1 libegl1:i386 \
     #     libgles2 libgles2:i386 && \
     # rm -rf /var/lib/apt/lists/*
-
     # Install necessary packages and dependencies
-    apt-get update && apt-get install -y python3.10 python3-pip
+    apt-get update && apt-get install -y libglfw3 libglew-dev libgl1-mesa-glx libosmesa6 python3.10 python3-pip
 
     # Install Python packages
     pip3 --no-cache-dir install \
