@@ -35,6 +35,7 @@ dependencies:
     - trimesh==4.1.3
     - scikit-image==0.25.2
     - git+https://github.com/marcogfedozzi/MIMo.git
+    # - lpips==0.1.4 # optional
 
 # WARN: pytorch was installed via pip instead of Conda as conda won't be officially supported for the shipment of newer versions of torchrl
 #      Furthermore, tensordict and torchrl are already available only via pip and installing torchl from Conda causes conflicts with the pip installed versions of the latters.

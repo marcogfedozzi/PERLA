@@ -3,5 +3,6 @@ defaults:
   - rename/visonly@_here_
   - select/visonly@_here_
   - totensorimage
+  - norm
   - double2float/visonly@_here_
   - _self_

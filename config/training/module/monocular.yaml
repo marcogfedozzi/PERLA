@@ -2,6 +2,7 @@ defaults:
   - _self_
   - vis_encoder: default
   - vis_decoder: default
+  - vis_loss_fn: l1
 
 _target_: babybotreprise.training.autoencoder.LitMonocularAutoencoder
 

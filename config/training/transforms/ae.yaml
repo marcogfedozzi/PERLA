@@ -4,6 +4,7 @@ defaults:
 
   - select/ae@_here_
   - totensorimage
+  - norm
   - double2float/ae@_here_
   - extract_proprio/v1_all@_here_
   - rename/ppctargets@_here_

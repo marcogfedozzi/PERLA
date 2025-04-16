@@ -18,5 +18,8 @@ optimizer:
   eps: 1e-8
 
 
+vis_encoder:
+  input_channels: 6
+
 vis_decoder:
   output_channels: 6

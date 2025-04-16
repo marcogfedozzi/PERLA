@@ -1,4 +1,4 @@
-rename_vis_target_transform:
+rename_transform_vis_target:
   _target_: torchrl.envs.transforms.RenameTransform
   _convert_: partial
 

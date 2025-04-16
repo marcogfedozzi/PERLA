@@ -1,6 +1,7 @@
 defaults:
   - select/targets
   - totensorimage
+  - norm
   - double2float/targets
   - extract_proprio
   - compute_distance

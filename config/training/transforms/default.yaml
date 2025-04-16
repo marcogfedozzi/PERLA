@@ -1,7 +1,0 @@
-defaults:
-  - select
-  - totensorimage
-  - double2float
-  - extract_proprio
-  - rename
-  - _self_

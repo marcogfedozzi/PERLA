@@ -1,5 +1,7 @@
 select_transform:
   _target_: torchrl.envs.transforms.SelectTransform
+  _convert_: partial
+
 
   _args_:
     - ${tuple:"input","eye_left"}
