@@ -19,6 +19,9 @@ from hydra import compose, initialize
 from tensordict import TensorDict
 from math import floor
 
+import hydra
+from omegaconf import DictConfig, OmegaConf
+
 
 class WrapperReplayBufferEnsemble(ReplayBufferEnsemble):
 	"""
@@ -260,33 +263,18 @@ class LitDataModule(pl.LightningDataModule):
 		self._batch_size = value
 		self._check_batch_size()
 
+@hydra.main(version_base="1.3.2", config_path=os.path.relpath(os.path.join(os.getcwd(),"config/training"), os.path.dirname(os.path.abspath(__file__))), config_name="default")
+def main(cfg: DictConfig):
 
-if __name__ == "__main__":
 
-	scene_params = dict(
-		is_rand=False,
-		seed=[42, 43],
-		weights=[0,1,0,0,0],
-		fp='l',
-		jp='d',
-		np='d',
-		tp='e',
-		sp=0.25
-	)
+	transforms  = bbr.training.utils.instantiate_transforms(cfg.transforms)
 
-	
+	datamodule: pl.LightningDataModule  = hydra.utils.instantiate(cfg.datamodule, transforms=transforms, 
+															   scene_params={"prefix": "scenelpc"},
+															   val_scene_params={"prefix": "scenelpc"},
+															   test_scene_params={"prefix": "scenelpc"},
+															   )
 
-	test_scene_params = scene_params.copy()
-	test_scene_params["seed"] = 46
-
-	datapath = os.path.join(os.getcwd(), "data")
-
-	datamodule = LitDataModule(
-		scene_params, test_scene_params,
-		datapath=datapath,
-		batch_size=64,
-		train_val_split=1.0
-	)
 
 	datamodule.prepare_data()
 	datamodule.setup("fit")
@@ -295,11 +283,24 @@ if __name__ == "__main__":
 	for i, batch in enumerate(datamodule.train_dataloader()):
 		batch: TensorDict
 		print("--------------------------")
+		eye = batch[("input", "eye_left")]
+		print(eye.shape)
+		print(torch.min(eye), torch.max(eye))
+		print(torch.mean(eye[:,:, 0]), torch.mean(eye[:, :, 1]), torch.mean(eye[:, :, 2]))
+		"""
 		print(batch[("index", "buffer_ids")], batch[("index", "index")])
 		print(batch["index"].shape)
 		#print(batch.reshape(-1))
 		batch = batch.reshape(-1)
 		print(batch[("index", "buffer_ids")], batch[("index", "index")])
 		print(batch["index"].shape)
+		"""
 		break
 	datamodule.teardown("fit")
+
+
+if __name__ == "__main__":
+	from babybotreprise.utils import register_resolvers
+
+	register_resolvers()
+	main()
