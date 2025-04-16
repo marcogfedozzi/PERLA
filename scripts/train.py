@@ -41,7 +41,7 @@ def main(cfg: DictConfig):
 		module(torch.empty_like(td)) # init lazy modules
 		module.train()
 
-	
+	#print(module); return
 
 	if cfg.compile_model:
 		module.module.compile()

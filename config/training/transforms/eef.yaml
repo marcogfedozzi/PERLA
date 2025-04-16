@@ -3,7 +3,8 @@ defaults:
   - rename/visonly@_here_
 
   - select/eef@_here_
-  - totensorimage
+  - imgaug/default@_here_
+
   - double2float/eef@_here_
   - extract_proprio/v1_all@_here_
 

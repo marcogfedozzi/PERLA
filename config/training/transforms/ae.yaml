@@ -3,8 +3,7 @@ defaults:
   - rename/visonly@_here_
 
   - select/ae@_here_
-  - totensorimage
-  - norm
+  - imgaug/default@_here_
   - double2float/ae@_here_
   - extract_proprio/v1_all@_here_
   - rename/ppctargets@_here_

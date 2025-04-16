@@ -1,0 +1,32 @@
+defaults:
+  - colorjitter@color_jitter_il: default
+  - colorjitter@color_jitter_ir: default
+  - colorjitter@color_jitter_tl: default
+  - colorjitter@color_jitter_tr: default
+  - _self_
+
+_convert_: partial
+
+color_jitter_il:
+  in_keys:
+    - ${tuple:"input","eye_left"}
+  out_keys:
+    - ${tuple:"input","eye_left"}
+
+color_jitter_ir:
+  in_keys:
+    - ${tuple:"input","eye_right"}
+  out_keys:
+    - ${tuple:"input","eye_right"}
+  
+color_jitter_tl:
+  in_keys:
+    - ${tuple:"target","eye_left"}
+  out_keys:
+    - ${tuple:"target","eye_left"}
+
+color_jitter_tr:
+  in_keys:
+    - ${tuple:"target","eye_right"}
+  out_keys:
+    - ${tuple:"target","eye_right"}

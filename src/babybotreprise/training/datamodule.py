@@ -266,11 +266,12 @@ class LitDataModule(pl.LightningDataModule):
 @hydra.main(version_base="1.3.2", config_path=os.path.relpath(os.path.join(os.getcwd(),"config/training"), os.path.dirname(os.path.abspath(__file__))), config_name="default")
 def main(cfg: DictConfig):
 
+	from matplotlib import pyplot as plt
 
 	transforms  = bbr.training.utils.instantiate_transforms(cfg.transforms)
 
 	datamodule: pl.LightningDataModule  = hydra.utils.instantiate(cfg.datamodule, transforms=transforms, 
-															   scene_params={"prefix": "scenelpc"},
+															   scene_params={"prefix": "scenelpc", "seed":0},
 															   val_scene_params={"prefix": "scenelpc"},
 															   test_scene_params={"prefix": "scenelpc"},
 															   )
@@ -280,13 +281,20 @@ def main(cfg: DictConfig):
 	datamodule.setup("fit")
 	print(len(datamodule.train_dataloader()))
 
+	def _to_img(imgs):
+		imgs = imgs.detach().cpu().numpy()
+		imgs = ((imgs+1)/2  * 255).astype(np.uint8).transpose(0, 2, 3, 1)
+		return imgs
+
 	for i, batch in enumerate(datamodule.train_dataloader()):
 		batch: TensorDict
 		print("--------------------------")
+		batch = batch.reshape(-1)
 		eye = batch[("input", "eye_left")]
 		print(eye.shape)
 		print(torch.min(eye), torch.max(eye))
-		print(torch.mean(eye[:,:, 0]), torch.mean(eye[:, :, 1]), torch.mean(eye[:, :, 2]))
+		print(torch.mean(eye[:, 0]), torch.mean(eye[:, 1]), torch.mean(eye[:, 2]))
+		plt.imshow(_to_img(eye)[0])
 		"""
 		print(batch[("index", "buffer_ids")], batch[("index", "index")])
 		print(batch["index"].shape)
