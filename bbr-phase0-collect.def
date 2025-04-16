@@ -1,4 +1,4 @@
-# Singularity definition file to build a container with Python 3.11 and libraries
+# Singularity definition file to build a container with Python 3.10 and libraries
 
 Bootstrap: docker
 From: nvidia/opengl:1.0-glvnd-runtime
@@ -6,6 +6,7 @@ From: nvidia/opengl:1.0-glvnd-runtime
 
 %environment
     export MUJOCO_GL=egl
+    export PYOPENGL_PLATFORM=egl
 
 %files
     ./src ./home
@@ -22,9 +23,8 @@ From: nvidia/opengl:1.0-glvnd-runtime
     #     libegl1 libegl1:i386 \
     #     libgles2 libgles2:i386 && \
     # rm -rf /var/lib/apt/lists/*
-
     # Install necessary packages and dependencies
-    apt-get update && apt-get install -y python3.10 python3-pip
+    apt-get update && apt-get install -y libglfw3 libglew-dev libgl1-mesa-glx libosmesa6 python3.10 python3-pip
 
     # Install Python packages
     pip3 --no-cache-dir install \
@@ -58,7 +58,7 @@ From: nvidia/opengl:1.0-glvnd-runtime
 
 %runscript
     # Run a Python script inside the container
-    python /home/scripts/phase0_dataset_creation.py "$@"
+    python3 /home/scripts/phase0_dataset_creation.py "$@"
 
 %labels
     Maintainer="Marco Gabriele Fedozzi <marco.fedozzi@iit.it>"
