@@ -86,7 +86,7 @@ def main(cfg: DictConfig):
 	buffer.load(scenepath)
 
 	buffer.set_sampler(SamplerWithoutReplacement(drop_last=True, shuffle=False))
-	buffer._batch_size = 1
+	buffer._batch_size = cfg.plot_params.step
 
 	print(f"Buffer size: {len(buffer)}")
 
@@ -123,12 +123,14 @@ def main(cfg: DictConfig):
 			imgs[1][i].set_array(batch[eye][0].numpy())
 
 
-		fig.suptitle(f"Frame {idx}")
+		fig.suptitle(f"Frame {idx*buffer._batch_size}")
 		return imgs
 	
+
+	
 	os.makedirs(cfg.video.path, exist_ok=True)
-	ani = FuncAnimation(fig, update, frames=enumerate(buffer), interval=5*cfg.scene_params.fs)
-	ani.save(os.path.join(cfg.video.path, "eyes_"+save_name+".gif"), writer=cfg.video.writer, fps=200//(buffer._batch_size*cfg.scene_params.fs*10))
+	ani = FuncAnimation(fig, update, frames=enumerate(buffer), interval=5*cfg.scene_params.fs*buffer._batch_size, cache_frame_data=False)
+	ani.save(os.path.join(cfg.video.path, "eyes_"+save_name+".gif"), writer=cfg.video.writer) #, fps=200//(buffer._batch_size*cfg.scene_params.fs*10))
 
 	logging.info(f"Video saved to {os.path.join(cfg.video.path, 'eyes_'+save_name+'.gif')}")
 

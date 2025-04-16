@@ -1,0 +1,11 @@
+# @package _global_
+
+simulation:
+  frame_skip: 5
+  n_steps: 3600 # 3 minutes
+  skip: 1
+
+env:
+  env:
+    scene_composer:
+      simulation_timestep: 0.01

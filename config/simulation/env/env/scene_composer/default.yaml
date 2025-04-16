@@ -25,3 +25,5 @@ init_mimo_pos: null # [0.0579584, -0.00157173, 0.0566738]
 init_mimo_quat: null # [0.70710678, 0.0, -0.70710678, 0.0]
 locked_position: null #false
 mimo_min_dist_from_wall: 0.6
+
+simulation_timestep: 0.005

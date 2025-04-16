@@ -16,7 +16,7 @@ show_attention_type: multirect
 show_every: 1
 plot_joints: null
 video: 
-  record: left
+  record: out
   start_after: 0
   record_for: 100000
 
@@ -24,8 +24,8 @@ video:
 simulation:
   seed: 5
   n_pre_steps: 0 #200
-  n_steps: 6000
-  frame_skip: 4
+  n_steps: 1000
+  frame_skip: 10
 
 env:
   env:
@@ -36,7 +36,7 @@ policy:
     prereaching:
       target_scheduler:
         fixed_tgt: [0.3, 0.0, 0.2]
-        period: 1 #0.25
+        period: 10 #0.25
         attn_sched:
           v1sh:
             chroma:

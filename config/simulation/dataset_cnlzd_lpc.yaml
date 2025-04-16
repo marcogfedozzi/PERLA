@@ -10,4 +10,4 @@ logging:
 hydra:
   sweeper:
     params:
-      simulation.seed: range(0,6)
+      simulation.seed: range(10,16)

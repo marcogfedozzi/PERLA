@@ -6,20 +6,19 @@ defaults:
 _convert_: partial
 video:
   writer: pillow
-  path: videos/eyes
+  path: videos_local/eyes
 
 # scenelpc_s0_w08_005_01_005_0_fpl_jpd_npd_tpc_sp025_fs4
 
 plot_params:
-  start: 0
-  step: 1000
+  step: 1
 
 datadir: data
 download_nonlocal: false
 # scenelpc_s0_w08_005_01_005_0_fpl_jpd_npd_tpc_sp025_fs4
 scene_params:
   prefix: scenelpc
-  seed: 0
+  seed: 1
   weights: null
   fp: l
   np: d
@@ -32,10 +31,10 @@ hydra:
   sweeper:
     params:
       scene_params.seed: range(0,3)
-      # scene_params.fp: l,s
-      # scene_params.np: c,d
-      # scene_params.sp: 0.25,1
-      weights@scene_params.weights: attn #, rand_multi #rand,mixed
+      scene_params.fp: l,s
+      scene_params.np: c,d
+      scene_params.sp: 0.25,1,5,10
+      weights@scene_params.weights: attn, rand_multi #rand,mixed
 
   launcher:
     n_jobs: 1
