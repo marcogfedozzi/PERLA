@@ -8,10 +8,10 @@ activation_fn:
   _target_: torch.nn.ReLU #GELU
   _partial_: True
 
-embedding_size: 128
+embedding_size: 256
 
 logger:
-  project: vis-split-fs
+  project: visonly-stacked
 
 hydra:
   sweeper:
@@ -19,7 +19,8 @@ hydra:
       seed: range(0,6)
       datamodule/scene_params/weights: attn,rand_multi #,mixed,rand_multi
       module.vis_encoder.embedding_size: ${embedding_size} #, 128
-      module: binocular,stackedbinocular
+      module: stackedbinocular
+      datamodule.scene_params.sp: 0.25,1,5,10
       #module.ppc_encoder.embedding_size: 64, 128
       #datamodule.scene_params.np: c,d
       #datamodule.scene_params.fp: l,s

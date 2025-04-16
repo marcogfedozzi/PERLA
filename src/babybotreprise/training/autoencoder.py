@@ -9,15 +9,18 @@ from tensordict.nn import TensorDictModule, TensorDictSequential
 from babybotreprise.training.nets import VisionEncoder, VisionDecoder
 
 from torchrl.envs.transforms import CatTensors
+from typing import Type
 
 class _LitAutoencoder(pl.LightningModule):
-    def __init__(self, optimizer: torch.optim.Optimizer, use_target=True):
+    def __init__(self, optimizer: torch.optim.Optimizer, vis_loss_fn: Type[torch.nn.Module], use_target=True, dominant_eye="left", **kwargs):
         super().__init__()
 
         self.module = nn.Identity()
 
-        self.save_hyperparameters({"optimizer": optimizer})
+        self.save_hyperparameters() #{"optimizer": optimizer, "vis_loss_fn": vis_loss_fn, })
         self._optim = optimizer
+        self.vis_loss_fn = vis_loss_fn()
+        self.dominant_eye = dominant_eye
 
 
         self.tgt_key = "target" if use_target else "input"
@@ -51,23 +54,29 @@ class _LitAutoencoder(pl.LightningModule):
         return optimizer
 
     def _compute_loss(self, x: TensorDict):
-        loss = nn.functional.mse_loss(x[("output", "eye_"+self.dominant_eye)], x[(self.tgt_key, "eye_"+self.dominant_eye)])
+        #loss = nn.functional.mse_loss(x[("output", "eye_"+self.dominant_eye)], x[(self.tgt_key, "eye_"+self.dominant_eye)])
+        loss = self.vis_loss_fn(x[("output", "eye_"+self.dominant_eye)], x[(self.tgt_key, "eye_"+self.dominant_eye)])
         return loss
     
 class _LitBinocularAutoencoder(_LitAutoencoder):
 
-    def _compute_loss(self, x: TensorDict,):
+    def _compute_loss(self, x: TensorDict):
         loss = 0
         for eye in ["left", "right"]:
-            loss += nn.functional.mse_loss(x[("output", "eye_"+eye)], x[(self.tgt_key, "eye_"+eye)]) / 2
+            #loss += nn.functional.mse_loss(x[("output", "eye_"+eye)], x[(self.tgt_key, "eye_"+eye)]) / 2
+            loss += self.vis_loss_fn(x[("output", "eye_"+eye)], x[(self.tgt_key, "eye_"+eye)]) / 2
 
         return loss
 
 class _LitPVAutoencoder(_LitAutoencoder):
     def __init__(self, optimizer: torch.optim.Optimizer,
-                 relative_weight_vision: float = 0.5, use_target=True):
-        super().__init__(optimizer=optimizer, use_target=use_target)
+                 vis_loss_fn: Type[torch.nn.Module], ppc_loss_fn: Type[torch.nn.Module],
+                 relative_weight_vision: float = 0.5, use_target=True, **kwargs):
+        super().__init__(optimizer=optimizer, use_target=use_target, vis_loss_fn=vis_loss_fn, **kwargs)
+
         self.save_hyperparameters({"optimizer": optimizer, "relative_weight_vision": relative_weight_vision})
+
+        self.ppc_loss_fn = ppc_loss_fn()
 
         assert relative_weight_vision >= 0, "Relative weight of vision must be non-negative"
 
@@ -76,16 +85,16 @@ class _LitPVAutoencoder(_LitAutoencoder):
         if self.alpha > 1:
             self.alpha = self.alpha / (1 + self.alpha)
 
-        
-
     def _compute_loss(self, x: TensorDict):
         v_loss = 0
         p_loss = 0
         
         for eye in ["left", "right"]:
-            v_loss += nn.functional.mse_loss(x[("output", "eye_"+eye)], x[(self.tgt_key, "eye_"+eye)]) / 2
+            #v_loss += nn.functional.mse_loss(x[("output", "eye_"+eye)], x[(self.tgt_key, "eye_"+eye)]) / 2
+            v_loss += self.vis_loss_fn(x[("output", "eye_"+eye)], x[(self.tgt_key, "eye_"+eye)]) / 2
 
-        p_loss =  nn.functional.mse_loss(x[("output", "qpos")], x[(self.tgt_key, "qpos")])
+        #p_loss =  nn.functional.mse_loss(x[("output", "qpos")], x[(self.tgt_key, "qpos")])
+        p_loss =  self.ppc_loss_fn(x[("output", "qpos")], x[(self.tgt_key, "qpos")])
 
         loss = self.alpha * v_loss + (1-self.alpha) * p_loss
 
@@ -158,7 +167,7 @@ class LitStackedBinocularAutoencoder(_LitBinocularAutoencoder):
         super().__init__(optimizer=optimizer, **kwargs)
 
         self.module = TensorDictSequential(
-            CatTensors(in_keys=[("input", "eye_left"), ("input", "eye_right")], out_key=("input", "eyes"), del_keys=False),
+            CatTensors(in_keys=[("input", "eye_left"), ("input", "eye_right")], out_key=("input", "eyes"), dim=1, del_keys=False),
             TensorDictModule(vis_encoder, in_keys=[("input", "eyes")], out_keys=[("embedding", "h")]),
             TensorDictModule(vis_decoder, in_keys=[("embedding", "h")], out_keys=[("output","eyes")]),
             TensorDictModule(lambda x: (x[:,:x.shape[1]//2], x[:,x.shape[1]//2:]), 
@@ -200,7 +209,7 @@ class LitStackedBinocularPPCAutoencoder(_LitPVAutoencoder):
         super().__init__(optimizer=optimizer, relative_weight_vision=relative_weight_vision, **kwargs)
 
         self.module = TensorDictSequential(
-            CatTensors(in_keys=[("input", "eye_left"), ("input", "eye_right")], out_key=("input", "eyes"), del_keys=False),
+            CatTensors(in_keys=[("input", "eye_left"), ("input", "eye_right")], out_key=("input", "eyes"), dim=1, del_keys=False),
             TensorDictModule(vis_encoder, in_keys=[("input", "eyes")], out_keys=[("embedding", "eyes")]),
             TensorDictModule(ppc_encoder, in_keys=[("input", "qpos")],      out_keys=[("embedding", "qpos")]),
 

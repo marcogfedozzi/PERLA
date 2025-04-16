@@ -6,7 +6,8 @@ from typing import List, Tuple
 
 def _make_conv_blocks(channels: List[int], activation_fn: nn.Module, 
                       conv_block: nn.Module | List[nn.Module], 
-                      normalization: nn.Module = nn.Identity):
+                      normalization: nn.Module = nn.Identity,
+                      skip_last_norm: bool = False):
         
         layers = []
 
@@ -31,6 +32,8 @@ def _make_conv_blocks(channels: List[int], activation_fn: nn.Module,
                     activation_fn(),
                 ]
                 c = cout # all conv layers except for the first one in this block have cin = cout
+        if skip_last_norm:
+            layers.pop(-2)
 
         return layers
 
@@ -100,7 +103,7 @@ class VisionDecoder(nn.Module):
             act_fn(),
         ]
 
-        layers += _make_conv_blocks(channels, activation_fn, conv_block, normalization)
+        layers += _make_conv_blocks(channels, activation_fn, conv_block, normalization, skip_last_norm=True)
 
         layers[-1] = output_activation_fn() # overwrites the last activation function
 

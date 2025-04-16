@@ -22,7 +22,7 @@ activation_fn:
   _target_: torch.nn.GELU
   _partial_: True
 
-embedding_size: 256
+embedding_size: 512
 
 logger:
   project: ppcvis-split
@@ -38,7 +38,7 @@ trainer:
   max_epochs: 300 # 1000
   enable_checkpointing: true
   check_val_every_n_epoch: 10
-  log_every_n_steps: 50
+  log_every_n_steps: 25
 
 datamodule:
   scene_params:

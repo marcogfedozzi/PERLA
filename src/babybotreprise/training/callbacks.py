@@ -28,7 +28,7 @@ class LogGeneratedVideoCallback(pl.Callback):
 				input_td = pl_module(input_td)
 				pl_module.train()
 
-			for k in input_td["output"].keys():
+			for k in input_td[self.ref].keys():
 
 				if input_td[(self.ref,  k)].ndim == 4:
 

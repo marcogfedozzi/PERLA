@@ -32,8 +32,6 @@ def main(cfg: DictConfig):
 
 	callbacks   = bbr.training.utils.instantiate_callbacks(cfg.callbacks, input_td=td)
 
-	print(callbacks)
-
 	module:     _LitAutoencoder      = hydra.utils.instantiate(cfg.module)
 
 
@@ -42,6 +40,8 @@ def main(cfg: DictConfig):
 		module.eval()
 		module(torch.empty_like(td)) # init lazy modules
 		module.train()
+
+	
 
 	if cfg.compile_model:
 		module.module.compile()
