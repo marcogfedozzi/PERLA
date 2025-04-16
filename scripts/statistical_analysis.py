@@ -11,7 +11,6 @@ from pandas.api.types import CategoricalDtype
 from itertools import combinations
 
 #plt.rcParams["font.weight"] = "bold"
-"""
 
 plt.rcParams.update({
 	"figure.titlesize": 26,
@@ -30,6 +29,7 @@ plt.rcParams.update({
 	"xtick.labelsize": 8,
 	"ytick.labelsize": 8
 })
+"""
 
 def main():
     # =============================================================================
@@ -167,12 +167,12 @@ def main():
             print(tukey)
 
             # Store significant and non-significant results
-            significant_pairs[combination_key][metric] = [
-                (a, b) for (a, b), p in zip(combinations(part_df["weights"].cat.categories, 2), tukey.pvalues) if p < 0.05
-            ]
-            non_significant_pairs[combination_key][metric] = [
-                (a, b) for (a, b), p in zip(combinations(part_df["weights"].cat.categories, 2), tukey.pvalues) if p >= 0.05
-            ]
+            significant_pairs[combination_key][metric] = {
+                (a, b): '**' if p < 0.001 else "*" for (a, b), p in zip(combinations(part_df["weights"].cat.categories, 2), tukey.pvalues) if p < 0.05
+            }
+            non_significant_pairs[combination_key][metric] = {
+                (a, b): "ns" for (a, b), p in zip(combinations(part_df["weights"].cat.categories, 2), tukey.pvalues) if p >= 0.05
+            }
 
 
 
@@ -183,7 +183,11 @@ def main():
     # NOTE: doing this before tukey messes up the order of the categorical keys
     combined_df["weights"] = combined_df["weights"].astype(weights_order)
 
-    fig, axes = plt.subplots(len(non_significant_pairs), len(metrics), figsize=(6*len(metrics), 16*len(non_significant_pairs)))
+
+    pairs = significant_pairs
+    sig_symbol = "*"
+
+    fig, axes = plt.subplots(len(pairs), len(metrics), figsize=(8*len(metrics), 4*len(pairs)))
 
     #axes = axes.flatten()
 
@@ -191,9 +195,9 @@ def main():
     if read_rand:
         labels.append("Motor")
 
-    fig.suptitle("Effect of Babbling dependent on parameters", fontsize=16, fontweight="bold")
+    fig.suptitle("Effect of Babbling dependent on parameters", fontweight="bold")
     
-    for i, (axp, params) in enumerate(zip(axes, non_significant_pairs)):
+    for i, (axp, params) in enumerate(zip(axes, pairs)):
 
 
         val_instance = params.split("_")
@@ -237,7 +241,7 @@ def main():
             axm.spines["bottom"].set_position(("outward", 1))
 
             # Add more space between title and axes
-            axm.title.set_position([0.5, 1.05])
+            #axm.title.set_position([0.5, 1.05])
             axm.spines["bottom"].set_visible(False)
 
             xoffset = 0.01 #0.05
@@ -245,7 +249,7 @@ def main():
             layers = []
 
             # Add statistical significance annotations
-            for i, (group1, group2) in enumerate(non_significant_pairs[params][metric]):
+            for i, ((group1, group2), sig_symbol) in enumerate(pairs[params][metric].items()):
                 
                 x1, x2 = part_df["weights"].cat.categories.get_loc(group1), part_df["weights"].cat.categories.get_loc(group2)
                 x1, x2 = sorted([x1, x2])
@@ -269,7 +273,7 @@ def main():
                     layers.append([(x1, x2)])
                 y, h = part_df[metric].max() + (l + 1) * 0.08, 0.02
                 axm.plot([x1, x1, x2, x2], [y, y + h, y + h, y], lw=1.5, c="#212121")
-                axm.text((x1 + x2) * 0.5, y + h, "ns", ha="center", va="bottom", color="#212121", fontweight="semibold", fontsize=10) #fontsize=18
+                axm.text((x1 + x2) * 0.5, y + h, sig_symbol, ha="center", va="bottom", color="#212121", fontweight="semibold", fontsize=18) #fontsize=18
 
     for axm, metric in zip(axes[0], metrics):
         axm.set_title("" + metric.replace("_", " ").title(), pad=10)
@@ -282,6 +286,8 @@ def main():
         axm.set_xticklabels(labels, rotation=0, ha="center")
 
     #plt.tight_layout()
+    os.makedirs("results/plots", exist_ok=True)
+    fig.savefig(f"results/plots/statistical_analysis_{prefix}.png", bbox_inches="tight", dpi=300)
     plt.show()
 
 
