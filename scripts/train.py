@@ -48,6 +48,7 @@ def main(cfg: DictConfig):
 	# Init model lazy modules
 	with torch.no_grad():
 		module.eval()
+		module.to(input_td.device) # move to device
 		module(torch.empty_like(td)) # init lazy modules
 		module.train()
 
