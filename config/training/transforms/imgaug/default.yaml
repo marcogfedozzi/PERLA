@@ -1,4 +1,4 @@
 defaults:
   - totensorimage
-  - colorjitter
+  - colorjitter_opt
   - norm

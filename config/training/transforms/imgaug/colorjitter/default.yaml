@@ -8,5 +8,3 @@ module:
   contrast: 0.3
   saturation: 0.4
   hue: 0.5 # ${tuple:-0.01,0.01}
-
-  # BOH
