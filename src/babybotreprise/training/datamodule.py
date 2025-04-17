@@ -262,6 +262,21 @@ class LitDataModule(pl.LightningDataModule):
 	def batch_size(self, value: int) -> None:
 		self._batch_size = value
 		self._check_batch_size()
+	
+	@property
+	def norm_loc_scale(self):
+		loc = {}
+		scale = {}
+
+		for trsf in self.transforms.transforms:
+			if isinstance(trsf, T.ObservationNorm):
+				for k in trsf.in_keys:
+					loc[k] = trsf.loc
+					scale[k] = trsf.scale
+
+		return loc, scale
+
+	
 
 @hydra.main(version_base="1.3.2", config_path=os.path.relpath(os.path.join(os.getcwd(),"config/training"), os.path.dirname(os.path.abspath(__file__))), config_name="default")
 def main(cfg: DictConfig):
@@ -270,7 +285,7 @@ def main(cfg: DictConfig):
 
 	transforms  = bbr.training.utils.instantiate_transforms(cfg.transforms)
 
-	datamodule: pl.LightningDataModule  = hydra.utils.instantiate(cfg.datamodule, transforms=transforms, 
+	datamodule: LitDataModule  = hydra.utils.instantiate(cfg.datamodule, transforms=transforms, 
 															   scene_params={"prefix": "scenelpc", "seed":0},
 															   val_scene_params={"prefix": "scenelpc"},
 															   test_scene_params={"prefix": "scenelpc"},
@@ -281,20 +296,36 @@ def main(cfg: DictConfig):
 	datamodule.setup("fit")
 	print(len(datamodule.train_dataloader()))
 
+	input_td = next(iter(datamodule.train_dataloader()))
+
+	bbr.training.utils.init_transforms(datamodule.transforms, input_td)
+
 	def _to_img(imgs):
 		imgs = imgs.detach().cpu().numpy()
-		imgs = ((imgs+1)/2  * 255).astype(np.uint8).transpose(0, 2, 3, 1)
+		imgs = (imgs*255).astype(np.uint8).transpose(0, 2, 3, 1)
 		return imgs
+	
 
-	for i, batch in enumerate(datamodule.train_dataloader()):
+	fig, axes = plt.subplots(8, 10, figsize=(20, 20))
+
+	K = ("input", "eye_left")
+	loc, scale = datamodule.norm_loc_scale
+
+	for axis, batch in zip(axes, datamodule.train_dataloader()):
 		batch: TensorDict
 		print("--------------------------")
 		batch = batch.reshape(-1)
-		eye = batch[("input", "eye_left")]
+
+		eye = batch[K] * scale[K] + loc[K]
+		# eye = batch[K]
 		print(eye.shape)
 		print(torch.min(eye), torch.max(eye))
 		print(torch.mean(eye[:, 0]), torch.mean(eye[:, 1]), torch.mean(eye[:, 2]))
-		plt.imshow(_to_img(eye)[0])
+		print(torch.std(eye[:, 0]), torch.std(eye[:, 1]), torch.std(eye[:, 2]))
+		images = _to_img(eye)[:10]  # Get the first 10 images
+		for ax, img in zip(axis, images):
+			ax.imshow(img)
+			ax.axis("off")
 		"""
 		print(batch[("index", "buffer_ids")], batch[("index", "index")])
 		print(batch["index"].shape)
@@ -303,8 +334,13 @@ def main(cfg: DictConfig):
 		print(batch[("index", "buffer_ids")], batch[("index", "index")])
 		print(batch["index"].shape)
 		"""
-		break
+	
+	fig.tight_layout()
+	plt.savefig("plots/datamodule_test.png")
+		
 	datamodule.teardown("fit")
+
+
 
 
 if __name__ == "__main__":

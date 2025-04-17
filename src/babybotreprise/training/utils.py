@@ -3,8 +3,8 @@ __all__ = ["instantiate_transforms", "instantiate_callbacks", "instantiate_logge
 import hydra
 import os
 import torchrl.envs.transforms as T
-from omegaconf import DictConfig
-from typing import List, Dict
+from omegaconf import DictConfig, open_dict
+from typing import List, Dict, Optional
 import logging
 import lightning.pytorch as pl
 import torch
@@ -13,7 +13,7 @@ import babybotreprise as bbr
 
 # See: https://github.com/ashleve/lightning-hydra-template/blob/main/src/utils/instantiators.py
 
-def instantiate_transforms(transform_cfg: DictConfig):
+def instantiate_transforms(transform_cfg: DictConfig, input_td: Optional[TensorDict] = None) -> T.Compose:
 	"""Instantiates transforms from config.
 
 	:param transform_cfg: A DictConfig object containing transform configurations.
@@ -28,12 +28,44 @@ def instantiate_transforms(transform_cfg: DictConfig):
 	if not isinstance(transform_cfg, DictConfig):
 		raise TypeError("Callbacks config must be a DictConfig!")
 
-	for _, cb_conf in transform_cfg.items():
-		if isinstance(cb_conf, DictConfig) and "_target_" in cb_conf:
-			logging.info(f"Instantiating transform <{cb_conf._target_}>")
-			transforms.append(hydra.utils.instantiate(cb_conf))
+	with bbr.utils.DuplicateFilter(logger=logging.getLogger()):
+		for _, cb_conf in transform_cfg.items():
+			if isinstance(cb_conf, DictConfig) and "_target_" in cb_conf:
+
+				logging.info(f"Instantiating transform <{cb_conf._target_}>")
+
+				if "ObservationNorm" in cb_conf._target_ and (cb_conf.get("loc") is None or cb_conf.get("scale") is None):
+					
+					logging.warning("ObservationNorm with None loc and/or scale detected. Setting them to 0 and 1 for now, call 'init_transforms' to properly initialize them later")
+					
+					with open_dict(cb_conf):
+						cb_conf.loc = 0
+						cb_conf.scale = 1
+				
+				transforms.append(hydra.utils.instantiate(cb_conf))
 
 	return T.Compose(*transforms)
+
+def init_transforms(transforms: T.Compose, input_td: TensorDict) -> None:
+	"""Initializes transforms with the given input tensor dictionary, if needed.
+
+	:param transforms: A Compose object containing the transforms to be initialized.
+	:param input_td: A TensorDict object containing the input data.
+	"""
+	
+	for trsf in transforms.transforms:
+		if isinstance(trsf, T.ObservationNorm) and trsf.loc == 0 and trsf.scale == 1:
+			assert input_td is not None, "ObservationNorm requires input_td to be passed in the config if loc and/or scale are not provided"
+			assert len(trsf.in_keys) == 1, "ObservationNorm is computed for each in_key individually"
+
+			# compute loc and scale
+			input_td = input_td.reshape(-1) # to single batch dimension
+
+			loc = input_td[trsf.in_keys[0]].mean((0,2,3), keepdim=True).squeeze(0)
+			scale = input_td[trsf.in_keys[0]].std((0,2,3), keepdim=True).squeeze(0)
+			
+			trsf.loc = loc
+			trsf.scale = scale
 
 
 def instantiate_callbacks(callbacks_cfg: DictConfig, input_td: TensorDict) -> List[pl.Callback]:

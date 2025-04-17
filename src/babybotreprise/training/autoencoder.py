@@ -17,7 +17,9 @@ class _LitAutoencoder(pl.LightningModule):
 
         self.module = nn.Identity()
 
-        self.save_hyperparameters() #{"optimizer": optimizer, "vis_loss_fn": vis_loss_fn, })
+        self.save_hyperparameters({
+            "optimizer": optimizer, "vis_loss_fn": vis_loss_fn, 
+            "use_target": use_target, "dominant_eye": dominant_eye})
         self._optim = optimizer
         self.vis_loss_fn = vis_loss_fn()
         self.dominant_eye = dominant_eye
@@ -74,8 +76,10 @@ class _LitPVAutoencoder(_LitAutoencoder):
                  relative_weight_vision: float = 0.5, use_target=True, **kwargs):
         super().__init__(optimizer=optimizer, use_target=use_target, vis_loss_fn=vis_loss_fn, **kwargs)
 
-        self.save_hyperparameters({"optimizer": optimizer, "relative_weight_vision": relative_weight_vision})
-
+        self.save_hyperparameters({
+            "optimizer": optimizer, "vis_loss_fn": vis_loss_fn, 
+            "use_target": use_target, "relative_weight_vision": relative_weight_vision})
+        
         self.ppc_loss_fn = ppc_loss_fn()
 
         assert relative_weight_vision >= 0, "Relative weight of vision must be non-negative"

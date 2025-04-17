@@ -10,6 +10,7 @@ from babybotreprise.training.callbacks import LogGeneratedVideoCallback
 from babybotreprise.training.autoencoder import _LitAutoencoder
 
 from lightning.pytorch.loggers import WandbLogger
+import logging
 
 @hydra.main(version_base="1.3.2", config_path="../config/training", config_name="default")
 def main(cfg: DictConfig):
@@ -24,11 +25,20 @@ def main(cfg: DictConfig):
 	datamodule: pl.LightningDataModule  = hydra.utils.instantiate(cfg.datamodule, transforms=transforms)
 
 	datamodule.prepare_data()
+	datamodule.setup("fit")
+	input_td = next(iter(datamodule.train_dataloader()))
+	bbr.training.utils.init_transforms(datamodule.transforms, input_td)
+
 	datamodule.setup("test")
+	input_td =[]
 	for i, td in enumerate(datamodule.test_dataloader()):
-		if i == 3:
-			td = td[0]
+		input_td.append(td[0])
+
+		if i >= 5:
 			break
+	
+	input_td = torch.cat(input_td, dim=0)
+	logging.info("Collected test data for visualization")
 
 	callbacks   = bbr.training.utils.instantiate_callbacks(cfg.callbacks, input_td=td)
 
