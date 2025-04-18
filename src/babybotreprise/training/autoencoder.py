@@ -68,7 +68,11 @@ class _LitAutoencoder(pl.LightningModule):
         return {"optimizer": optimizer, 
                 "lr_scheduler": {
                     "scheduler": lr_scheduler,
-                    "monitor": "val_loss/loss",}
+                    "interval": "epoch",
+                    "frequency": 1,
+                    "monitor": "val_loss/loss",
+                    "strict": False # wait for val_loss to be available without stopping training
+                    }
                 }
 
     def _compute_loss(self, x: TensorDict):

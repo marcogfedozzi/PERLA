@@ -1,0 +1,21 @@
+defaults:
+  - default
+  - override module: proprio_binocular
+  - override module/optimizer: adamw
+  - override module/lr_scheduler: reduce_plateau
+  - override hydra/launcher: joblib
+
+  - _self_
+
+embedding_size: 512
+
+logger:
+  project: ppcvis-split
+
+module:
+  ppc_encoder:
+    embedding_size: ${embedding_size}
+
+  launcher:
+    n_jobs: 1
+  
