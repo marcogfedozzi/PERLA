@@ -1,0 +1,44 @@
+program: scripts/train.py
+method: bayes
+
+metric:
+  goal: minimize
+  name: val_loss/loss
+
+parameters:
+  activation_fn._target_:
+    values: [torch.nn.LeakyReLU, torch.nn.GELU, torch.nn.ReLU]
+
+  embedding_size:
+    values: [256,512,1024]
+
+  module:
+    values: [stackedbinocular,binocular]
+
+  module.optimizer:
+    values: [adam,adamw,sgd]
+
+  module.lr_scheduler:
+    values: [none,reduce_plateau,cosine_annealing]
+
+  module.vis_loss_fn:
+    values: [l1,l2]
+
+  datamodule:
+    parameters:
+      scene_params:
+        parameters:
+          weights:
+            values: [attn,rand_multi]
+  
+early_terminate:
+  type: hyperband
+  min_iter: 3
+  eta: 3
+
+
+command:
+  - ${env}
+  - python
+  - ${program}
+  - ${args_no_hyphens}
