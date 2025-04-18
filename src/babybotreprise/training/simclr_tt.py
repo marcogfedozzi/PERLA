@@ -15,6 +15,11 @@ from functools import partial
 
 from typing import Type
 
+"""
+Look here https://pytorch.org/docs/stable/optim.html#weight-averaging-swa-and-ema
+for a torch lib implementation of EMA
+"""
+
 class SimCLR_TT_Loss(nn.Module):
     """ SimCLR-TT code from https://github.com/trieschlab/CLTT/tree/release
     # Schneider, Felix, et al. "Contrastive learning through time." SVRHM 2021 Workshop@ NeurIPS. 2021.

@@ -36,11 +36,7 @@ def instantiate_transforms(transform_cfg: DictConfig):
 	return T.Compose(*transforms)
 
 
-<<<<<<< HEAD
-def instantiate_callbacks(callbacks_cfg: DictConfig, td: TensorDict) -> List[pl.Callback]:
-=======
 def instantiate_callbacks(callbacks_cfg: DictConfig, input_td: TensorDict) -> List[pl.Callback]:
->>>>>>> dataset
 	"""Instantiates callbacks from config.
 
 	:param callbacks_cfg: A DictConfig object containing callback configurations.
