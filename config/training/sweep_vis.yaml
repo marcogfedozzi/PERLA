@@ -15,21 +15,20 @@ parameters:
   module:
     values: [stackedbinocular,binocular]
 
-  module.optimizer:
+  module/optimizer:
     values: [adam,adamw,sgd]
 
-  module.lr_scheduler:
+  module/lr_scheduler:
     values: [none,reduce_plateau,cosine_annealing]
 
-  module.vis_loss_fn:
+  module/vis_loss_fn:
     values: [l1,l2]
 
-  datamodule:
-    parameters:
-      scene_params:
-        parameters:
-          weights:
-            values: [attn,rand_multi]
+  datamodule/scene_params/weights:
+    values: [attn,rand_multi]
+
+  variants:
+    values: [cartesian]
   
 early_terminate:
   type: hyperband
