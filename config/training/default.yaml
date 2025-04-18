@@ -5,7 +5,10 @@ defaults:
   - transforms: ae #default
   - callbacks: default
   - logger: wandb
+  - override module/optimizer: adamw
+  - override module/lr_scheduler: reduce_plateau
   - override hydra/launcher: joblib
+
   - _self_
 
 dominant_eye: null

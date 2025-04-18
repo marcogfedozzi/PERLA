@@ -1,0 +1,3 @@
+_target_: torch.optim.lr_scheduler.CosineAnnealingLR
+T_max: ${eval:${trainer.min_epochs} * 0.5}
+eta_min: 1e-4
