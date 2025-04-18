@@ -15,6 +15,7 @@ from lightning.pytorch.loggers import WandbLogger
 def main(cfg: DictConfig):
 
 	torch.set_float32_matmul_precision('medium')
+	torch.backends.cudnn.benchmark = True
 
 	pl.seed_everything(cfg.seed)
 
@@ -29,10 +30,14 @@ def main(cfg: DictConfig):
 			td = td[0]
 			break
 
+	callbacks   = bbr.training.utils.instantiate_callbacks(cfg.callbacks, input_td=td)
+
 	callbacks   = bbr.training.utils.instantiate_callbacks(cfg.callbacks, td)
 
 	module:     _LitAutoencoder      = hydra.utils.instantiate(cfg.module)
 
+
+	#print(module); return
 
 	if cfg.compile_model:
 		# Init model lazy modules

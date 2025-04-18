@@ -1,0 +1,14 @@
+rename_transform_ppc_target:
+  _target_: torchrl.envs.transforms.RenameTransform
+  _convert_: partial
+
+  create_copy: true
+
+  in_keys: ["qpos"]
+  out_keys: 
+    - ${tuple:"target","qpos"}
+
+# This transform selects the target keys to be used for the reconstruction of AEs,
+# allowing to reconstruct something that differs from the input.
+# Note that this increases the size of the tensor kept in memory, as the tensors
+# are copied. Can, and should, be omitted when reconstructing the same thing as the input.

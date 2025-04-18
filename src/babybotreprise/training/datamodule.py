@@ -19,6 +19,9 @@ from hydra import compose, initialize
 from tensordict import TensorDict
 from math import floor
 
+import hydra
+from omegaconf import DictConfig, OmegaConf
+
 
 class WrapperReplayBufferEnsemble(ReplayBufferEnsemble):
 	"""
@@ -87,13 +90,13 @@ class LitDataModule(pl.LightningDataModule):
 		self.steps_per_epoch = steps_per_epoch
 		self.prefetch = prefetch
 
-		self.scene_names        = bbr.utils.get_scene_name(**scene_params, datadir=self.datapath)[0]
-		self.val_scene_names	= bbr.utils.get_scene_name(**val_scene_params, datadir=self.datapath)[0] if val_scene_params is not None else None
-		self.test_scene_names   = bbr.utils.get_scene_name(**test_scene_params, datadir=self.datapath)[0]
+		self.scene_names, scene_pattern = bbr.utils.get_scene_name(**scene_params, datadir=self.datapath)
+		self.val_scene_names, val_pattern = bbr.utils.get_scene_name(**val_scene_params, datadir=self.datapath) if val_scene_params is not None else [None, None]
+		self.test_scene_names, test_pattern = bbr.utils.get_scene_name(**test_scene_params, datadir=self.datapath)
 
-		assert len(self.scene_names) > 0, "No scene names found"
-		assert self.val_scene_names is None or len(self.val_scene_names) > 0, "No validation scene names found"
-		assert len(self.test_scene_names) > 0, "No test scene names found"
+		assert len(self.scene_names) > 0, f"No scene names found for pattern {scene_pattern}"
+		assert self.val_scene_names is None or len(self.val_scene_names) > 0, f"No validation scene names found for pattern {val_pattern}"
+		assert len(self.test_scene_names) > 0, f"No test scene names found for pattern {test_pattern}"
 
 		if self.val_scene_names is None and self.train_val_split is not None:
 			logging.warning("Validation scene parameters were specified, together with a train-val split: the latter will be ignored.")
@@ -260,46 +263,52 @@ class LitDataModule(pl.LightningDataModule):
 		self._batch_size = value
 		self._check_batch_size()
 
+@hydra.main(version_base="1.3.2", config_path=os.path.relpath(os.path.join(os.getcwd(),"config/training"), os.path.dirname(os.path.abspath(__file__))), config_name="default")
+def main(cfg: DictConfig):
 
-if __name__ == "__main__":
+	from matplotlib import pyplot as plt
 
-	scene_params = dict(
-		is_rand=False,
-		seed=[42, 43],
-		weights=[0,1,0,0,0],
-		fp='l',
-		jp='d',
-		np='d',
-		tp='e',
-		sp=0.25
-	)
+	transforms  = bbr.training.utils.instantiate_transforms(cfg.transforms)
 
-	
+	datamodule: pl.LightningDataModule  = hydra.utils.instantiate(cfg.datamodule, transforms=transforms, 
+															   scene_params={"prefix": "scenelpc", "seed":0},
+															   val_scene_params={"prefix": "scenelpc"},
+															   test_scene_params={"prefix": "scenelpc"},
+															   )
 
-	test_scene_params = scene_params.copy()
-	test_scene_params["seed"] = 46
-
-	datapath = os.path.join(os.getcwd(), "data")
-
-	datamodule = LitDataModule(
-		scene_params, test_scene_params,
-		datapath=datapath,
-		batch_size=64,
-		train_val_split=1.0
-	)
 
 	datamodule.prepare_data()
 	datamodule.setup("fit")
 	print(len(datamodule.train_dataloader()))
 
+	def _to_img(imgs):
+		imgs = imgs.detach().cpu().numpy()
+		imgs = ((imgs+1)/2  * 255).astype(np.uint8).transpose(0, 2, 3, 1)
+		return imgs
+
 	for i, batch in enumerate(datamodule.train_dataloader()):
 		batch: TensorDict
 		print("--------------------------")
+		batch = batch.reshape(-1)
+		eye = batch[("input", "eye_left")]
+		print(eye.shape)
+		print(torch.min(eye), torch.max(eye))
+		print(torch.mean(eye[:, 0]), torch.mean(eye[:, 1]), torch.mean(eye[:, 2]))
+		plt.imshow(_to_img(eye)[0])
+		"""
 		print(batch[("index", "buffer_ids")], batch[("index", "index")])
 		print(batch["index"].shape)
 		#print(batch.reshape(-1))
 		batch = batch.reshape(-1)
 		print(batch[("index", "buffer_ids")], batch[("index", "index")])
 		print(batch["index"].shape)
+		"""
 		break
 	datamodule.teardown("fit")
+
+
+if __name__ == "__main__":
+	from babybotreprise.utils import register_resolvers
+
+	register_resolvers()
+	main()

@@ -1,0 +1,5 @@
+_target_: babybotreprise.vision.filters.LogPolarPeripheryMask
+_partial_: true
+
+inner_radius: 0.4
+outer_radius: 0.6

@@ -2,10 +2,8 @@ rename_transform:
   _target_: torchrl.envs.transforms.RenameTransform
   _convert_: partial
 
-  in_keys: ["eye_left", "eye_right", "qpos", "eef", "targets", "distance"]
+  in_keys: ["qpos", "eef", "targets", "distance"]
   out_keys: 
-    - ${tuple:"input","eye_left"}
-    - ${tuple:"input","eye_right"}
     - ${tuple:"input","qpos"}
     - ${tuple:"input","eef"}
     - ${tuple:"input","targets"}

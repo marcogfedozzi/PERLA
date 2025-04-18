@@ -4,6 +4,7 @@ defaults:
   - motion: default
   - saliency_suppression: softmax
   - recurrent_suppression: default
+  - periphery_mask: logpolar
   - _self_
 
 _target_: babybotreprise.vision.V1SH
@@ -12,4 +13,4 @@ _partial_: true
 padding_mode: null
 downsample_iterations: 4
 device: cuda
-dtype: ${type:torch.half}
+dtype: ${type:torch.float32}

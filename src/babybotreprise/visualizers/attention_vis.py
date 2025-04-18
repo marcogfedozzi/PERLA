@@ -106,7 +106,7 @@ class AttentionVisualizer:
         # img       [ np.uint8 ]
         # superimg  [np.float32]
 
-        _h, _w = img.shape[:2]
+        _h, _w = img.shape[-2:]
         sh = self.shape[0] / _h
         sw = self.shape[1] / _w 
 

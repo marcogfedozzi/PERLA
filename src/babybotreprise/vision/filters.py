@@ -11,7 +11,7 @@ from torchvision.transforms.functional import rgb_to_grayscale, center_crop
 # import torchvision.transforms.v2 as T
 
 from functools import partial
-from typing import Callable, Tuple
+from typing import Callable, Tuple, List
 from babybotreprise.vision.types import GaussParams, DoGParams, GaborParams, GaussParams
 
 import math
@@ -531,3 +531,55 @@ class SoftmaxSaliencyFilter(SaliencyFilter):
         sample_idx = torch.multinomial(sample_probs, 1)
 
         return best_salient_values[sample_idx], best_salient_indexes[sample_idx]
+
+class PeripheryMask():
+    """Mask out the center of the image, leaving only the periphery.
+    The mask is a linear function of the distance to the center of the image.
+
+    This masking process can be used to force the  saliency filter to only
+    (or, rather, preferentially) sample the periphery of the image, by splitting the role of the fovea
+    (image understanding) from that of the periphery (attention target selection) [1].
+
+    [1] Li, Zhaoping. Understanding vision: theory, models, and data. Oxford University Press (UK), 2014.
+    """
+    
+    def __init__(self, img_size: int | List[int], inner_radius: float, outer_radius: float, device: str = 'cpu', dtype: torch.dtype = torch.float32) -> None:
+        try:
+            len(img_size)
+        except ValueError:
+            img_size = [img_size, img_size]
+
+        self.kernel = torch.ones(img_size, device=device, dtype=dtype)
+
+        if 0 < inner_radius < 1:
+            inner_radius = int(inner_radius * min(img_size[0], img_size[1]))
+        if 0 < outer_radius < 1:
+            outer_radius = int(outer_radius * min(img_size[0], img_size[1]))
+
+        self.inner_radius = inner_radius
+        self.outer_radius = outer_radius
+
+    def __call__(self, img: torch.Tensor) -> torch.Tensor:
+        return img * self.kernel
+
+class CartesianPeripheryMask(PeripheryMask):
+    def __init__(self, img_size: int | List[int], inner_radius: float, outer_radius: float, device: str = 'cpu', dtype: torch.dtype = torch.float32) -> None:
+        super().__init__(img_size, inner_radius, outer_radius, device=device, dtype=dtype)
+
+        # For all pixels closer than inner_range, set their value to 0 in the kernel
+        center = torch.tensor([img_size[0] // 2, img_size[1] // 2], device=device, dtype=dtype)
+        y, x = torch.meshgrid(torch.arange(img_size[0], device=device), torch.arange(img_size[1], device=device), indexing='ij')
+        distances = torch.sqrt((x - center[1])**2 + (y - center[0])**2)
+        self.kernel[distances < self.inner_radius] = 0
+
+        # For all pixels between inner and outer radius increase their value linearly
+        mask = (distances < self.outer_radius) & (distances >= self.inner_radius)
+        self.kernel[mask] = (distances[mask] - self.inner_radius) / (self.outer_radius - self.inner_radius)
+
+    
+class LogPolarPeripheryMask(PeripheryMask):
+    def __init__(self, img_size: int | List[int], inner_radius: float, outer_radius: float, device: str = 'cpu', dtype: torch.dtype = torch.float32) -> None:
+        super().__init__(img_size, inner_radius, outer_radius, device=device, dtype=dtype)
+
+        self.kernel[:,:self.inner_radius] = 0
+        self.kernel[:,self.inner_radius:self.outer_radius] = torch.linspace(0, 1, self.outer_radius-self.inner_radius, device=device, dtype=dtype).unsqueeze(0)

@@ -1,0 +1,7 @@
+defaults:
+  - rename/vistargets@_here_
+  - rename/visonly@_here_
+  - select/visonly@_here_
+  - imgaug/default@_here_
+  - double2float/visonly@_here_
+  - _self_

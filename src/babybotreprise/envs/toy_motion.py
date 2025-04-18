@@ -90,11 +90,11 @@ class MIMoToysEnv(MIMoCustomEnv):
 		# actuation, limit, torque, velocity
 		#self.proprio_params["components"]
 		self.component_lens = {
-			"actuation": self.model.nu,
-			"limit": self.model.nq,
-			"qpos": self.model.nq,
-			"torque": len(self.proprioception.sensors),
-			"velocity": self.model.nv
+			"actuation": len(self.actuation_model.observations().flatten()),
+			"limit": len(self.proprioception.joint_limits),
+			"qpos": len(self.proprioception.joint_qpos),
+			"torque": len(self.proprioception.joint_qpos),
+			"velocity": len(self.proprioception.joint_qvel)
 		}
 
 		self._proprio_components = sorted(["qpos"] + self.proprio_params["components"])

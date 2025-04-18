@@ -1,12 +1,14 @@
 defaults:
   - _self_
-  - weights: rand
+  - weights: attn
 
 is_rand: false
+prefix: scene
 seed: [42, 43]
 weights: null
 fp: 'l'
 jp: 'd'
 np: 'd'
-tp: 'e'
+tp: 'c'
 sp: 0.25
+fs: 1

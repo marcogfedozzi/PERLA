@@ -1,0 +1,11 @@
+extract_proprio_transform:
+  _target_: babybotreprise.training.transforms.ExtractProprioTransform
+
+  in_keys:
+    - observation
+
+  out_keys:
+    - qpos
+    - torque
+
+  out_keys_lengths: [47, 63]

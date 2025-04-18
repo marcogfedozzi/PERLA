@@ -1,8 +1,10 @@
 ## Saved Models ##
 models
+old_models
 bbr-ae*
 
 ## Logs ##
+artifact*
 MUJOCO_LOG.TXT
 nohup*.out
 .cache
@@ -36,6 +38,7 @@ videos
 video*_local
 plots
 plots_local
+results
 
 ## Hydra logs ##
 
@@ -52,6 +55,7 @@ main.py
 ## Local Utils ##
 
 mount_data.sh
+.nas_credentials
 
 ## Containers ##
 

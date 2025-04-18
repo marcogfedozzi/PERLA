@@ -102,11 +102,11 @@ class AttentionTargetScheduler(TargetScheduler):
 			padding_mode = "replicate"
 
 		# ---- V1SH Filter ---- #
-		
+
 		self.v1hs = v1sh(
 			padding_mode=padding_mode, 
-			height=env.vision.camera_parameters[self.dominant_eye]["height"], 
-			width=env.vision.camera_parameters[self.dominant_eye]["width"]
+			height=env.vision.height[self.dominant_eye], 
+			width=env.vision.width[self.dominant_eye]
 		)
 		
 		# ---- Attention Window ---- #

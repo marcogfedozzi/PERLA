@@ -1,0 +1,13 @@
+observation_norm:
+  _target_: torchrl.envs.transforms.ObservationNorm
+  _convert_: partial
+
+  loc: 0.5
+  scale: 0.5
+  standard_normal: true
+
+  in_keys:
+    - ${tuple:"input","eye_left"}
+    - ${tuple:"input","eye_right"}
+    - ${tuple:"target","eye_left"}
+    - ${tuple:"target","eye_right"}

@@ -1,7 +1,7 @@
 defaults:
   - trainer: default
   - datamodule: default
-  - module: proprio_stackedbinocular
+  - module: proprio_binocular
   - transforms: ae #default
   - callbacks: default
   - logger: wandb
@@ -12,14 +12,20 @@ dominant_eye: null
 seed: 42
 compile_model: true
 
+input_eyes_logpolar: true
+target_eyes_logpolar: true
+
+input_eye_suffix:  ${eyes_logpolar:${input_eyes_logpolar}}
+target_eye_suffix: ${eyes_logpolar:${target_eyes_logpolar}}
+
 activation_fn:
   _target_: torch.nn.GELU
   _partial_: True
 
-embedding_size: 64
+embedding_size: 512
 
 logger:
-  project: simclr_tt-singleconfig # ppcvis-singleconfig
+  project: ppcvis-split
 
 
 trainer:
@@ -28,36 +34,40 @@ trainer:
   devices: -1
   num_nodes: 1
   #fast_dev_run: 100
-  min_epochs: 100
-  max_epochs: 300 #1000
+  min_epochs: 300 # 100
+  max_epochs: 300 # 1000
   enable_checkpointing: true
   check_val_every_n_epoch: 10
-  log_every_n_steps: 100
+  log_every_n_steps: 25
 
 datamodule:
   scene_params:
+    prefix: scene
     is_rand: false
-    seed: [42, 43, 44, 45]
-    fp: l #null
-    np: d #null
+    seed:  [0,1,2,3]
+    fp: null
+    np: null
+    fs: 10
     tp: e
+    sp: 0.25
   val_scene_params:
-    seed: 46
+    seed: 4
   test_scene_params:
-    seed: 47
+    seed: 5
   datapath:  ${hydra:runtime.cwd}/data
   batch_size: 128
 
 module:
   ppc_encoder:
-    embedding_size: ${module.vis_encoder.embedding_size}
+    embedding_size: ${embedding_size}
 
 hydra:
   sweeper:
     params:
       seed: range(0,5)
       datamodule/scene_params/weights: attn,rand_multi #,mixed,rand_multi
-      module.vis_encoder.embedding_size: 64 #, 128
+      module.vis_encoder.embedding_size: ${embedding_size} #, 128
+      datamodule.scene_params.sp: 0.25,1,5,10
       #module.ppc_encoder.embedding_size: 64, 128
       #datamodule.scene_params.np: c,d
       #datamodule.scene_params.fp: l,s

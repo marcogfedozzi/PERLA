@@ -22,7 +22,7 @@ vestibular_params: null
 scene_composer: null
 toy_controller: null
 
-vision_class:     ${cls:mimoVision.vision.LogPolarVision}
+vision_class:     ${cls:mimoVision.vision.LogPolarVision} #${cls:mimoVision.vision.SimpleVision} #
 actuation_model:  ${cls:mimoActuation.actuation.SpringDamperModel}
 proprio_class:    ${cls:mimoProprioception.proprio.SimpleProprioception}
 touch_class:      ${cls:mimoTouch.touch.TrimeshTouch}

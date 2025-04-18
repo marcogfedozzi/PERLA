@@ -8,9 +8,11 @@ logging:
 
   name: "${logging.prefix}_s${simulation.seed}\
     _tp${get_c:${env.env.toy_controller.toys_path.name}}\
+    _fs${env.env.frame_skip}\
     _mc${to_str:${policy.module.max_ctrl}}"
 
 hydra:
   sweeper:
     params:
-      policy.module.max_ctrl: 0.2,0.5,1,10
+      simulation.seed: range(10,16)
+      policy.module.max_ctrl: 1

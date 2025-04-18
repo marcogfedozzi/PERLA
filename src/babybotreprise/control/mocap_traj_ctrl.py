@@ -483,7 +483,7 @@ class AutonomousMocapControl(MocapControl):
         )
         self.add_target(motion_stack, raised_frame, self.points[0].time, self.points[0].wait, self.points[0].check_collision)
 
-        _, oy, _ = me_utils.world_pos_to_body(self.env.data, raised_frame.xpos, self.env.data.body("mimo_location").id)
+        _, oy, _ = me_utils.world_pos_to_body(self.env.data, raised_frame.xpos, self.env.data.body(self.points[0].offset_body).id)
 
         _c = np.array([1,np.sign(oy),1])
 
@@ -491,7 +491,7 @@ class AutonomousMocapControl(MocapControl):
 
         for i, point in enumerate(self.points[1:-1], 1):
             if isinstance(point, MidPoint):
-                motion_frame = bf.OffsetFrame(self.env, self.offset_body, "body", 
+                motion_frame = bf.OffsetFrame(self.env, point.offset_body, "body", 
                                     offset=_c * point.offset)
                 
                 self.add_target(motion_stack, motion_frame,

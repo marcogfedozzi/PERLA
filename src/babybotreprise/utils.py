@@ -38,8 +38,13 @@ def set_logging(loglevel: str = "INFO"):
 
 	loglevel = getattr(logging, ll, None)
 
-	logging.getLogger().setLevel(loglevel)
+	logging.basicConfig(level=loglevel)
+
+	#logging.getLogger('root').setLevel(loglevel)
+
 	logging.getLogger().handlers[0].setFormatter(logging.Formatter('%(levelname)s:%(message)s'))
+
+	
 
 def make_env(cfg: omegaconf.DictConfig, **kwargs) -> MIMoToysEnv:
 	"""Create the environment using hydra utils."""
@@ -77,7 +82,8 @@ def register_resolvers():
 	OmegaConf.register_new_resolver("get_c", lambda name: name[0])
 	OmegaConf.register_new_resolver("tuple", lambda *args: tuple(args))
 	OmegaConf.register_new_resolver("flatten", lambda: lambda x: x.reshape(-1))
-
+	OmegaConf.register_new_resolver("eval", eval)
+	OmegaConf.register_new_resolver("eyes_logpolar", lambda eyes_lp: "_lp" if eyes_lp else "")
 
 def get_scene_name(is_rand: bool = False, 
 				   seed:  Tuple[int, int] | List[int] | int | None = None, weights: List | None = None,
@@ -85,8 +91,10 @@ def get_scene_name(is_rand: bool = False,
 				   jp: str | None = None, joint_params: str | None = None,
 				   np: str | None = None, noise_params: str | None = None,
 				   tp: str | None = None, toys_path: str | None = None,
-				   sp: int | None = None, scheduler_period: int | None = None,
+				   sp: float | None = None, scheduler_period: float | None = None,
+				   fs: int | None = None, frame_skip: int | None = None,
 				   mc: float | None = None, max_ctrl: float | None = None,
+				   prefix: str = "scene",
 				   datadir: str = "data"):
 	
 	if fp is None:
@@ -99,6 +107,8 @@ def get_scene_name(is_rand: bool = False,
 		tp = toys_path
 	if sp is None:
 		sp = scheduler_period
+	if fs is None:
+		fs = frame_skip
 	if mc is None:
 		mc = max_ctrl
 	
@@ -107,7 +117,7 @@ def get_scene_name(is_rand: bool = False,
 	if not os.path.isdir(dirpath):
 		return None, None
 
-	prefix = "randscene" if is_rand else "scene"
+	prefix = "randscene" if is_rand else prefix
 
 	outname = prefix
 
@@ -131,7 +141,6 @@ def get_scene_name(is_rand: bool = False,
 		outname += f"_s{seed}"
 	else:
 		raise NotImplementedError("Seed can only be a single int or a list of two ints specifying a range")
-
 	
 
 	if not is_rand:
@@ -143,33 +152,36 @@ def get_scene_name(is_rand: bool = False,
 
 		pattern += "_w" +  wp
 
-		for param, name in zip([fp, jp, np, tp], ["fp", "jp", "np", "tp"]):
+		for param, name in zip([fp, jp, np, tp, sp, fs], ["fp", "jp", "np", "tp", "sp", "fs"]):
+			
+			
 			if param is not None:
-				outname += f"_{name}" + param
+				if isinstance(param, float):
+					param = str(param).replace('.', '')
+				outname += f"_{name}" + str(param)
 			else:
-				param = r'\w'
-			pattern += f"_{name}" + param
+				param = r'\d+' if name == 'sp' else r'\w'
+			pattern += f"_{name}" + str(param)
 
+		"""
 		if sp is not None:
 			outname += f"_sp" + str(sp).replace('.', '')
 			pattern += f"_sp" + str(sp).replace('.', '')
 		else:
 			sp = r'\d+'
 			pattern += f"_sp" + sp
+		"""
 	
 	else:
-		if tp is not None:
-			outname += f"_tp" + tp
-		else:
-			tp = r'\w'
-		pattern += f"_tp" + tp
-	
-		if mc is not None:
-			outname += f"_mc" + str(mc).replace('.', '')
-			pattern += f"_mc" + str(mc).replace('.', '')
-		else:
-			mc = r'\d+'
-			pattern += f"_mc" + mc
+		for param, name in zip([tp, fs, mc], ["tp","fs","mc"]):
+			
+			if param is not None:
+				if isinstance(param, float):
+					param = str(param).replace('.', '')
+				outname += f"_{name}" + str(param)
+			else:
+				param = r'\d+' if name in ('sp','mc') else r'\w'
+			pattern += f"_{name}" + str(param)
 
 	pattern += r"$"
 

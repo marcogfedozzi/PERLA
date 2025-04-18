@@ -3,6 +3,8 @@ defaults:
   - vis_decoder: default
   - ppc_encoder: default
   - ppc_decoder: default
+  - vis_loss_fn: l1
+  - ppc_loss_fn: l2
   - _self_
 
 _target_: babybotreprise.training.autoencoder.LitBinocularPPCAutoencoder

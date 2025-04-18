@@ -1,0 +1,6 @@
+defaults:
+  - default
+  - override vision_params:  cartesian_lowres
+  - _self_
+
+vision_class:     ${cls:mimoVision.vision.SimpleVision}

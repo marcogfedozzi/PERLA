@@ -12,18 +12,22 @@ FILES_TO_COPY="config src scripts hpc MIMo"
 # check the command line arguments:
 # if -d is passed, then add "data" to FILES_TO_COPY
 # if -m is passed, then add "dmbn-train.sif" to FILES_TO_COPY
-while getopts ":dm" opt; do
+while getopts ":dtc" opt; do
 	case ${opt} in
 		d )
 			FILES_TO_COPY="$FILES_TO_COPY data"
 			;;
-		m )
+		t )
 			FILES_TO_COPY="$FILES_TO_COPY bbr-phase0-train.sif"
+			;;
+		c )
+			FILES_TO_COPY="$FILES_TO_COPY bbr-phase0-collect.sif"
 			;;
 		\? )
 			echo "Usage: utils/copy_to_franklin.sh [-d] [-m]"
 			echo "  -d: copy the data folder"
-			echo "  -m: copy the bbr-phase0-train.sif file"
+			echo "  -t: copy the bbr-phase0-train.sif file"
+			echo "  -c: copy the bbr-phase0-collect.sif file"
 			exit 1
 			;;
 	esac

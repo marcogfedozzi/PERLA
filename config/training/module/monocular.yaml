@@ -2,8 +2,16 @@ defaults:
   - _self_
   - vis_encoder: default
   - vis_decoder: default
+  - vis_loss_fn: l1
 
 _target_: babybotreprise.training.autoencoder.LitMonocularAutoencoder
 
 dominant_eye: ${dominant_eye}
 
+optimizer:
+  _target_: torch.optim.AdamW
+  _partial_: True
+  lr: 1e-3
+  weight_decay: 1e-6
+  betas: [0.9, 0.999]
+  eps: 1e-8

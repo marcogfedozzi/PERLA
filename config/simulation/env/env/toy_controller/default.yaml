@@ -12,5 +12,6 @@ mocap_name: toy_mocap
 equality_name: toy_ctrl
 toys_path: null
 
+
 sample_toys_randomly: false
 return_to_init_time: 2

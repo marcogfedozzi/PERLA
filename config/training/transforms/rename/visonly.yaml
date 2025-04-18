@@ -1,8 +1,8 @@
-rename_transform:
+rename_transform_vis:
   _target_: torchrl.envs.transforms.RenameTransform
   _convert_: partial
 
-  in_keys: ["eye_left", "eye_right"]
+  in_keys: ["eye_left${input_eye_suffix}", "eye_right${input_eye_suffix}"]
   out_keys: 
     - ${tuple:"input","eye_left"}
     - ${tuple:"input","eye_right"}
