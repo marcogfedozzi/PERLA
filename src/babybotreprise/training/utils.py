@@ -68,7 +68,7 @@ def init_transforms(transforms: T.Compose, input_td: TensorDict) -> None:
 			trsf.scale = scale
 
 
-def instantiate_callbacks(callbacks_cfg: DictConfig, input_td: TensorDict) -> List[pl.Callback]:
+def instantiate_callbacks(callbacks_cfg: DictConfig, input_td: TensorDict, datamodule: pl.LightningDataModule) -> List[pl.Callback]:
 	"""Instantiates callbacks from config.
 
 	:param callbacks_cfg: A DictConfig object containing callback configurations.
@@ -90,8 +90,11 @@ def instantiate_callbacks(callbacks_cfg: DictConfig, input_td: TensorDict) -> Li
 			
 			if "LogGeneratedVideoCallback" in cb_conf._target_:
 				kwargs["input_td"] = input_td
+				kwargs["loc"], kwargs["scale"] = datamodule.norm_loc_scale
 
-			callbacks.append(hydra.utils.instantiate(cb_conf, **kwargs))
+			clb = hydra.utils.instantiate(cb_conf, _partial_=True)#, **kwargs, _convert_="partial"))
+			callbacks.append(clb(**kwargs))
+
 
 	return callbacks
 

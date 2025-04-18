@@ -308,7 +308,7 @@ def main(cfg: DictConfig):
 
 	fig, axes = plt.subplots(8, 10, figsize=(20, 20))
 
-	K = ("input", "eye_left")
+	K = ("target", "eye_left")
 	loc, scale = datamodule.norm_loc_scale
 
 	for axis, batch in zip(axes, datamodule.train_dataloader()):

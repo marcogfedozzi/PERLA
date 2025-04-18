@@ -26,7 +26,7 @@ class LogGeneratedVideoCallback(pl.Callback):
 
 	def _sanitize_loc_scale(self, val):
 		if not isinstance(val, Dict):
-			val = {k: val for k in self.input_td[self.ref].keys()}
+			val = {(self.ref,k): val for k in self.input_td[self.ref].keys()}
 		return val
 
 	def on_train_epoch_end(self, trainer, pl_module):
@@ -54,8 +54,8 @@ class LogGeneratedVideoCallback(pl.Callback):
 								   input_td[("output",  k)].std().item()]],
 								   step=trainer.global_step)
 					
-					_in = input_td[(self.ref,  k)] * self.scale[k] + self.loc[k]
-					_out = input_td[("output",  k)] * self.scale[k] + self.loc[k]
+					_in = input_td[(self.ref,  k)] * self.scale[(self.ref,k)] + self.loc[(self.ref,k)]
+					_out = input_td[("output",  k)] * self.scale[(self.ref,k)] + self.loc[(self.ref,k)]
 
 					_in = self._to_img(_in)
 					_out = self._to_img(_out)

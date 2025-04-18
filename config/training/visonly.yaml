@@ -16,11 +16,11 @@ logger:
 hydra:
   sweeper:
     params:
-      seed: range(0,6)
+      seed: range(0,3)
       datamodule/scene_params/weights: attn,rand_multi #,mixed,rand_multi
       module.vis_encoder.embedding_size: ${embedding_size} #, 128
       module: stackedbinocular
-      datamodule.scene_params.sp: 0.25,1,5,10
+      datamodule.scene_params.sp: 0.25,10
       #module.ppc_encoder.embedding_size: 64, 128
       #datamodule.scene_params.np: c,d
       #datamodule.scene_params.fp: l,s

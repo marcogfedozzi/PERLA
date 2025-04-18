@@ -56,7 +56,6 @@ class _LitAutoencoder(pl.LightningModule):
         return optimizer
 
     def _compute_loss(self, x: TensorDict):
-        #loss = nn.functional.mse_loss(x[("output", "eye_"+self.dominant_eye)], x[(self.tgt_key, "eye_"+self.dominant_eye)])
         loss = self.vis_loss_fn(x[("output", "eye_"+self.dominant_eye)], x[(self.tgt_key, "eye_"+self.dominant_eye)])
         return loss
     
@@ -65,7 +64,6 @@ class _LitBinocularAutoencoder(_LitAutoencoder):
     def _compute_loss(self, x: TensorDict):
         loss = 0
         for eye in ["left", "right"]:
-            #loss += nn.functional.mse_loss(x[("output", "eye_"+eye)], x[(self.tgt_key, "eye_"+eye)]) / 2
             loss += self.vis_loss_fn(x[("output", "eye_"+eye)], x[(self.tgt_key, "eye_"+eye)]) / 2
 
         return loss

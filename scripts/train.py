@@ -40,7 +40,7 @@ def main(cfg: DictConfig):
 	input_td = torch.cat(input_td, dim=0)
 	logging.info("Collected test data for visualization")
 
-	callbacks   = bbr.training.utils.instantiate_callbacks(cfg.callbacks, input_td=td)
+	callbacks   = bbr.training.utils.instantiate_callbacks(cfg.callbacks, input_td=td, datamodule=datamodule)
 
 	module:     _LitAutoencoder      = hydra.utils.instantiate(cfg.module)
 

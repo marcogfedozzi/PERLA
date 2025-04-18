@@ -1,8 +1,8 @@
 defaults:
   - norm@observation_norm_il: normal
   - norm@observation_norm_ir: normal
-  - norm@observation_norm_tl: minmax
-  - norm@observation_norm_tr: minmax
+  - norm@observation_norm_tl: normal
+  - norm@observation_norm_tr: normal
   - _self_
 
 observation_norm_il:
