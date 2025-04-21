@@ -59,13 +59,16 @@ def init_transforms(transforms: T.Compose, input_td: TensorDict) -> None:
 			assert len(trsf.in_keys) == 1, "ObservationNorm is computed for each in_key individually"
 
 			# compute loc and scale
-			input_td = input_td.reshape(-1) # to single batch dimension
+			if len(input_td.batch_size) > 1:
+				input_td = input_td.reshape(-1) # to single batch dimension
 
 			loc = input_td[trsf.in_keys[0]].mean((0,2,3), keepdim=True).squeeze(0)
 			scale = input_td[trsf.in_keys[0]].std((0,2,3), keepdim=True).squeeze(0)
 			
 			trsf.loc = loc
 			trsf.scale = scale
+
+			logging.info(f"ObservationNorm {trsf.in_keys[0]} loc: {loc}, scale: {scale}")
 
 
 def instantiate_callbacks(callbacks_cfg: DictConfig, input_td: TensorDict, datamodule: pl.LightningDataModule) -> List[pl.Callback]:

@@ -3,9 +3,10 @@ select_transform:
   _convert_: partial
 
   _args_:
-    - eye_left
-    - eye_right
-    - observation
-    - ${tuple:"next","eye_left"}
-    - ${tuple:"next","eye_right"}
-    - ${tuple:"next","observation"}
+    - ${tuple:"input","eye_left"}
+    - ${tuple:"input","eye_right"}
+    - ${tuple:"input","qpos"}
+    
+    - ${tuple:"target","eye_left"}
+    - ${tuple:"target","eye_right"}
+    - ${tuple:"target","qpos"}

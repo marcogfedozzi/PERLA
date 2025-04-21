@@ -109,26 +109,29 @@ class LogPacMap(pl.Callback):
 
 		self.pacmap = partial(pacmap.PaCMAP, **dict(pacmap_kwargs))
 
-		self.features = []
-		self.features_next = []
+		self.features_q = []
+		self.features_k = []
 
 	def on_validation_batch_end(self, trainer, pl_module, outputs, batch, batch_idx, dataloader_idx = 0):
-		self.features.append(outputs["features"].detach().cpu().numpy())
-		self.features_next.append(outputs["features_next"].detach().cpu().numpy())
+		self.features_q.append(outputs["features_q"].detach().cpu().numpy())
+		self.features_k.append(outputs["features_k"].detach().cpu().numpy())
 
 	def on_validation_epoch_end(self, trainer, pl_module):
 		if trainer.current_epoch % self.every_n_epochs != 0:
 			return
 
-		self.features = np.concatenate(self.features, axis=0)
-		self.features_next = np.concatenate(self.features_next, axis=0)
+		self.features_q = np.concatenate(self.features_q, axis=0)
+		self.features_k = np.concatenate(self.features_k, axis=0)
+
+		print(self.features_q)
+
 		embedding = self.pacmap()
-		repr 		= embedding.fit_transform(self.features)
-		repr_next 	= embedding.transform(self.features_next)
+		repr 		= embedding.fit_transform(self.features_q)
+		repr_next 	= embedding.transform(self.features_k)
 
 		fig, ax = plt.subplots(1,1)
-		ax.scatter(repr[:, 0], repr[:, 1], s=1, c=np.arange(self.features.shape[0]), cmap=plt.get_cmap("Blues"), alpha=0.5)
-		ax.scatter(repr_next[:, 0], repr_next[:, 1], s=1, c=np.arange(self.features_next.shape[0]), cmap=plt.get_cmap("Oranges"), alpha=0.5)
+		ax.scatter(repr[:, 0], repr[:, 1], s=1, c=np.arange(self.features_q.shape[0]), cmap=plt.get_cmap("Blues"), alpha=0.5)
+		ax.scatter(repr_next[:, 0], repr_next[:, 1], s=1, c=np.arange(self.features_k.shape[0]), cmap=plt.get_cmap("Oranges"), alpha=0.5)
 		ax.axis("off")
 		ax.axis("equal")
 		ax.set_xticks([])
@@ -143,6 +146,6 @@ class LogPacMap(pl.Callback):
 		)
 	
 	def on_validation_epoch_start(self, trainer, pl_module):
-		self.features = []
-		self.features_next = []
+		self.features_q = []
+		self.features_k = []
 

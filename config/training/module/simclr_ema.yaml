@@ -1,0 +1,28 @@
+defaults:
+  - vis_encoder: default
+  - optimizer: adam
+  - lr_scheduler: none
+  - _self_
+
+_target_: babybotreprise.training.simclr_tt.LitVis_SimCLR_TT_EMA
+
+projector:
+  _target_: torchrl.modules.MLP
+  in_features: ${embedding_size}
+  out_features: 128
+  num_cells: [64, 128]
+  activation_class: ${activation_fn}
+  norm_class:
+    _target_: torch.nn.BatchNorm1d
+    _partial_: True
+  norm_kwargs: [{"num_features": 64}, {"num_features": 128}]
+
+ema_decay: 0.999
+dominant_eye: ${dominant_eye}
+
+loss:
+  _target_: babybotreprise.training.simclr_tt.SimCLR_TT_Loss
+  batch_size: ${datamodule.batch_size}
+  temperature: 0.07
+  num_negatives: null
+  is_bidirectional: true

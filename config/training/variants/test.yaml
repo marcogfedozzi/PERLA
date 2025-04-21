@@ -16,13 +16,14 @@ trainer:
 
 datamodule:
   scene_params:
-    seed: 42 
+    prefix: scenelpc
+    seed: 0
     fp: l
     np: d
     tp: e
   val_scene_params:
-    seed: 46
+    seed: 4
   test_scene_params:
-    seed: 50
+    seed: 5
   datapath:  ${hydra:runtime.cwd}/data
-  batch_size: 64
+  batch_size: 256

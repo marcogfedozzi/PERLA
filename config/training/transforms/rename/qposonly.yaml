@@ -1,0 +1,7 @@
+rename_transform:
+  _target_: torchrl.envs.transforms.RenameTransform
+  _convert_: partial
+
+  in_keys: ["qpos"]
+  out_keys: 
+    - ${tuple:"input","qpos"}

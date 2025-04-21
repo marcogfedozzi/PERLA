@@ -26,7 +26,13 @@ def main(cfg: DictConfig):
 
 	datamodule.prepare_data()
 	datamodule.setup("fit")
-	input_td = next(iter(datamodule.train_dataloader()))
+	for i, input_td in enumerate(datamodule.train_dataloader()):
+		if i >= 5:
+			break
+	#input_td = next(iter(datamodule.train_dataloader()))
+	print(input_td[("input", "eye_left")])
+
+	return
 	bbr.training.utils.init_transforms(datamodule.transforms, input_td)
 
 	datamodule.setup("test")
@@ -41,8 +47,6 @@ def main(cfg: DictConfig):
 	logging.info("Collected test data for visualization")
 
 	callbacks   = bbr.training.utils.instantiate_callbacks(cfg.callbacks, input_td=td, datamodule=datamodule)
-
-	callbacks   = bbr.training.utils.instantiate_callbacks(cfg.callbacks, td)
 
 	module:     _LitAutoencoder      = hydra.utils.instantiate(cfg.module)
 
