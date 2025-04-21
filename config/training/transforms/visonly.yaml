@@ -1,4 +1,5 @@
 defaults:
+  - todevice
   - rename/vistargets@_here_
   - rename/visonly@_here_
   - select/visonly@_here_

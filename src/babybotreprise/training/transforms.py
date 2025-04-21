@@ -1,10 +1,12 @@
 import torch
 import torchrl
 import torchrl.envs
-from typing import Dict, List
+from typing import Dict, List, Union, Tuple
 from tensordict import TensorDictBase
 from tensordict.nn import dispatch
 from functools import partial
+import torchvision.transforms.functional as F
+from torchvision.transforms import ColorJitter
 
 class ExtractProprioTransform(torchrl.envs.transforms.Transform):
 	def __init__(self, out_keys_lengths: List[int],
@@ -59,6 +61,89 @@ class ComputeDistanceTransform(torchrl.envs.transforms.Transform):
 		p1 = tensordict.get(self.in_keys[1], None)
 
 		tensordict.set(self.out_keys[0], self._norm(p0 - p1))
+
+		return tensordict
+	
+
+class MultiColorJitter(torchrl.envs.transforms.Transform, ColorJitter):
+	"""
+	An implementation of the ColorJitter that operates on multiple keys at once.
+
+	The same parameters are applied to all keys, resulting in consistent transformations.
+	Operations are further optimized when compared to the original 
+	"""
+	def __init__(
+		self, 
+		brightness: Union[float, Tuple[float, float]] = 0, 
+		contrast: Union[float, Tuple[float, float]] = 0, 
+		saturation: Union[float, Tuple[float, float]] = 0,
+		hue: Union[float, Tuple[float, float]] = 0,
+		in_keys = None, out_keys = None, 
+		in_keys_inv = None, out_keys_inv = None,
+	):
+
+		torchrl.envs.transforms.Transform.__init__(
+			self, in_keys=in_keys, out_keys=out_keys, 
+			in_keys_inv=in_keys_inv, out_keys_inv=out_keys_inv
+		)
+
+		ColorJitter.__init__(
+			self, 
+			brightness=brightness, 
+			contrast=contrast, 
+			saturation=saturation,
+			hue=hue
+		)
+
+		self.foos = []
+		self.limits = []
+
+		# Only add the transformation actually used
+		# Note: if one factor is None, avoid executing the operation to save computation
+		if self.brightness is not None:
+			self.foos.append(F.adjust_brightness)
+			self.limits.append(self.brightness)
+
+		if self.contrast is not None:
+			self.foos.append(F.adjust_contrast)
+			self.limits.append(self.contrast)
+
+		if self.saturation is not None:
+			self.foos.append(F.adjust_saturation)
+			self.limits.append(self.saturation)
+
+		if self.hue is not None:
+			self.foos.append(F.adjust_hue)
+			self.limits.append(self.hue)
+
+		self.limits = torch.stack([
+			torch.as_tensor(limit) for limit in self.limits
+		])
+
+		self.foos
+
+		self._Nt = len(self.foos)
+
+	def sample_foos(self):
+		ids = torch.randperm(self._Nt)
+		limits 	= self.limits[ids]
+		values 	= torch.empty(self._Nt).uniform_(0, 1).mul_(limits[:, 1] - limits[:, 0]).add_(limits[:, 0])
+
+		return ids, values
+
+
+	@dispatch(source="in_keys", dest="out_keys")
+	def forward(self, tensordict: TensorDictBase) -> TensorDictBase:
+
+		ids, edit_values = self.sample_foos()
+		
+		for in_key, out_key in zip(self.in_keys, self.out_keys):
+			out = tensordict.get(in_key, None)
+
+			for i, value in zip(ids, edit_values):
+				out = self.foos[i](out, value)
+
+			tensordict.set(out_key, out)
 
 		return tensordict
 	

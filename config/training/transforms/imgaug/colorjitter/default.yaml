@@ -4,7 +4,7 @@ _convert_: partial
 module:
   _target_: torchvision.transforms.ColorJitter
 
-  brightness: 0
-  contrast: 0
-  saturation: 0
-  hue: 0
+  brightness: ${tuple:0.8,2}
+  contrast: 0.3
+  saturation: 0.4
+  hue: 0.5 # ${tuple:-0.01,0.01}

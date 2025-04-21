@@ -1,12 +1,15 @@
 defaults:
   - trainer: default
   - datamodule: default
-  - module: proprio_binocular
+  - module: monocular
   - transforms: ae #default
   - callbacks: default
   - logger: wandb
-  - override hydra/launcher: joblib
   - _self_
+  - variants: default # specified to be called in wandb sweep
+  - override module/optimizer: adamw
+  - override module/lr_scheduler: cosine_annealing
+  - override hydra/launcher: joblib
 
 dominant_eye: null
 seed: 42
@@ -25,8 +28,7 @@ activation_fn:
 embedding_size: 512
 
 logger:
-  project: ppcvis-split
-
+  project: vismono
 
 trainer:
   default_root_dir: ${hydra:runtime.cwd}/models/
@@ -56,10 +58,6 @@ datamodule:
     seed: 5
   datapath:  ${hydra:runtime.cwd}/data
   batch_size: 128
-
-module:
-  ppc_encoder:
-    embedding_size: ${embedding_size}
 
 hydra:
   sweeper:

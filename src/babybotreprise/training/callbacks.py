@@ -8,9 +8,12 @@ import pacmap
 from functools import partial
 import PIL
 import matplotlib.pyplot as plt
+from typing import Dict
+
 
 class LogGeneratedVideoCallback(pl.Callback):
-	def __init__(self, input_td, every_n_epochs=1, unwrap_images=True, use_target=False):
+	def __init__(self, input_td, every_n_epochs=1, unwrap_images=True, use_target=False,
+			  loc = 0, scale = 1):
 		super().__init__()
 
 		self.input_td = input_td  # Images to reconstruct during training
@@ -21,6 +24,14 @@ class LogGeneratedVideoCallback(pl.Callback):
 		self._process_img = self.unwrap_lp if unwrap_images else self._to_img
 
 		self.ref = "target" if use_target else "input"
+
+		self.loc = self._sanitize_loc_scale(loc)
+		self.scale = self._sanitize_loc_scale(scale)
+
+	def _sanitize_loc_scale(self, val):
+		if not isinstance(val, Dict):
+			val = {(self.ref,k): val for k in self.input_td[self.ref].keys()}
+		return val
 
 	def on_train_epoch_end(self, trainer, pl_module):
 		if trainer.current_epoch % self.every_n_epochs == 0:
@@ -47,9 +58,11 @@ class LogGeneratedVideoCallback(pl.Callback):
 								   input_td[("output",  k)].std().item()]],
 								   step=trainer.global_step)
 					
+					_in = input_td[(self.ref,  k)] * self.scale[(self.ref,k)] + self.loc[(self.ref,k)]
+					_out = input_td[("output",  k)] * self.scale[(self.ref,k)] + self.loc[(self.ref,k)]
 
-					_in = self._to_img(input_td[(self.ref,  k)])
-					_out = self._to_img(input_td[("output",  k)])
+					_in = self._to_img(_in)
+					_out = self._to_img(_out)
 
 					trainer.logger.log_video(f"Reconstructions {k}", 
 								videos=[_in, _out], 
@@ -62,7 +75,8 @@ class LogGeneratedVideoCallback(pl.Callback):
 					
 	def _to_img(self, imgs):
 		imgs = imgs.detach().cpu().numpy()
-		imgs = ((imgs+1)/2  * 255).astype(np.uint8)
+		#imgs = ((imgs+1)/2  * 255).astype(np.uint8)
+		imgs = (imgs*255).astype(np.uint8)
 		return imgs
 
 	def unwrap_lp(self, imgs):

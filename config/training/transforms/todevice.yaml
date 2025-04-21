@@ -1,0 +1,3 @@
+to_device:
+  _target_: torchrl.envs.transforms.DeviceCastTransform
+  device: cuda

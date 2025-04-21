@@ -1,13 +1,22 @@
-observation_norm:
-  _target_: torchrl.envs.transforms.ObservationNorm
-  _convert_: partial
+defaults:
+  - norm@observation_norm_il: normal
+  - norm@observation_norm_ir: normal
+  - norm@observation_norm_tl: normal
+  - norm@observation_norm_tr: normal
+  - _self_
 
-  loc: 0.5
-  scale: 0.5
-  standard_normal: true
-
+observation_norm_il:
   in_keys:
     - ${tuple:"input","eye_left"}
+
+observation_norm_ir:
+  in_keys:
     - ${tuple:"input","eye_right"}
+
+observation_norm_tl:
+  in_keys:
     - ${tuple:"target","eye_left"}
+  
+observation_norm_tr:
+  in_keys:
     - ${tuple:"target","eye_right"}

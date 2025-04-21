@@ -1,0 +1,6 @@
+_target_: torchrl.envs.transforms.ObservationNorm
+_convert_: partial
+
+loc: 0.5
+scale: 0.5
+standard_normal: true
