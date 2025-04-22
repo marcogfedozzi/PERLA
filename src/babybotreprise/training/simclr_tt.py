@@ -127,11 +127,10 @@ class _Lit_SimCLR_TT(pl.LightningModule):
                  optimizer: Type[torch.optim.Optimizer], 
                  **kwargs):
 
-        super().__init__(**kwargs)
+        super().__init__()
 
         self.save_hyperparameters({
-            "optimizer": optimizer, "lr_scheduler": lr_scheduler,
-            "loss": loss, })
+            "optimizer": optimizer, "lr_scheduler": lr_scheduler})
 
         self.loss = loss
         self._optim = optimizer
@@ -146,14 +145,7 @@ class _Lit_SimCLR_TT(pl.LightningModule):
         
     def _compute_loss(self, x: TensorDict):
 
-        print("Computing loss")
-        print(x[("embedding", "zq")])
-
-        _l =  self.loss(x[("embedding", "zq")], x[("embedding", "zk")])
-
-        print(_l)
-
-        return _l
+        return self.loss(x[("embedding", "zq")], x[("embedding", "zk")])
     
     def training_step(self, batch: TensorDict, batch_idx):
         batch = self(batch)
@@ -307,12 +299,11 @@ class LitVis_SimCLR_TT_EMA(_Lit_SimCLR_TT):
         with torch.no_grad():
             x = self.k_net(x)
             
-        print(x[("embedding", "zq")])
-        print(x[("embedding", "zk")])
-
-        print("----------")
-
         return x
+    
+    def on_before_zero_grad(self, optimizer):
+        for k_n, q_n in zip(self.k_net, self.q_net):
+            k_n.update_parameters(q_n)
     
 
 

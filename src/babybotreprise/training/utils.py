@@ -68,8 +68,6 @@ def init_transforms(transforms: T.Compose, input_td: TensorDict) -> None:
 			trsf.loc = loc
 			trsf.scale = scale
 
-			logging.info(f"ObservationNorm {trsf.in_keys[0]} loc: {loc}, scale: {scale}")
-
 
 def instantiate_callbacks(callbacks_cfg: DictConfig, input_td: TensorDict, datamodule: pl.LightningDataModule) -> List[pl.Callback]:
 	"""Instantiates callbacks from config.
