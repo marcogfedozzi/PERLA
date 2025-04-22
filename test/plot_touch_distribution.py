@@ -72,7 +72,7 @@ def read_buffer(scene_name: str, is_rand: bool = False):
 
 	cfg, scene_path = get_cfg(scene_name)
 
-	batch_size = 3
+	batch_size = 5
 	buffer: ReplayBuffer = hydra.utils.instantiate(cfg.buffer)
 	try:
 		buffer.load(scene_path)
@@ -104,11 +104,10 @@ def get_touches(scene_params: SceneParams) -> Tuple[NDArray, NDArray]:
 		touch = []
 
 		for i, batch in enumerate(buffer):
-			print(batch["touch"].cpu().numpy().shape)
-			touch.append(batch["touch"].cpu().numpy())
+			touch.append(batch["touch"].cpu().numpy().reshape(buffer._batch_size, 3, -1))
 
 
-		touch = np.stack(touch, axis=0)
+		touch = np.concatenate(touch, axis=0)
 		touch_tot.append(touch)
 	
 	touch_tot = np.stack(touch_tot, axis=0)
@@ -130,16 +129,19 @@ def get_env(scene_params: SceneParams) -> MIMoCustomEnv:
 def split_touch_obs(touch: NDArray, env: MIMoCustomEnv) -> Dict[str, NDArray]:
 	"""Split the touch observation into a dictionary of body parts and their corresponding touch sensors."""
 	
-	touch_dict = env.touch.get_empty_sensor_dict(env.touch.touch_size)
+	ref = env.touch.get_empty_sensor_dict(env.touch.touch_size)
+	touch_dict = {}
 
-	tot_l = 0
+	idx = 0
 
-	for body_id, sensors in touch_dict.items():
-		print(f"Body ID: {body_id}:{env.model.body(body_id).name}, Sensor readings: {sensors.shape}")
-		tot_l += sensors.shape[0]
+	touch = np.transpose(touch, (0,1,3,2)) # [N, T, 3, S] -> [N, T, S, 3]
+	for body_id, sensors in ref.items(): 
+		n_sensors = sensors.shape[0]
 
-	print(tot_l)
-	
+		touch_dict[env.model.body(body_id).name] = touch[..., idx:idx+n_sensors, :]
+
+	return touch_dict
+
 
 def main():
 	is_rand = False
@@ -153,12 +155,6 @@ def main():
 		frame_skip	 = [10,]
 		weights_dict = {"": None}
 
-		columns = [
-			"hand", "seed", "mean_distance", "std_distance",
-			"max_ctrl", "toys_path", "mean_distance", "std_distance", "frame_skip",
-			"hand_xpos"
-		]
-
 	else:
 
 		weights_dict = {
@@ -168,22 +164,15 @@ def main():
 			#"mixed": [0.8, 0.05, 0.1, 0.05, 0]
 		}
 
-		field_params = ["l"] #, "s"]
-		noise_params = ["d"] #, "c"]
+		field_params = ["l", "s"]
+		noise_params = ["d", "c"]
 		toy_params	 = ["e",]
 		frame_skip	 = [10,]
-		scheduler_periods = [0.25] #,1,5,10] #[0.25, 1]
+		scheduler_periods = [0.25,1,5,10] #[0.25, 1]
 		max_ctrl = [None,]
 		# Pre-allocate the DataFrame
-		columns = [
-			"hand", "seed", "mean_distance", "std_distance",
-			"weights", "field_params", "noise_params", "frame_skip",
-			"scheduler_periods", "toys_path", "mean_distance", "std_distance",
-			"mean_tgt_hand_distance", "std_tgt_hand_distance", "mean_tgt_head_distance",
-			"std_tgt_head_distance", "mean_hand_orig_distance", "std_hand_orig_distance"
-		]
 
-	plotpath = os.path.join(os.getcwd(), "plots_local", "fr_dist")
+	plotpath = os.path.join(os.getcwd(), "plots_local", "touch")
 	os.makedirs(plotpath, exist_ok=True)
 
 	scene_params = SceneParams()
@@ -231,37 +220,38 @@ def main():
 
 			pbar.update(len(scene_params.seed))
 
+	touch = np.concatenate(touch, axis=0) # [N, T, 3, S]
 	sp = deepcopy(scene_params)
 	sp.seed = 0
 	env = get_env(sp)
-	split_touch_obs(touch, env)
-
-	return
+	touch_dict = split_touch_obs(touch, env) # [N, T, S, 3]
+	print(len(env.touch.meshes))
 	
-	touch = np.concatenate(touch, axis=0) # [N, T, 3, S]
 	# N: num of scenes
 	# T: num of timesteps
 	# 3: x, y, z
 	# S: num of sensors
 
-	fig, axes = plt.subplots(3, 2, figsize=(10, 10))
+	fig, axes = plt.subplots(len(touch_dict.keys()), 2, figsize=(10, 10))
 
-	_mean = np.mean(touch, axis=(0,-1))
-	_std = np.std(touch, axis=(0,-1))
-	for i, ax in enumerate(axes):
+	axes[-1][0].set_xlabel("Time")
+	axes[-1][0].set_ylabel("Touch sensor value")
+	for ax, body_name in zip(axes, touch_dict.keys()):
+		ax[0].set_title(body_name)
 
-		data  = touch[:, :, i].reshape(-1, touch.shape[-1])
-		print(data.shape)
+		force_magnitude = np.linalg.norm(touch_dict[body_name], axis=-1) # [N, T, S_body]
 
-		sns.boxplot(data, ax=ax[0], color="tab:blue", showbox=False, 
-    				flierprops={"marker": ","})
-		
+		sns.boxplot(force_magnitude.reshape(-1, force_magnitude.shape[-1]), ax=ax[0], 
+			 color="tab:blue", showbox=False, flierprops={"marker": ","}) # [NxT, S_body]
+	
 
-		m = _mean[:,i]
-		s = _std[:,i]
-		ax[1].fill_between(touch.shape[-1], m - s, m + s, alpha=0.5, color="tab:blue")
-		line, = ax[1].plot(m, label="Mean", color="tab:blue")
+		_mean = np.mean(force_magnitude, axis=(0,-1)) # [T]
+		_std = np.std(force_magnitude, axis=(0,-1)) # [T]
 
+		ax[1].fill_between(force_magnitude.shape[1], _mean - _std, _mean + _std, alpha=0.5, color="tab:blue")
+		line, = ax[1].plot(_mean, label="Mean", color="tab:blue")
+
+	fig.savefig(os.path.join(plotpath, f"touch_dist_{scene_params.prefix}.png"), dpi=300)
 	plt.show()
 
 
