@@ -46,7 +46,7 @@ From: python:3.11-bullseye
 
 %runscript
     # Run a Python script inside the container
-    python /home/scripts/train.py "$@"
+    fabric run --accelerator=gpu --precision=bf16-mixed --strategy='ddp' /home/scripts/train.py "$@" 
 
 %labels
     Maintainer="Marco Gabriele Fedozzi <marco.fedozzi@iit.it>"

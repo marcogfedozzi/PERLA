@@ -10,7 +10,10 @@ WORKDIR=/work/$USER/bbr
 FASTWORK=/fastwork/$USER # highly volatile memory, data is copied there
 DATADIR=/scratch # location of the data from *within* the container
 
-BIND="$WORKDIR/:/home,$FASTWORK:$DATADIR" # bind scratchdir to container
+BIND="$WORKDIR/:/home,$FASTWORK:$DATADIR,$FASTWORK/tmp:/tmp,$FASTWORK/var/tmp:/var/tmp" # bind scratchdir to container
+
+mkdir -p $FASTWORK/tmp
+mkdir -p $FASTWORK/var/tmp
 
 cd $WORKDIR
 module load go-1.19.4/apptainer-1.1.8 # the "new singularity"

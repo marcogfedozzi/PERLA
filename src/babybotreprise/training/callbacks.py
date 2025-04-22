@@ -33,7 +33,11 @@ class LogGeneratedVideoCallback(pl.Callback):
 			val = {(self.ref,k): val for k in self.input_td[self.ref].keys()}
 		return val
 
+	
 	def on_train_epoch_end(self, trainer, pl_module):
+		if trainer.global_rank != 0:
+			return
+		
 		if trainer.current_epoch % self.every_n_epochs == 0:
 			# Reconstruct images
 			input_td = self.input_td.to(pl_module.device)

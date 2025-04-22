@@ -29,10 +29,7 @@ def main(cfg: DictConfig):
 	for i, input_td in enumerate(datamodule.train_dataloader()):
 		if i >= 5:
 			break
-	#input_td = next(iter(datamodule.train_dataloader()))
-	print(input_td[("input", "eye_left")])
-
-	return
+		
 	bbr.training.utils.init_transforms(datamodule.transforms, input_td)
 
 	datamodule.setup("test")
