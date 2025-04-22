@@ -18,7 +18,9 @@ mkdir -p $FASTWORK/var/tmp
 cd $WORKDIR
 module load go-1.19.4/apptainer-1.1.8 # the "new singularity"
 
-apptainer run -c --nv -H /home --bind $BIND bbr-phase0-train.sif +hpc=default
+apptainer exec  -c --nv -H /home --bind $BIND bbr-phase0-train.sif \
+ fabric run --devices=4  /home/scripts/train.py +hpc=default trainer.devices=4 \
+ variants=cartesian logger.project=hpc-test --config-name visonly
 
 # notice that the container will read/write from files that, from the point of view of the container, are in $DATADIR
 # but that for the host are located in $FASTWORK
