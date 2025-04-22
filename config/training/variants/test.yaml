@@ -23,6 +23,7 @@ datamodule:
     tp: e
   val_scene_params:
     seed: 4
+    
   test_scene_params:
     seed: 5
   datapath:  ${hydra:runtime.cwd}/data

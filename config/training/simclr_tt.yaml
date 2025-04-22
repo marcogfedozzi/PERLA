@@ -1,0 +1,29 @@
+defaults:
+  - default
+  - override module: simclr_ema
+  - override transforms: simclr_tt_vis
+  - override callbacks: simclr_tt
+  - override variants: cartesian
+  - _self_
+
+dominant_eye: left
+
+logger:
+  project: simclr_tt_mono
+
+datamodule:
+  batch_size: 1024
+
+  scene_params:
+    prefix: scenelpc
+    is_rand: false
+    seed:  [0,1,2,3]
+    fp: null
+    np: null
+    fs: 10
+    tp: e
+    sp: 1
+
+trainer:
+  min_epochs: 100
+  max_epochs: 100

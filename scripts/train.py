@@ -29,7 +29,6 @@ def main(cfg: DictConfig):
 	for i, input_td in enumerate(datamodule.train_dataloader()):
 		if i >= 5:
 			break
-		
 	bbr.training.utils.init_transforms(datamodule.transforms, input_td)
 
 	datamodule.setup("test")
@@ -53,17 +52,9 @@ def main(cfg: DictConfig):
 		module.to(input_td.device) # move to device
 		module(torch.empty_like(td)) # init lazy modules
 		module.train()
-
-	#print(module); return
-
-	if cfg.compile_model:
-		# Init model lazy modules
-		with torch.no_grad():
-			module.eval()
-			module(torch.empty_like(td)) # init lazy modules
-			module.train()
-
-		module.module.compile()
+		if cfg.compile_model:
+			module.compile()
+			#module.module.compile()
 
 	logger_kwargs = {}
 	if cfg.logger.get("log_model", False):

@@ -127,8 +127,6 @@ class LogPacMap(pl.Callback):
 		self.features_q = np.concatenate(self.features_q, axis=0)
 		self.features_k = np.concatenate(self.features_k, axis=0)
 
-		print(self.features_q)
-
 		embedding = self.pacmap()
 		repr 		= embedding.fit_transform(self.features_q)
 		repr_next 	= embedding.transform(self.features_k)
