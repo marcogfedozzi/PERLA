@@ -1,6 +1,7 @@
 defaults:
   - vis_encoder: default
   - ppc_encoder: default
+  - optimizer: adam
 
   - _self_
 
@@ -8,6 +9,7 @@ _target_: babybotreprise.training.simclr_tt.LitPPCVis_SimCLR_TT
 
 projector:
   _target_: torchrl.modules.MLP
+  in_features: ${embedding_size}
   out_features: 128
   num_cells: [64, 128]
   activation_class: ${activation_fn}
@@ -19,14 +21,6 @@ projector:
 loss:
   _target_: babybotreprise.training.simclr_tt.SimCLR_TT_Loss
   batch_size: ${datamodule.batch_size}
-  temperature: 1
+  temperature: 0.07
   num_negatives: null
   is_bidirectional: true
-
-optimizer:
-  _target_: torch.optim.AdamW
-  _partial_: True
-  lr: 1e-3
-  weight_decay: 1e-2
-  betas: [0.9, 0.999]
-  eps: 1e-8

@@ -12,6 +12,8 @@ from torch.optim.swa_utils import AveragedModel, get_ema_multi_avg_fn
 from torchrl.envs.transforms import CatTensors
 from functools import partial
 
+from typing import Optional, List
+
 #from torchrl.envs.transforms import RenameTransform
 
 from typing import Type
@@ -136,6 +138,34 @@ class _Lit_SimCLR_TT(pl.LightningModule):
         self._optim = optimizer
         self._lr_scheduler = lr_scheduler
 
+    
+    @classmethod
+    def get_eye_encoder(cls, vis_encoder: nn.Module, projector: nn.Module, module_wrapper: Optional[nn.Module] = None, 
+                        dominant_eye: str = "left", suffix="q") -> List[TensorDictModule]:
+        
+        H = "h"+suffix
+        Z = "z"+suffix
+
+        if module_wrapper is not None:
+            module_wrapper = lambda x: x
+
+        if dominant_eye not in ["left", "right"]:
+            eyes_encoder = [
+                CatTensors(in_keys=[("input", "eye_left"), ("input", "eye_right")], out_key=("input", "eyes"), del_keys=False),
+                TensorDictModule(module_wrapper(vis_encoder), in_keys=[("input", "eyes")], out_keys=[("embedding", H)]),
+            ]
+        else:
+            eyes_encoder = [
+                TensorDictModule(module_wrapper(vis_encoder), in_keys=[("input", "eye_"+dominant_eye)], out_keys=[("embedding", H)]),
+            ]
+        
+        eyes_encoder.append(
+                TensorDictModule(projector, in_keys=[("embedding", H)], out_keys=[("embedding", Z)])
+            )
+        
+        return eyes_encoder
+    
+
     @property
     def is_training(self):
         try :
@@ -150,7 +180,7 @@ class _Lit_SimCLR_TT(pl.LightningModule):
     def training_step(self, batch: TensorDict, batch_idx):
         batch = self(batch)
         loss = self._compute_loss(batch)
-        self.log('train_loss/loss', loss)
+        self.log('train_loss/loss', loss, sync_dist=True)
 
         return {"loss": loss, 
                 "features_q": batch[("embedding", "zq")].detach(),
@@ -160,7 +190,7 @@ class _Lit_SimCLR_TT(pl.LightningModule):
     def validation_step(self, batch: TensorDict, batch_idx):
         batch = self(batch)
         loss = self._compute_loss(batch)
-        self.log('val_loss/loss', loss)
+        self.log('val_loss/loss', loss, sync_dist=True)
 
         return {"loss": loss, 
                 "features_q": batch[("embedding", "zq")].detach(),
@@ -170,7 +200,7 @@ class _Lit_SimCLR_TT(pl.LightningModule):
     def test_step(self, batch: TensorDict, batch_idx):
         batch = self(batch)
         loss = self._compute_loss(batch)
-        self.log('test_loss/loss', loss)
+        self.log('test_loss/loss', loss, sync_dist=True)
 
         return {"loss": loss, 
                 "features_q": batch[("embedding", "zq")].detach(),
@@ -190,6 +220,7 @@ class _Lit_SimCLR_TT(pl.LightningModule):
                     "strict": False # wait for val_loss to be available without stopping training
                     }
                 }
+
 
 class LitPPCVis_SimCLR_TT(_Lit_SimCLR_TT):
     def __init__(self, 
@@ -251,6 +282,42 @@ class LitPPCVis_SimCLR_TT(_Lit_SimCLR_TT):
         return x
 
     
+class LitVis_SimCLR_TT(_Lit_SimCLR_TT):
+    def __init__(self, 
+                 vis_encoder: nn.Module,
+                 projector: nn.Module,
+                 loss: SimCLR_TT_Loss,
+                 lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR],
+                 optimizer: Type[torch.optim.Optimizer], 
+                 dominant_eye: str = "left",
+                 **kwargs):
+
+        super().__init__(loss=loss, lr_scheduler=lr_scheduler, optimizer=optimizer, **kwargs)
+
+        self.save_hyperparameters({
+            "optimizer": optimizer, "lr_scheduler": lr_scheduler,
+            "loss": loss,
+            "dominant_eye": dominant_eye})
+
+        self.q_net = TensorDictSequential(
+            self.get_eye_encoder(vis_encoder, projector,module_wrapper=None, dominant_eye=dominant_eye, suffix="q"),
+        )
+
+        self.k_net = self.q_net
+
+    
+    def forward(self, x: TensorDict):
+
+        x = x.reshape(-1)
+        x_k = TensorDict()
+        x_k["input"] = x["target"]
+
+        x = self.q_net(x)
+        x_k = self.k_net(x_k)
+
+        x[("embedding","zk")] = x_k[("embedding","zq")]
+
+        return x
 
 class LitVis_SimCLR_TT_EMA(_Lit_SimCLR_TT):
     def __init__(self, 
@@ -274,22 +341,22 @@ class LitVis_SimCLR_TT_EMA(_Lit_SimCLR_TT):
         self._optim = optimizer
 
         self.dominant_eye = dominant_eye
-        
+
+
         self.q_net = TensorDictSequential(
-            TensorDictModule(vis_encoder, in_keys=[("input", "eye_"+dominant_eye)], out_keys=[("embedding", "hq")]),
-            TensorDictModule(projector, in_keys=[("embedding", "hq")], out_keys=[("embedding", "zq")])
+            self.get_eye_encoder(vis_encoder, projector,
+                                 module_wrapper=None, 
+                                 dominant_eye=dominant_eye, suffix="q"),
         )
+
         self.k_net = TensorDictSequential(
-            TensorDictModule(AveragedModel(vis_encoder, multi_avg_fn=get_ema_multi_avg_fn(decay=ema_decay)), 
-                        in_keys=[("target", "eye_"+dominant_eye)], out_keys=[("embedding", "hk")]),
-            TensorDictModule(AveragedModel(projector, multi_avg_fn=get_ema_multi_avg_fn(decay=ema_decay)),
-                        in_keys=[("embedding", "hk")], out_keys=[("embedding", "zk")])
+            self.get_eye_encoder(vis_encoder, projector,
+                                 module_wrapper=partial(AveragedModel, multi_avg_fn=get_ema_multi_avg_fn(decay=ema_decay)), 
+                                 dominant_eye=dominant_eye, suffix="k"),
         )
 
         for param in self.k_net.parameters():
             param.requires_grad = False
-        
-
 
     def forward(self, x: TensorDict):
         x = x.reshape(-1)

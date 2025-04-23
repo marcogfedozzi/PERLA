@@ -10,7 +10,7 @@ seed: 42
 compile_model: false
 
 activation_fn:
-  _target_: torch.nn.GELU
+  _target_: torch.nn.ReLU
   _partial_: True
 
 embedding_size: 64
@@ -20,7 +20,7 @@ logger:
 
 datamodule:
   scene_params:
-    is_rand: true
+    is_rand: false
     fp: null #l
     np: null #d
     tp: null #e

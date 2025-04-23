@@ -11,21 +11,20 @@ trainer:
   accelerator: gpu
   devices: -1
   num_nodes: 1
-  min_epochs: 100
-  max_epochs: 1000
+  min_epochs: 300
+  max_epochs: 300
   enable_checkpointing: true
   check_val_every_n_epoch: 10
   strategy: ddp
 
 datamodule:
   datapath:  /scratch/data
-  batch_size: 1024
+  batch_size: 2048
 
 hydra:
   sweeper:
     params:
-      datamodule/scene_params/weights: attn,rand,mixed,rand_multi
-      module.encoder.embedding_size: 64,128
+      datamodule/scene_params/weights: attn,rand_multi
 
   launcher:
     n_jobs: 1

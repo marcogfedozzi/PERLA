@@ -44,20 +44,20 @@ class _LitAutoencoder(pl.LightningModule):
 
     def training_step(self, batch: TensorDict, batch_idx):
         loss = self._compute_loss(self(batch))
-        self.log('train_loss/loss', loss)
+        self.log('train_loss/loss', loss, sync_dist=True)
 
         return loss
     
     def validation_step(self, batch: TensorDict, batch_idx):
         loss = self._compute_loss(self(batch))
-        self.log('val_loss/loss', loss)
+        self.log('val_loss/loss', loss, sync_dist=True)
 
         return loss
     
     
     def test_step(self, batch: TensorDict, batch_idx):
         loss = self._compute_loss(self(batch))
-        self.log('test_loss/loss', loss)
+        self.log('test_loss/loss', loss, sync_dist=True)
 
         return loss
 
