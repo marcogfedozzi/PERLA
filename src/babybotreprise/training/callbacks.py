@@ -9,14 +9,13 @@ from functools import partial
 import PIL
 import matplotlib.pyplot as plt
 from typing import Dict
-
+from lightning.pytorch.utilities import rank_zero_only
 
 class LogGeneratedVideoCallback(pl.Callback):
-	def __init__(self, input_td, every_n_epochs=1, unwrap_images=True, use_target=False,
-			  loc = 0, scale = 1):
+	def __init__(self, every_n_epochs=1, unwrap_images=True, use_target=False):
 		super().__init__()
 
-		self.input_td = input_td  # Images to reconstruct during training
+		self.input_td = None  # Images to reconstruct during training
 		# Only save those images every N epochs (otherwise tensorboard gets quite large)
 		self.every_n_epochs = every_n_epochs
 
@@ -24,20 +23,17 @@ class LogGeneratedVideoCallback(pl.Callback):
 		self._process_img = self.unwrap_lp if unwrap_images else self._to_img
 
 		self.ref = "target" if use_target else "input"
+		self.loc = 0
+		self.scale = 1
 
-		self.loc = self._sanitize_loc_scale(loc)
-		self.scale = self._sanitize_loc_scale(scale)
 
 	def _sanitize_loc_scale(self, val):
 		if not isinstance(val, Dict):
 			val = {(self.ref,k): val for k in self.input_td[self.ref].keys()}
 		return val
 
-	
+	@rank_zero_only
 	def on_train_epoch_end(self, trainer, pl_module):
-		if trainer.global_rank != 0:
-			return
-		
 		if trainer.current_epoch % self.every_n_epochs == 0:
 			# Reconstruct images
 			input_td = self.input_td.to(pl_module.device)
@@ -101,6 +97,28 @@ class LogGeneratedVideoCallback(pl.Callback):
 									)
 		
 		return out_imgs.transpose(0, 3, 1, 2)  # (b, c, h, w)
+
+	@rank_zero_only
+	def setup(self, trainer, pl_module, stage):
+
+		dl = trainer.datamodule.test_dataloader()
+		
+		input_td =[]
+
+		for i, td in enumerate(dl):
+			input_td.append(td[0])
+
+			if i >= 5:
+				break
+
+		self.input_td = torch.cat(input_td, dim=0)
+
+		loc, scale = trainer.datamodule.norm_loc_scale
+
+		self.loc = self._sanitize_loc_scale(loc)
+		self.scale = self._sanitize_loc_scale(scale)
+
+		return super().setup(trainer, pl_module, stage)
 	
 class LogPacMap(pl.Callback):
 	"""
@@ -116,11 +134,14 @@ class LogPacMap(pl.Callback):
 		self.features_q = []
 		self.features_k = []
 
+	@rank_zero_only
 	def on_validation_batch_end(self, trainer, pl_module, outputs, batch, batch_idx, dataloader_idx = 0):
 		self.features_q.append(outputs["features_q"].detach().cpu().numpy())
 		self.features_k.append(outputs["features_k"].detach().cpu().numpy())
 
+	@rank_zero_only
 	def on_validation_epoch_end(self, trainer, pl_module):
+		
 		if trainer.current_epoch % self.every_n_epochs != 0:
 			return
 
@@ -147,6 +168,7 @@ class LogPacMap(pl.Callback):
 				step=trainer.global_step,
 		)
 	
+	@rank_zero_only
 	def on_validation_epoch_start(self, trainer, pl_module):
 		self.features_q = []
 		self.features_k = []

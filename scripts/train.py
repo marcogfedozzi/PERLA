@@ -24,45 +24,33 @@ def main(cfg: DictConfig):
 
 	datamodule: pl.LightningDataModule  = hydra.utils.instantiate(cfg.datamodule, transforms=transforms)
 
+	"""
 	datamodule.prepare_data()
 	datamodule.setup("fit")
 	for i, input_td in enumerate(datamodule.train_dataloader()):
 		if i >= 5:
 			break
 	bbr.training.utils.init_transforms(datamodule.transforms, input_td)
-
-	datamodule.setup("test")
-	input_td =[]
-	for i, td in enumerate(datamodule.test_dataloader()):
-		input_td.append(td[0])
-
-		if i >= 5:
-			break
 	
 	input_td = torch.cat(input_td, dim=0)
 	logging.info("Collected test data for visualization")
+	"""
 
-	callbacks   = bbr.training.utils.instantiate_callbacks(cfg.callbacks, input_td=td, datamodule=datamodule)
+	callbacks = bbr.training.utils.instantiate_callbacks(cfg.callbacks)
 
-	module:     _LitAutoencoder      = hydra.utils.instantiate(cfg.module)
+	module: _LitAutoencoder = hydra.utils.instantiate(cfg.module)
 
 	# Init model lazy modules
-	with torch.no_grad():
-		module.eval()
-		module.to(input_td.device) # move to device
-		module(torch.empty_like(td)) # init lazy modules
-		module.train()
-		if cfg.compile_model:
-			module.compile()
-			#module.module.compile()
+	if cfg.compile_model:
+		module.compile()
 
 	logger_kwargs = {}
 	if cfg.logger.get("log_model", False):
-		logger_kwargs = dict(module=module, td=td)
+		logger_kwargs = dict(module=module)
 	
 	logger = bbr.training.utils.instantiate_logger(cfg,**logger_kwargs)
 
-	trainer:    pl.Trainer              = hydra.utils.instantiate(cfg.trainer, callbacks=callbacks, logger=logger)
+	trainer: pl.Trainer = hydra.utils.instantiate(cfg.trainer, callbacks=callbacks, logger=logger)
 
 	trainer.fit(module, datamodule=datamodule)
 

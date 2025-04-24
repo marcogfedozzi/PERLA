@@ -137,6 +137,20 @@ class _Lit_SimCLR_TT(pl.LightningModule):
         self.loss = loss
         self._optim = optimizer
         self._lr_scheduler = lr_scheduler
+    
+
+    def setup(self, stage):
+
+        if stage == "fit":
+            dl = self.trainer.datamodule.train_dataloader()
+        elif stage == "validate":
+            dl = self.trainer.datamodule.val_dataloader()
+        elif stage == "test":
+            dl = self.trainer.datamodule.test_dataloader()
+        
+        self.forward(next(iter(dl))) # init lazy modules
+
+        return super().setup(stage)
 
     
     @classmethod
@@ -146,7 +160,7 @@ class _Lit_SimCLR_TT(pl.LightningModule):
         H = "h"+suffix
         Z = "z"+suffix
 
-        if module_wrapper is not None:
+        if module_wrapper is None:
             module_wrapper = lambda x: x
 
         if dominant_eye not in ["left", "right"]:
@@ -300,7 +314,7 @@ class LitVis_SimCLR_TT(_Lit_SimCLR_TT):
             "dominant_eye": dominant_eye})
 
         self.q_net = TensorDictSequential(
-            self.get_eye_encoder(vis_encoder, projector,module_wrapper=None, dominant_eye=dominant_eye, suffix="q"),
+            *self.get_eye_encoder(vis_encoder, projector,module_wrapper=None, dominant_eye=dominant_eye, suffix="q"),
         )
 
         self.k_net = self.q_net
@@ -344,13 +358,13 @@ class LitVis_SimCLR_TT_EMA(_Lit_SimCLR_TT):
 
 
         self.q_net = TensorDictSequential(
-            self.get_eye_encoder(vis_encoder, projector,
+            *self.get_eye_encoder(vis_encoder, projector,
                                  module_wrapper=None, 
                                  dominant_eye=dominant_eye, suffix="q"),
         )
 
         self.k_net = TensorDictSequential(
-            self.get_eye_encoder(vis_encoder, projector,
+            *self.get_eye_encoder(vis_encoder, projector,
                                  module_wrapper=partial(AveragedModel, multi_avg_fn=get_ema_multi_avg_fn(decay=ema_decay)), 
                                  dominant_eye=dominant_eye, suffix="k"),
         )

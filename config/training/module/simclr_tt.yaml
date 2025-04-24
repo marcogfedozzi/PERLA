@@ -1,11 +1,11 @@
 defaults:
   - vis_encoder: default
-  - ppc_encoder: default
   - optimizer: adam
+  - lr_scheduler: none
 
   - _self_
 
-_target_: babybotreprise.training.simclr_tt.LitPPCVis_SimCLR_TT
+_target_: babybotreprise.training.simclr_tt.LitVis_SimCLR_TT
 
 projector:
   _target_: torchrl.modules.MLP

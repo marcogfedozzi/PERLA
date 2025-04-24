@@ -1,6 +1,6 @@
 defaults:
   - default
-  - override module: simclr_ema
+  - override module: simclr_tt
   - override transforms: simclr_tt_vis
   - override callbacks: simclr_tt
   - override variants: cartesian

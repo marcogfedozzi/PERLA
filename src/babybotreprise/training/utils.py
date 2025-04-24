@@ -69,7 +69,7 @@ def init_transforms(transforms: T.Compose, input_td: TensorDict) -> None:
 			trsf.scale = scale
 
 
-def instantiate_callbacks(callbacks_cfg: DictConfig, input_td: TensorDict, datamodule: pl.LightningDataModule) -> List[pl.Callback]:
+def instantiate_callbacks(callbacks_cfg: DictConfig) -> List[pl.Callback]:
 	"""Instantiates callbacks from config.
 
 	:param callbacks_cfg: A DictConfig object containing callback configurations.
@@ -87,19 +87,13 @@ def instantiate_callbacks(callbacks_cfg: DictConfig, input_td: TensorDict, datam
 	for _, cb_conf in callbacks_cfg.items():
 		if isinstance(cb_conf, DictConfig) and "_target_" in cb_conf:
 			logging.info(f"Instantiating callback <{cb_conf._target_}>")
-			kwargs = {}
-			
-			if "LogGeneratedVideoCallback" in cb_conf._target_:
-				kwargs["input_td"] = input_td
-				kwargs["loc"], kwargs["scale"] = datamodule.norm_loc_scale
 
-			clb = hydra.utils.instantiate(cb_conf, _partial_=True)#, **kwargs, _convert_="partial"))
-			callbacks.append(clb(**kwargs))
+			callbacks.append(hydra.utils.instantiate(cb_conf))#, **kwargs, _convert_="partial"))
 
 
 	return callbacks
 
-def instantiate_logger(cfg: DictConfig, module: pl.LightningModule = None, td: TensorDict = None):
+def instantiate_logger(cfg: DictConfig, module: pl.LightningModule = None):
 	_, run_name = bbr.utils.get_scene_name(**dict(cfg.datamodule.scene_params), datadir=cfg.datamodule.datapath)
 	logging.info(f"Logging {run_name} run")
 	if cfg.logger._target_.split('.')[-1] == "WandbLogger":

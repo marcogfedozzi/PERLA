@@ -36,6 +36,19 @@ class _LitAutoencoder(pl.LightningModule):
 
 
         self.tgt_key = "target" if use_target else "input"
+    
+    def setup(self, stage):
+
+        if stage == "fit":
+            dl = self.trainer.datamodule.train_dataloader()
+        elif stage == "validate":
+            dl = self.trainer.datamodule.val_dataloader()
+        elif stage == "test":
+            dl = self.trainer.datamodule.test_dataloader()
+        
+        self.forward(next(iter(dl))) # init lazy modules
+
+        return super().setup(stage)
 
     def forward(self, x: TensorDict):
 

@@ -233,6 +233,48 @@ class LitDataModule(pl.LightningDataModule):
 
 				self.replay_buffers["test"].append(self._get_replay_buffer(os.path.join(self.data_storage, scene_name), shuffle=False))
 
+		# check if among the transforms there is an ObservationNorm not initialized
+
+		self.on_before_batch_transfer = self._init_norm_transform_func
+
+
+	def _init_norm_transform_func(self, batch: TensorDict, dataloader_idx: int):
+
+		# BIG QUESTION:
+		# does the update on self.transforms also update the transforms in the dataloader?
+		# I would assume yes, unless there is a copy operation somewhere
+
+		logging.info("Initializing transforms with batch data")
+
+		for trsf in self.transforms:
+			if isinstance(trsf, T.ObservationNorm) and trsf.loc == 0 and trsf.scale == 1:
+				assert len(trsf.in_keys) == 1, "ObservationNorm is computed for each in_key individually"
+
+				if len(batch.batch_size) > 1:
+					batch = batch.reshape(-1)
+				
+				# The following code works for both images and 1D data
+				# in either shape (B, C, H, W) or (B, C), or any (B, C, ...)
+				# by computing loc and scale over all dimensions except the channels
+				dims = list(range(batch[trsf.in_keys[0]].ndim))
+				dims.remove(1)
+				dims = tuple(dims)
+
+				loc 	= batch[trsf.in_keys[0]].mean(dims, keepdim=True).squeeze(0)
+				scale 	= batch[trsf.in_keys[0]].std( dims, keepdim=True).squeeze(0)
+				
+				trsf.loc = loc
+				trsf.scale = scale
+
+				# Since this batch was retrieved without the proper transform
+				# we need to manually apply it here
+				batch[trsf.in_keys[0]] = trsf(batch[trsf.in_keys[0]])
+		
+		# Reset to avoid repeated calls
+		self.on_before_batch_transfer = super().on_before_batch_transfer
+
+
+
 	def train_dataloader(self) -> TRAIN_DATALOADERS:
 		# Note: with torch.cat as collate_fn we lose iormation on which scene the data comes from
 		# which is preferred for training
