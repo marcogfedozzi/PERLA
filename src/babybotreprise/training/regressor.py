@@ -12,6 +12,7 @@ from babybotreprise.training.autoencoder import _LitPVAutoencoder
 
 from typing import Type, List, Dict
 import logging
+import os
 
 def _extract_subnets(module: TensorDictSequential):
 
@@ -51,11 +52,15 @@ class LitHandXposRegressor(pl.LightningModule):
 
         self._optim = optimizer
 
+        ckpt_path = self._find_checkpoint(load_path)
+
+        logging.info(f"Loading checkpoint from {ckpt_path}")
+
         try:
-            sd = torch.load(load_path, weights_only=True)
+            sd = torch.load(ckpt_path, weights_only=True)
         except Exception as e:
             logging.warning("Error encountered when loading the state dict: "+str(e)+"\nRetrying loading with weights_only=False...")
-            sd = torch.load(load_path, weights_only=False)
+            sd = torch.load(ckpt_path, weights_only=False)
 
         autoencoder.load_state_dict(sd['state_dict'])
         autoencoder.freeze()
@@ -91,6 +96,20 @@ class LitHandXposRegressor(pl.LightningModule):
         layers += heads.values()
 
         self.module = TensorDictSequential(*layers)
+
+    
+    def _find_checkpoint(self, path):
+
+        def epoch_num(name: str):
+            return int(name.split("=")[1].split('-')[0])
+        
+        last = sorted(filter(lambda f: f.is_dir(), os.scandir(path)), key=lambda f: epoch_num(f.name))[-1]
+
+        fullpath = os.path.join(path, last)
+
+        ckptname = sorted(filter(lambda f: f.is_file(), os.scandir(fullpath)), key=lambda f: f.name)[-1]
+
+        return os.path.join(fullpath, ckptname)
 
 
     def forward(self, x: TensorDict) -> TensorDict:

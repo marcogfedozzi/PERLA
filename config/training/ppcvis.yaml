@@ -1,8 +1,8 @@
 defaults:
   - default
-  - override module: proprio_binocular
+  - override module: proprio_stackedbinocular
   - override module/optimizer: adamw
-  - override module/lr_scheduler: reduce_plateau
+  - override module/lr_scheduler: cosine_annealing
   - override hydra/launcher: joblib
 
   - _self_
@@ -15,7 +15,3 @@ logger:
 module:
   ppc_encoder:
     embedding_size: ${embedding_size}
-
-  launcher:
-    n_jobs: 1
-  

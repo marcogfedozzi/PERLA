@@ -3,18 +3,12 @@ defaults:
   - vis_decoder: default
   - ppc_encoder: default
   - ppc_decoder: default
-  - vis_loss_fn: l1
+  - vis_loss_fn: l2
   - ppc_loss_fn: l2
+  - optimizer: adam
+  - lr_scheduler: none
   - _self_
 
 _target_: babybotreprise.training.autoencoder.LitBinocularPPCAutoencoder
 
 relative_weight_vision: 0.5
-
-optimizer:
-  _target_: torch.optim.AdamW
-  _partial_: True
-  lr: 1e-3
-  weight_decay: 1e-2
-  betas: [0.9, 0.999]
-  eps: 1e-8
