@@ -22,13 +22,14 @@ input_eye_suffix:  ${eyes_logpolar:${input_eyes_logpolar}}
 target_eye_suffix: ${eyes_logpolar:${target_eyes_logpolar}}
 
 activation_fn:
-  _target_: torch.nn.GELU
+  _target_: torch.nn.ReLU
   _partial_: True
 
 embedding_size: 512
 
 logger:
   project: vismono
+  log_model: false # can't log model as the latter is not yet initialized when it is attached to the logger
 
 trainer:
   default_root_dir: ${hydra:runtime.cwd}/models/
@@ -57,7 +58,7 @@ datamodule:
   test_scene_params:
     seed: 5
   datapath:  ${hydra:runtime.cwd}/data
-  batch_size: 128
+  batch_size: 1024
 
 hydra:
   sweeper:
@@ -65,7 +66,7 @@ hydra:
       seed: range(0,5)
       datamodule/scene_params/weights: attn,rand_multi #,mixed,rand_multi
       module.vis_encoder.embedding_size: ${embedding_size} #, 128
-      datamodule.scene_params.sp: 0.25,1,5,10
+      datamodule.scene_params.sp: 0.25,10
       #module.ppc_encoder.embedding_size: 64, 128
       #datamodule.scene_params.np: c,d
       #datamodule.scene_params.fp: l,s

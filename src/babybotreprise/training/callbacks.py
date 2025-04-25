@@ -36,7 +36,16 @@ class LogGeneratedVideoCallback(pl.Callback):
 	def on_train_epoch_end(self, trainer, pl_module):
 		if trainer.current_epoch % self.every_n_epochs == 0:
 			# Reconstruct images
-			input_td = self.input_td.to(pl_module.device)
+			if self.input_td is None:
+				self.input_td = self._get_input_td(trainer.datamodule).to(pl_module.device)
+
+				loc, scale = trainer.datamodule.norm_loc_scale
+
+				self.loc = self._sanitize_loc_scale(loc)
+				self.scale = self._sanitize_loc_scale(scale)
+
+			input_td = self.input_td
+
 			with torch.no_grad():
 				pl_module.eval()
 				input_td = pl_module(input_td)
@@ -98,10 +107,11 @@ class LogGeneratedVideoCallback(pl.Callback):
 		
 		return out_imgs.transpose(0, 3, 1, 2)  # (b, c, h, w)
 
-	@rank_zero_only
-	def setup(self, trainer, pl_module, stage):
+	
+	def _get_input_td(self, datamodule):
+		print(f"###\nInitializing input_td for callback\n###")
 
-		dl = trainer.datamodule.test_dataloader()
+		dl = datamodule.val_dataloader()
 		
 		input_td =[]
 
@@ -111,14 +121,7 @@ class LogGeneratedVideoCallback(pl.Callback):
 			if i >= 5:
 				break
 
-		self.input_td = torch.cat(input_td, dim=0)
-
-		loc, scale = trainer.datamodule.norm_loc_scale
-
-		self.loc = self._sanitize_loc_scale(loc)
-		self.scale = self._sanitize_loc_scale(scale)
-
-		return super().setup(trainer, pl_module, stage)
+		return torch.cat(input_td, dim=0)
 	
 class LogPacMap(pl.Callback):
 	"""

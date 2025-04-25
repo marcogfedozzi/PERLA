@@ -1,7 +1,6 @@
 __all__ = ["instantiate_transforms", "instantiate_callbacks", "instantiate_logger"]
 
 import hydra
-import os
 import torchrl.envs.transforms as T
 from omegaconf import DictConfig, open_dict
 from typing import List, Dict, Optional
@@ -9,7 +8,9 @@ import logging
 import lightning.pytorch as pl
 import torch
 from tensordict import TensorDict
+from tensordict.nn import TensorDictModule
 import babybotreprise as bbr
+from typing import Type, Tuple
 
 # See: https://github.com/ashleve/lightning-hydra-template/blob/main/src/utils/instantiators.py
 
@@ -94,6 +95,8 @@ def instantiate_callbacks(callbacks_cfg: DictConfig) -> List[pl.Callback]:
 	return callbacks
 
 def instantiate_logger(cfg: DictConfig, module: pl.LightningModule = None):
+	from omegaconf import OmegaConf
+
 	_, run_name = bbr.utils.get_scene_name(**dict(cfg.datamodule.scene_params), datadir=cfg.datamodule.datapath)
 	logging.info(f"Logging {run_name} run")
 	if cfg.logger._target_.split('.')[-1] == "WandbLogger":
@@ -102,9 +105,118 @@ def instantiate_logger(cfg: DictConfig, module: pl.LightningModule = None):
 		logging.info("Closing existing WandB instance")
 
 	logger = hydra.utils.instantiate(cfg.logger, name=run_name, _partial_=True)
-	logger = logger(config=dict(cfg))
+
+	logger = logger(config=OmegaConf.to_container(cfg, resolve=True))
 	
+	# TODO: add module to watch only after its initialization
 	if module is not None:
 		logger.watch(module, log_freq=500)
 
 	return logger
+
+def get_wandb_config(project_name: str, entity_name: str, run_id: str) -> DictConfig:
+	"""Get the wandb config from a run.
+
+	:param project_name: The name of the project.
+	:param entity_name: The name of the entity.
+	:param run_id: The id of the run.
+	:return: A DictConfig object containing the config.
+	"""
+	import wandb
+	api = wandb.Api()
+	run = api.run(f"{entity_name}/{project_name}/{run_id}")
+	return run.config
+
+class _LightningModule(pl.LightningModule):
+	"""A base class for Lightning modules with a custom logger."""
+
+	def __init__(self, 
+				optimizer: Type[torch.optim.Optimizer],
+				lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR],  *args, **kwargs):
+		super().__init__()
+
+		self.module = torch.nn.Identity()
+		
+		self._optim = optimizer
+		self._lr_scheduler = lr_scheduler
+
+		self.save_hyperparameters({"optimizer": optimizer, "lr_scheduler": lr_scheduler})
+		
+	def setup(self, stage):
+
+		print(f"###\nModule setup for stage {stage}\n###")
+
+		if stage == "fit":
+			dl = self.trainer.datamodule.train_dataloader()
+		elif stage == "validate":
+			dl = self.trainer.datamodule.val_dataloader()
+		elif stage == "test":
+			dl = self.trainer.datamodule.test_dataloader()
+
+		batch = next(iter(dl))
+
+		# In this moment the model and dataloader might be on different devices
+		# note that self.device does not reflect the actual device of the params yet
+		device = next(iter(self.parameters())).device
+		batch = batch.to(device)
+
+		self.forward(batch) # init lazy modules
+
+		return super().setup(stage)
+
+
+
+	def training_step(self, batch: TensorDict, batch_idx):
+		loss, loss_dict = self._compute_loss(self(batch))
+		self._log_loss(loss, loss_dict, "train")
+
+		return loss
+	
+	def validation_step(self, batch: TensorDict, batch_idx):
+		loss, loss_dict = self._compute_loss(self(batch))
+		self._log_loss(loss, loss_dict, "val")
+
+		return loss
+	
+	
+	def test_step(self, batch: TensorDict, batch_idx):
+		loss, loss_dict = self._compute_loss(self(batch))
+		self._log_loss(loss, loss_dict, "test")
+		
+		"""loss = self._compute_loss(self(batch))
+		self.log('test_loss/loss', loss, sync_dist=True)"""
+
+		return loss
+	
+
+	def _log_loss(self, loss, loss_dict, stage):
+
+		sync_dist = (stage in ("val", "test"))
+		
+		self.log(f'{stage}_loss/loss', loss, sync_dist=sync_dist)
+		for out_k, l in loss_dict.items():
+			self.log(f'{stage}_loss/{"/".join(out_k)}', l, sync_dist=sync_dist)
+
+
+	def configure_optimizers(self):
+		optimizer = self._optim(self.parameters())
+		lr_scheduler = self._lr_scheduler(optimizer)
+
+		return {"optimizer": optimizer, 
+				"lr_scheduler": {
+					"scheduler": lr_scheduler,
+					"interval": "epoch",
+					"frequency": 1,
+					"monitor": "val_loss/loss",
+					"strict": False # wait for val_loss to be available without stopping training
+					}
+				}
+
+	def forward(self, x: TensorDict) -> TensorDict:
+		x = x.reshape(-1)
+		self.module(x)
+		return x
+
+	def _compute_loss(self, x: TensorDict) -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
+		logging.warning("Using non implemented _compute_loss method")
+		return torch.empty((0)), {}

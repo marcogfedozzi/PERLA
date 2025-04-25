@@ -12,6 +12,8 @@ from babybotreprise.training.autoencoder import _LitAutoencoder
 from lightning.pytorch.loggers import WandbLogger
 import logging
 
+from omegaconf import OmegaConf
+
 @hydra.main(version_base="1.3.2", config_path="../config/training", config_name="default")
 def main(cfg: DictConfig):
 

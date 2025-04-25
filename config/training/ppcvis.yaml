@@ -1,8 +1,8 @@
 defaults:
   - default
-  - override module: proprio_binocular
+  - override module: proprio_stackedbinocular
   - override module/optimizer: adamw
-  - override module/lr_scheduler: reduce_plateau
+  - override module/lr_scheduler: cosine_annealing
   - override hydra/launcher: joblib
 
   - _self_
@@ -12,10 +12,10 @@ embedding_size: 512
 logger:
   project: ppcvis-split
 
+trainer:
+  num_sanity_val_steps: 0
+  check_val_every_n_epoch: 10
+
 module:
   ppc_encoder:
     embedding_size: ${embedding_size}
-
-  launcher:
-    n_jobs: 1
-  

@@ -197,6 +197,7 @@ class LitDataModule(pl.LightningDataModule):
 
 	def setup(self, stage: str) -> None:
 		# Perform splits
+		print(f"###\nDatamodule setup for stage {stage}\n###")
 
 		if stage in ("fit", "validate"):
 			num_scenes = len(self.scene_names)
@@ -205,6 +206,7 @@ class LitDataModule(pl.LightningDataModule):
 			self.replay_buffers["val"] = []
 
 			scenes = {}
+			shuffle = {"train": True, "val": False}
 
 			if self.val_scene_names is None:
 				rng_scenes	 	= self._rng.permutation(self.scene_names)
@@ -220,7 +222,7 @@ class LitDataModule(pl.LightningDataModule):
 			for  _stage, _scenes in scenes.items():
 				for scene_name in _scenes:
 					logging.debug(f"Loading {os.path.join(self.data_storage, scene_name)}")
-					self.replay_buffers[_stage].append(self._get_replay_buffer(os.path.join(self.data_storage, scene_name), shuffle=True))
+					self.replay_buffers[_stage].append(self._get_replay_buffer(os.path.join(self.data_storage, scene_name), shuffle=shuffle[_stage]))
 					logging.debug("Load ok")
 
 
@@ -244,34 +246,48 @@ class LitDataModule(pl.LightningDataModule):
 		# does the update on self.transforms also update the transforms in the dataloader?
 		# I would assume yes, unless there is a copy operation somewhere
 
+
+		# A: apparently, they are copied. Move this code block into the setup()
+		# generate a new train_dataloader and get the statistics from there
+		# Adds extra overhead, but is only done once
+
 		logging.info("Initializing transforms with batch data")
 
 		for trsf in self.transforms:
-			if isinstance(trsf, T.ObservationNorm) and trsf.loc == 0 and trsf.scale == 1:
-				assert len(trsf.in_keys) == 1, "ObservationNorm is computed for each in_key individually"
+			if isinstance(trsf, T.ObservationNorm):
+				_loc = torch.as_tensor(trsf.loc)
+				_scale = torch.as_tensor(trsf.scale)
 
-				if len(batch.batch_size) > 1:
-					batch = batch.reshape(-1)
-				
-				# The following code works for both images and 1D data
-				# in either shape (B, C, H, W) or (B, C), or any (B, C, ...)
-				# by computing loc and scale over all dimensions except the channels
-				dims = list(range(batch[trsf.in_keys[0]].ndim))
-				dims.remove(1)
-				dims = tuple(dims)
+				if torch.allclose(_loc, torch.zeros(1).to(_loc)) and \
+					torch.allclose(_scale, torch.ones(1).to(_scale)):
+					
+					assert len(trsf.in_keys) == 1, "ObservationNorm is computed for each in_key individually"
 
-				loc 	= batch[trsf.in_keys[0]].mean(dims, keepdim=True).squeeze(0)
-				scale 	= batch[trsf.in_keys[0]].std( dims, keepdim=True).squeeze(0)
-				
-				trsf.loc = loc
-				trsf.scale = scale
+					if len(batch.batch_size) > 1:
+						batch = batch.reshape(-1)
+					
+					# The following code works for both images and 1D data
+					# in either shape (B, C, H, W) or (B, C), or any (B, C, ...)
+					# by computing loc and scale over all dimensions except the channels
+					dims = list(range(batch[trsf.in_keys[0]].ndim))
+					dims.remove(1)
+					dims = tuple(dims)
 
-				# Since this batch was retrieved without the proper transform
-				# we need to manually apply it here
-				batch[trsf.in_keys[0]] = trsf(batch[trsf.in_keys[0]])
+					loc 	= batch[trsf.in_keys[0]].mean(dims, keepdim=True).squeeze(0)
+					scale 	= batch[trsf.in_keys[0]].std( dims, keepdim=True).squeeze(0)
+					
+					trsf.loc = loc
+					trsf.scale = scale
+
+					# Since this batch was retrieved without the proper transform
+					# we need to manually apply it here
+					batch[trsf.in_keys[0]] = trsf(batch[trsf.in_keys[0]])
+			
 		
 		# Reset to avoid repeated calls
 		self.on_before_batch_transfer = super().on_before_batch_transfer
+
+		return batch
 
 
 

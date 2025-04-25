@@ -13,6 +13,11 @@ normalization:
   _partial_: True
   num_groups: 8
 
+dropout: 
+  _target_: torch.nn.Dropout
+  _partial_: True
+  p: 0.1
+
 conv_block:
   - _target_: torch.nn.Conv2d
     _partial_: True

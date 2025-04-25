@@ -7,11 +7,13 @@ from tensordict import TensorDict
 from tensordict.nn import TensorDictModule, TensorDictSequential
 
 from babybotreprise.training.nets import VisionEncoder, VisionDecoder, ProprioEncoder, ProprioDecoder
-
+from babybotreprise.training.utils import get_wandb_config, _LightningModule
 from babybotreprise.training.autoencoder import _LitPVAutoencoder
 
-from typing import Type, List, Dict
+from typing import Type, List, Dict, Tuple
 import logging
+import os
+import hydra
 
 def _extract_subnets(module: TensorDictSequential):
 
@@ -36,29 +38,35 @@ def _extract_subnets(module: TensorDictSequential):
 
     return vis_encoder, vis_decoder, ppc_encoder, ppc_decoder
 
-class LitHandXposRegressor(pl.LightningModule):
+class LitHandXposRegressor(_LightningModule):
     def __init__(self, 
-                autoencoder: _LitPVAutoencoder,
-                #autoencoder_class: Type[pl.LightningModule], 
+                project_name: str, run_id: str, entity_name: str,
+                embedding_key: str | Tuple[str, str],
                 load_path: str, 
                 heads: Dict[str, TensorDictModule],
-                optimizer: torch.optim.Optimizer, 
+                optimizer: Type[torch.optim.Optimizer],
+                lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR], 
                 *args, **kwargs):
         
-        super().__init__(*args, **kwargs)
+        super().__init__(optimizer=optimizer, lr_scheduler=lr_scheduler)
 
-        self.save_hyperparameters(ignore=["autoencoder", "head", "optimizer"])
+        self.save_hyperparameters(ignore=["autoencoder", "heads"])
 
-        self._optim = optimizer
+        cfg = get_wandb_config(project_name, entity_name, run_id)
+        backbone: pl.LightningModule = hydra.utils.instantiate(cfg["module"])
+
+        ckpt_path = self._find_checkpoint(load_path)
+
+        logging.info(f"Loading checkpoint from {ckpt_path}")
 
         try:
-            sd = torch.load(load_path, weights_only=True)
+            sd = torch.load(ckpt_path, weights_only=True)
         except Exception as e:
             logging.warning("Error encountered when loading the state dict: "+str(e)+"\nRetrying loading with weights_only=False...")
-            sd = torch.load(load_path, weights_only=False)
+            sd = torch.load(ckpt_path, weights_only=False)
 
-        autoencoder.load_state_dict(sd['state_dict'])
-        autoencoder.freeze()
+        backbone.load_state_dict(sd['state_dict'])
+        backbone.freeze()
 
         self.out_keys = []
 
@@ -82,54 +90,31 @@ class LitHandXposRegressor(pl.LightningModule):
         # which is not necessary and would be inefficient.
         # Instead here only the modules up until the hidden space are used.
 
-        for m in autoencoder.module:
+        for m in backbone.module:
             m: TensorDictModule
             layers.append(m)
-            if ("embedding", "h") in m.out_keys:
+            if embedding_key in m.out_keys:
                 break
 
         layers += heads.values()
 
         self.module = TensorDictSequential(*layers)
 
-
-    def forward(self, x: TensorDict) -> TensorDict:
-        x = x.reshape(-1)
-        self.module(x)
-        #x = self.backbone(x)
-        #x = self.head(x)
-        return x
     
-    def _log_loss(self, loss, loss_dict, stage):
+    def _find_checkpoint(self, path):
+
+        def epoch_num(name: str):
+            return int(name.split("=")[1].split('-')[0])
         
-        self.log(f'{stage}_loss/loss', loss)
-        for out_k, l in loss_dict.items():
-            self.log(f'{stage}_loss/{"/".join(out_k)}', l)
+        last = sorted(filter(lambda f: f.is_dir(), os.scandir(path)), key=lambda f: epoch_num(f.name))[-1]
 
-    def training_step(self, batch: TensorDict, batch_idx):
-        loss, loss_dict = self._compute_loss(self(batch))
-        self._log_loss(loss, loss_dict, "train")
+        fullpath = os.path.join(path, last)
 
-        return loss
-    
-    def validation_step(self, batch: TensorDict, batch_idx):
-        loss, loss_dict = self._compute_loss(self(batch))        
-        self._log_loss(loss, loss_dict, "val")
+        ckptname = sorted(filter(lambda f: f.is_file(), os.scandir(fullpath)), key=lambda f: f.name)[-1]
 
+        return os.path.join(fullpath, ckptname)
 
-        return loss
-    
-    def test_step(self, batch: TensorDict, batch_idx):
-        loss, loss_dict = self._compute_loss(self(batch))        
-        self._log_loss(loss, loss_dict, "test")
-
-        return loss
-
-    def configure_optimizers(self):
-        optimizer = self._optim(self.parameters())
-        return optimizer
-
-    def _compute_loss(self, x: TensorDict):
+    def _compute_loss(self, x: TensorDict)  -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
 
         loss = 0
         all_losses = {}

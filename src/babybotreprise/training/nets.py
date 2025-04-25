@@ -2,16 +2,18 @@ import torch
 
 from torch import nn
 
-from typing import List, Tuple
+from typing import List, Tuple, Type
 
 def _make_conv_blocks(channels: List[int], activation_fn: nn.Module, 
                       conv_block: nn.Module | List[nn.Module], 
-                      normalization: nn.Module = nn.Identity,
+                      normalization: Type[nn.Module] = nn.Identity,
+                      dropout: Type[nn.Module]  = nn.Identity,
                       skip_last_norm: bool = False):
         
         layers = []
 
         normalization = normalization if normalization is not None else nn.Identity
+        dropout = dropout if dropout is not None else nn.Identity
 
         try: 
             len(conv_block)
@@ -25,9 +27,12 @@ def _make_conv_blocks(channels: List[int], activation_fn: nn.Module,
                     _n = normalization(num_channels=cout)
                 except ValueError: # Handle the case with channels non divisible by num_groups
                     _n = normalization(num_groups=cout, num_channels=cout)
+                
+                _d = dropout()
 
                 layers += [
                     conv(c, cout),
+                    _d,
                     _n,
                     activation_fn(),
                 ]
@@ -58,7 +63,7 @@ class VisionEncoder(nn.Module):
     def __init__(self, 
                  input_channels: int, embedding_size: int, hidden_channels: List[int], 
                  activation_fn: nn.Module, conv_block: nn.Module | List[nn.Module],
-                 normalization: nn.Module = nn.Identity):
+                 normalization: nn.Module = nn.Identity, dropout: nn.Module = nn.Identity):
         super().__init__()
 
         layers = []
@@ -69,7 +74,7 @@ class VisionEncoder(nn.Module):
 
         channels = [input_channels] + hidden_channels
 
-        layers += _make_conv_blocks(channels, activation_fn, conv_block, normalization)
+        layers += _make_conv_blocks(channels, activation_fn, conv_block, normalization, dropout)
 
         layers += [
             nn.Flatten(),

@@ -235,7 +235,7 @@ class _Lit_SimCLR_TT(pl.LightningModule):
                     }
                 }
 
-
+"""
 class LitPPCVis_SimCLR_TT(_Lit_SimCLR_TT):
     def __init__(self, 
                  ppc_encoder: nn.Module,
@@ -279,7 +279,7 @@ class LitPPCVis_SimCLR_TT(_Lit_SimCLR_TT):
         x_next = self.module(x["next"])
         x.set("next", x_next)
 
-        """
+        """ """
         with torch.no_grad():
             # Rename the "next" entries to 
             x_next = x["next"].detach() # does not require grad
@@ -291,9 +291,10 @@ class LitPPCVis_SimCLR_TT(_Lit_SimCLR_TT):
             self.module.train(self.is_training)
 
             x.set("next", x_next)
-        """
+        """ """
 
         return x
+"""
 
     
 class LitVis_SimCLR_TT(_Lit_SimCLR_TT):

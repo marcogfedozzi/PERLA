@@ -2,23 +2,24 @@ import torch
 
 from torch import nn
 
-import lightning.pytorch as pl
 from tensordict import TensorDict
 from tensordict.nn import TensorDictModule, TensorDictSequential
 
 from babybotreprise.training.nets import VisionEncoder, VisionDecoder
+from babybotreprise.training.utils import _LightningModule
 
 from torchrl.envs.transforms import CatTensors
 from typing import Type
 
-class _LitAutoencoder(pl.LightningModule):
+class _LitAutoencoder(_LightningModule):
     def __init__(self, 
                  optimizer: Type[torch.optim.Optimizer], 
                  lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR], 
                  vis_loss_fn: Type[torch.nn.Module], 
                  use_target=True, dominant_eye="left", **kwargs):
         
-        super().__init__(**kwargs)
+        super().__init__(optimizer=optimizer,
+                         lr_scheduler=lr_scheduler)
 
         self.module = nn.Identity()
 
@@ -27,70 +28,15 @@ class _LitAutoencoder(pl.LightningModule):
             "vis_loss_fn": vis_loss_fn, 
             "use_target": use_target, "dominant_eye": dominant_eye})
         
-        self._optim = optimizer
-        self._lr_scheduler = lr_scheduler
-
-
         self.vis_loss_fn = vis_loss_fn()
         self.dominant_eye = dominant_eye
 
 
         self.tgt_key = "target" if use_target else "input"
     
-    def setup(self, stage):
-
-        if stage == "fit":
-            dl = self.trainer.datamodule.train_dataloader()
-        elif stage == "validate":
-            dl = self.trainer.datamodule.val_dataloader()
-        elif stage == "test":
-            dl = self.trainer.datamodule.test_dataloader()
-        
-        self.forward(next(iter(dl))) # init lazy modules
-
-        return super().setup(stage)
-
-    def forward(self, x: TensorDict):
-
-        return self.module(x.reshape(-1)) # collapse the batch size
-    
-
-    def training_step(self, batch: TensorDict, batch_idx):
-        loss = self._compute_loss(self(batch))
-        self.log('train_loss/loss', loss, sync_dist=True)
-
-        return loss
-    
-    def validation_step(self, batch: TensorDict, batch_idx):
-        loss = self._compute_loss(self(batch))
-        self.log('val_loss/loss', loss, sync_dist=True)
-
-        return loss
-    
-    
-    def test_step(self, batch: TensorDict, batch_idx):
-        loss = self._compute_loss(self(batch))
-        self.log('test_loss/loss', loss, sync_dist=True)
-
-        return loss
-
-    def configure_optimizers(self):
-        optimizer = self._optim(self.parameters())
-        lr_scheduler = self._lr_scheduler(optimizer)
-
-        return {"optimizer": optimizer, 
-                "lr_scheduler": {
-                    "scheduler": lr_scheduler,
-                    "interval": "epoch",
-                    "frequency": 1,
-                    "monitor": "val_loss/loss",
-                    "strict": False # wait for val_loss to be available without stopping training
-                    }
-                }
-
     def _compute_loss(self, x: TensorDict):
         loss = self.vis_loss_fn(x[("output", "eye_"+self.dominant_eye)], x[(self.tgt_key, "eye_"+self.dominant_eye)])
-        return loss
+        return loss, {}
     
 class _LitBinocularAutoencoder(_LitAutoencoder):
 
@@ -99,7 +45,7 @@ class _LitBinocularAutoencoder(_LitAutoencoder):
         for eye in ["left", "right"]:
             loss += self.vis_loss_fn(x[("output", "eye_"+eye)], x[(self.tgt_key, "eye_"+eye)]) / 2
 
-        return loss
+        return loss, {}
 
 class _LitPVAutoencoder(_LitAutoencoder):
     def __init__(self,  optimizer: Type[torch.optim.Optimizer], 
@@ -138,34 +84,7 @@ class _LitPVAutoencoder(_LitAutoencoder):
 
         loss = self.alpha * v_loss + (1-self.alpha) * p_loss
 
-        return loss, v_loss, p_loss
-    
-
-    def training_step(self, batch: TensorDict, batch_idx):
-        loss, v_loss, p_loss = self._compute_loss(self(batch))
-        self.log('train_loss/loss',     loss)
-        self.log('train_loss/v_loss', v_loss)
-        self.log('train_loss/p_loss', p_loss)
-
-        return loss
-    
-    def validation_step(self, batch: TensorDict, batch_idx):
-        loss, v_loss, p_loss = self._compute_loss(self(batch))
-        self.log('val_loss/loss',     loss)
-        self.log('val_loss/v_loss', v_loss)
-        self.log('val_loss/p_loss', p_loss)
-
-        return loss
-    
-    
-    def test_step(self, batch: TensorDict, batch_idx):
-        loss, v_loss, p_loss = self._compute_loss(self(batch))
-        self.log('test_loss/loss',     loss)
-        self.log('test_loss/v_loss', v_loss)
-        self.log('test_loss/p_loss', p_loss)
-
-        return loss
-    
+        return loss, {"v_loss": v_loss, "p_loss": p_loss}
 
 
 class LitMonocularAutoencoder(_LitAutoencoder):
