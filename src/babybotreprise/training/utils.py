@@ -195,7 +195,7 @@ class _LightningModule(pl.LightningModule):
 		
 		self.log(f'{stage}_loss/loss', loss, sync_dist=sync_dist)
 		for out_k, l in loss_dict.items():
-			self.log(f'{stage}_loss/{"/".join(out_k)}', l, sync_dist=sync_dist)
+			self.log(f'{stage}_loss/{out_k if isinstance(out_k, str) else "/".join(out_k)}', l, sync_dist=sync_dist)
 
 
 	def configure_optimizers(self):

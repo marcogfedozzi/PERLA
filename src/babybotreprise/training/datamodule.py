@@ -94,9 +94,9 @@ class LitDataModule(pl.LightningDataModule):
 		self.val_scene_names, val_pattern = bbr.utils.get_scene_name(**val_scene_params, datadir=self.datapath) if val_scene_params is not None else [None, None]
 		self.test_scene_names, test_pattern = bbr.utils.get_scene_name(**test_scene_params, datadir=self.datapath)
 
-		assert len(self.scene_names) > 0, f"No scene names found for pattern {scene_pattern}"
-		assert self.val_scene_names is None or len(self.val_scene_names) > 0, f"No validation scene names found for pattern {val_pattern}"
-		assert len(self.test_scene_names) > 0, f"No test scene names found for pattern {test_pattern}"
+		assert len(self.scene_names) > 0, f"No scene names found for pattern {scene_pattern} in path {self.datapath}"
+		assert self.val_scene_names is None or len(self.val_scene_names) > 0, f"No validation scene names found for pattern {val_pattern} in path {self.datapath}"
+		assert len(self.test_scene_names) > 0, f"No test scene names found for pattern {test_pattern} in path {self.datapath}"
 
 		if self.val_scene_names is None and self.train_val_split is not None:
 			logging.warning("Validation scene parameters were specified, together with a train-val split: the latter will be ignored.")
@@ -219,6 +219,8 @@ class LitDataModule(pl.LightningDataModule):
 			if stage == "validate":
 				scenes.pop("train")
 
+			logging.info("Datamodule scenes items ", scenes.items())
+
 			for  _stage, _scenes in scenes.items():
 				for scene_name in _scenes:
 					logging.debug(f"Loading {os.path.join(self.data_storage, scene_name)}")
@@ -282,6 +284,8 @@ class LitDataModule(pl.LightningDataModule):
 					# Since this batch was retrieved without the proper transform
 					# we need to manually apply it here
 					batch[trsf.in_keys[0]] = trsf(batch[trsf.in_keys[0]])
+
+					logging.info(f"Batch {batch[("index", "buffer_ids")]=}, {batch[("index", "index")]=}")
 			
 		
 		# Reset to avoid repeated calls

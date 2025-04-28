@@ -1,46 +1,75 @@
 defaults:
-  - default
-  - override transforms: eef
-  - override callbacks: regression
-  - override module: regression_eef
-  - override datamodule/scene_params/weights: attn
-  - override hydra/launcher: joblib
+  - trainer: default
+  - datamodule: default
+  - module: regression_eef
+  - transforms: eef
+  - callbacks: regression
+  - logger: wandb
   - _self_
+  - variants: default # specified to be called in wandb sweep
+  - override datamodule/scene_params/weights: attn
+  - override module/optimizer: adamw
+  - override module/lr_scheduler: cosine_annealing
+  - override hydra/launcher: joblib
 
 seed: 42
 compile_model: false
+
+input_eyes_logpolar: true
+target_eyes_logpolar: true
+
+input_eye_suffix:  ${eyes_logpolar:${input_eyes_logpolar}}
+target_eye_suffix: ${eyes_logpolar:${target_eyes_logpolar}}
 
 activation_fn:
   _target_: torch.nn.ReLU
   _partial_: True
 
-embedding_size: 512
-
-
 logger:
   project: regress-${module.project_name}
   name: ${module.run_id}
+  log_model: false
 
 module:
+  run_id: 7auk7f28
   load_path: ${hydra:runtime.cwd}/models/${module.project_name}/${module.run_id}/checkpoints/ 
+
+
+trainer:
+  default_root_dir: ${hydra:runtime.cwd}/models/
+  accelerator: gpu
+  devices: -1
+  num_nodes: 1
+  #fast_dev_run: 100
+  min_epochs: 100
+  max_epochs: 100
+  enable_checkpointing: true
+  check_val_every_n_epoch: 10
+  log_every_n_steps: 25
 
 datamodule:
   scene_params:
+    is_rand: false
+    seed:  [0,1,2,3]
     fp: null
     np: null
     tp: e
     sp: null
     fs: 10
+  val_scene_params:
+    seed: 4
+  test_scene_params:
+    seed: 5
+  datapath:  ${hydra:runtime.cwd}/data
+  batch_size: 1024
 
 hydra:
   sweeper:
     params:
-      seed: range(0,5)
-      datamodule/scene_params/weights: rand_multi
-      module.run_id: 3z1w20ne,7xontk5a,9s6dik3h,bpnr7l5g,guax3ms0,izj9xxfx,kx1b6f8q,qc2w9km1,tr0w4vxv,u74km9i7,ux6k56iy,zjfe7t8f
-      #datamodule.scene_params.fp: l #,s
-      #datamodule.scene_params.np: d #,c
-      #datamodule.scene_params.tp: e
+      seed: range(0,3)
+      datamodule/scene_params/weights: attn,rand_multi
+      module.run_id: 7auk7f28,txe3zwzl, g5xpiwyn, njbbuej6
+      # module.run_id: [3x4ssgxk, 7hhsx2uo, ckop71ml, fbzy0i14, hwsnqbyj, , q1o5iw3i, , vpszm1is, whhw0wfh, 7auk7f28, av4r2h3w, efmwqw52, , lwz68epg, pafkq79w, qnii4zk8, uteksvc7, w3hmgwzv]
 
   launcher:
     n_jobs: 1
