@@ -219,8 +219,6 @@ class LitDataModule(pl.LightningDataModule):
 			if stage == "validate":
 				scenes.pop("train")
 
-			logging.info("Datamodule scenes items ", scenes.items())
-
 			for  _stage, _scenes in scenes.items():
 				for scene_name in _scenes:
 					logging.debug(f"Loading {os.path.join(self.data_storage, scene_name)}")
@@ -285,8 +283,6 @@ class LitDataModule(pl.LightningDataModule):
 					# we need to manually apply it here
 					batch[trsf.in_keys[0]] = trsf(batch[trsf.in_keys[0]])
 
-					logging.info(f"Batch {batch[("index", "buffer_ids")]=}, {batch[("index", "index")]=}")
-			
 		
 		# Reset to avoid repeated calls
 		self.on_before_batch_transfer = super().on_before_batch_transfer

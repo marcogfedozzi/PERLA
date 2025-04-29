@@ -26,7 +26,6 @@ from typing import List, Tuple
 import re
 from babybotreprise.utils import get_scene_name
 
-from babybotreprise.utils import get_scene_name
 import logging
 from tqdm import tqdm
 from dataclasses import dataclass

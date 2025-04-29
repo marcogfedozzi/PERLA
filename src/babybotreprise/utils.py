@@ -20,6 +20,7 @@ from torchrl.envs import RenameTransform, GymEnv
 from typing import List, Tuple, Union
 import os
 import re
+from functools import partial
 
 def set_logging(loglevel: str = "INFO"):
 	log_c = ["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"]
@@ -86,14 +87,15 @@ def register_resolvers():
 	OmegaConf.register_new_resolver("eyes_logpolar", lambda eyes_lp: "_lp" if eyes_lp else "")
 
 def get_scene_name(is_rand: bool = False, 
-				   seed:  Tuple[int, int] | List[int] | int | None = None, weights: List | None = None,
-				   fp: str | None = None, field_params: str | None = None,
-				   jp: str | None = None, joint_params: str | None = None,
-				   np: str | None = None, noise_params: str | None = None,
-				   tp: str | None = None, toys_path: str | None = None,
-				   sp: float | None = None, scheduler_period: float | None = None,
-				   fs: int | None = None, frame_skip: int | None = None,
-				   mc: float | None = None, max_ctrl: float | None = None,
+				   seed:  Tuple[int, int] | List[int] | int | None = None, 
+				   weights: List | None = None,
+				   fp: str | List[str] | None = None, field_params: str | None = None,
+				   jp: str | List[str] | None = None, joint_params: str | None = None,
+				   np: str | List[str] | None = None, noise_params: str | None = None,
+				   tp: str | List[str] | None = None, toys_path: str | None = None,
+				   fs: int | List[int] | None = None, frame_skip: int | None = None,
+				   sp: float | List[float] | None = None, scheduler_period: float | None = None,
+				   mc: float | List[float] | None = None, max_ctrl: float | None = None,
 				   prefix: str = "scene",
 				   datadir: str = "data"):
 	
@@ -131,11 +133,64 @@ def get_scene_name(is_rand: bool = False,
 	else:
 		_seed_is_iter = True
 
+	params_filt = []
+
+	def _check_param_is_iter(range):
+		if isinstance(range, str):
+			return False
+		try:
+			len(range)
+		except TypeError:
+			_range_is_iter = False
+		else:
+			_range_is_iter = True
+
+		return range is not None and (_range_is_iter or (isinstance(range, tuple) and len(range) == 2))
+			
+
+	def _filt_val(x, pattern, param, range, expr):
+		flag = True
+		flag &= os.path.isdir(os.path.join(dirpath, x))
+		flag &= re.match(pattern, x) is not None
+		_p = re.search(rf"_{param}({expr})_", x)
+		if _p is None:
+			flag = False
+		else:
+			param_val = re.search(rf"_{param}({expr})_", x).group(1)
+			if param_val.isnumeric():
+				if param_val[0] == "0":
+					param_val = "0." + param_val[1:]
+					param_val = float(param_val)
+				else:
+					param_val = int(param_val)
+					
+			if isinstance(range, tuple):
+				flag &= range[0] <= param_val <= range[1]
+
+			elif len(range) > 0:
+				flag &= param_val in range
+
+			else:
+				flag = False
+
+		return flag
+
+	def _multi_filt(x, filt_list, pattern):
+		flag = True
+		for filt in filt_list:
+			flag &= filt(x, pattern)
+			if not flag:
+				break
+		
+		return flag
+
 
 	if seed is None or _seed_is_iter or (isinstance(seed, tuple) and len(seed) == 2):
 		pattern += r"_s\d+"
-		if seed is not None:
+		if _check_param_is_iter(seed):
 			outname += f"_s{seed[0]}_{seed[-1]}"
+			params_filt.append(partial(_filt_val, param="s", range=seed, expr=r"\d+"))
+
 	elif isinstance(seed, int):
 		pattern += f"_s{seed}"
 		outname += f"_s{seed}"
@@ -152,56 +207,33 @@ def get_scene_name(is_rand: bool = False,
 
 		pattern += "_w" +  wp
 
-		for param, name in zip([fp, jp, np, tp, sp, fs], ["fp", "jp", "np", "tp", "sp", "fs"]):
+		for pval, name in zip([fp, jp, np, tp, sp, fs], ["fp", "jp", "np", "tp", "sp", "fs"]):
+			expr = r"\d+" if name in ('sp', 'fs') else r"\w"
 			
-			
-			if param is not None:
-				if isinstance(param, float):
-					param = str(param).replace('.', '')
-				outname += f"_{name}" + str(param)
-			else:
-				param = r'\d+' if name == 'sp' else r'\w'
-			pattern += f"_{name}" + str(param)
+			if pval is not None:
+				if isinstance(pval, float):
+					expr = str(pval).replace('.', '')
 
-		"""
-		if sp is not None:
-			outname += f"_sp" + str(sp).replace('.', '')
-			pattern += f"_sp" + str(sp).replace('.', '')
-		else:
-			sp = r'\d+'
-			pattern += f"_sp" + sp
-		"""
+				elif _check_param_is_iter(pval):
+					params_filt.append(partial(_filt_val, param=name, range=pval, expr=expr))
+
+				outname += f"_{name}" + str(pval)
+			pattern += f"_{name}" + str(expr)
 	
 	else:
-		for param, name in zip([tp, fs, mc], ["tp","fs","mc"]):
+		for pval, name in zip([tp, fs, mc], ["tp","fs","mc"]):
 			
-			if param is not None:
-				if isinstance(param, float):
-					param = str(param).replace('.', '')
-				outname += f"_{name}" + str(param)
+			if pval is not None:
+				if isinstance(pval, float):
+					pval = str(pval).replace('.', '')
+				outname += f"_{name}" + str(pval)
 			else:
-				param = r'\d+' if name in ('sp','mc') else r'\w'
-			pattern += f"_{name}" + str(param)
+				pval = r'\d+' if name in ('sp','mc') else r'\w'
+			pattern += f"_{name}" + str(pval)
 
 	pattern += r"$"
-
-	def _filt(x):
-		flag = True
-		flag &= os.path.isdir(os.path.join(dirpath, x))
-		flag &= re.match(pattern, x) is not None
-
-		if seed is not None and (_seed_is_iter or (isinstance(seed, tuple) and len(seed) == 2)):
-			_s = re.search(r"_s(\d+)_", x)
-			if _s is None:
-				flag = False
-			else:
-				seed_number = int(re.search(r"_s(\d+)_", x).group(1))
-				if isinstance(seed, tuple):
-					flag &= seed[0] <= seed_number <= seed[1]
-				elif isinstance(seed, list):
-					flag &= seed_number in seed
-
-		return flag
+	
+	_filt = partial(_multi_filt, filt_list=params_filt, pattern=pattern)
 
 	return sorted(filter(_filt, os.listdir(dirpath))), outname
 
