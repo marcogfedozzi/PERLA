@@ -144,7 +144,7 @@ class _LightningModule(pl.LightningModule):
 		
 	def setup(self, stage):
 
-		logging.debug(f"###\nModule setup for stage {stage}")
+		logging.debug(f"Module setup for stage {stage}")
 
 		if stage == "fit":
 			dl = self.trainer.datamodule.train_dataloader()
@@ -155,7 +155,6 @@ class _LightningModule(pl.LightningModule):
 
 		batch = next(iter(dl))
 		logging.debug(f"\tBatch Collected: {batch.shape}")
-
 
 		# In this moment the model and dataloader might be on different devices
 		# note that self.device does not reflect the actual device of the params yet

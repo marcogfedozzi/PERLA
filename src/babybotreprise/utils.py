@@ -146,10 +146,8 @@ def get_scene_name(is_rand: bool = False,
 		return range is not None and (_range_is_iter or (isinstance(range, tuple) and len(range) == 2))
 			
 
-	def _filt_val(x, pattern, param, range, expr):
+	def _filt_val(x, param, range, expr):
 		flag = True
-		flag &= os.path.isdir(os.path.join(dirpath, x))
-		flag &= re.match(pattern, x) is not None
 		_p = re.search(rf"_{param}({expr})_", x)
 		if _p is None:
 			flag = False
@@ -175,8 +173,12 @@ def get_scene_name(is_rand: bool = False,
 
 	def _multi_filt(x, filt_list, pattern):
 		flag = True
+
+		flag &= os.path.isdir(os.path.join(dirpath, x))
+		flag &= re.match(pattern, x) is not None
+
 		for filt in filt_list:
-			flag &= filt(x, pattern)
+			flag &= filt(x)
 			if not flag:
 				break
 		
@@ -186,7 +188,7 @@ def get_scene_name(is_rand: bool = False,
 	if seed is None or _seed_is_iter or (isinstance(seed, tuple) and len(seed) == 2):
 		pattern += r"_s\d+"
 		if _check_param_is_iter(seed):
-			outname += f"_s{seed[0]}_{seed[-1]}"
+			outname += f"_s{seed[0]}-{seed[-1]}"
 			params_filt.append(partial(_filt_val, param="s", range=seed, expr=r"\d+"))
 
 	elif isinstance(seed, int):
@@ -208,7 +210,7 @@ def get_scene_name(is_rand: bool = False,
 		for pval, name in zip([fp, jp, np, tp, sp, fs], ["fp", "jp", "np", "tp", "sp", "fs"]):
 			expr = r"\d+" if name in ('sp', 'fs') else r"\w"
 
-			_outn = ""
+			_outn = str(pval)
 			
 			if pval is not None:
 				if isinstance(pval, float):
