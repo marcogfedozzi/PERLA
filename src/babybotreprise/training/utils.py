@@ -144,7 +144,7 @@ class _LightningModule(pl.LightningModule):
 		
 	def setup(self, stage):
 
-		print(f"###\nModule setup for stage {stage}\n###")
+		logging.debug(f"###\nModule setup for stage {stage}")
 
 		if stage == "fit":
 			dl = self.trainer.datamodule.train_dataloader()
@@ -154,6 +154,8 @@ class _LightningModule(pl.LightningModule):
 			dl = self.trainer.datamodule.test_dataloader()
 
 		batch = next(iter(dl))
+		logging.debug(f"\tBatch Collected: {batch.shape}")
+
 
 		# In this moment the model and dataloader might be on different devices
 		# note that self.device does not reflect the actual device of the params yet
@@ -161,10 +163,9 @@ class _LightningModule(pl.LightningModule):
 		batch = batch.to(device)
 
 		self.forward(batch) # init lazy modules
+		logging.debug(f"\tForward pass executed")
 
 		return super().setup(stage)
-
-
 
 	def training_step(self, batch: TensorDict, batch_idx):
 		loss, loss_dict = self._compute_loss(self(batch))

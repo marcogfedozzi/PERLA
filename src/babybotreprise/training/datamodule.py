@@ -104,6 +104,8 @@ class LitDataModule(pl.LightningDataModule):
 		msg = " " if self.val_scene_names is None else f", {len(self.val_scene_names)} for validation, "
 		logging.info(f"Found {len(self.scene_names)} scenes for training{msg}and {len(self.test_scene_names)} scenes for testing")
 
+		logging.debug(f"Train scene pattern {scene_pattern}, Val scene pattern {val_pattern}, Test scene pattern {test_pattern}")
+
 		self._check_batch_size()
 
 		self._rng = np.random.default_rng()

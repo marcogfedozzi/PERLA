@@ -39,9 +39,7 @@ def set_logging(loglevel: str = "INFO"):
 
 	loglevel = getattr(logging, ll, None)
 
-	logging.basicConfig(level=loglevel)
-
-	#logging.getLogger('root').setLevel(loglevel)
+	logging.basicConfig(level=loglevel, force=True)
 
 	logging.getLogger().handlers[0].setFormatter(logging.Formatter('%(levelname)s:%(message)s'))
 
@@ -61,7 +59,7 @@ def make_env(cfg: omegaconf.DictConfig, **kwargs) -> MIMoToysEnv:
 
 def make_policy(cfg: omegaconf.DictConfig, env: MIMoToysEnv, **kwargs) -> ReflexivePolicy:
 
-	policy = hydra.utils.instantiate(cfg.policy, module=dict(env=env), **kwargs)
+	policy = hydra.utils.instantiate(cfg.policy, module=dict(env=env, **kwargs))
 
 	return policy
 
