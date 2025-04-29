@@ -209,15 +209,19 @@ def get_scene_name(is_rand: bool = False,
 
 		for pval, name in zip([fp, jp, np, tp, sp, fs], ["fp", "jp", "np", "tp", "sp", "fs"]):
 			expr = r"\d+" if name in ('sp', 'fs') else r"\w"
+
+			_outn = ""
 			
 			if pval is not None:
 				if isinstance(pval, float):
 					expr = str(pval).replace('.', '')
+					_outn = expr
 
 				elif _check_param_is_iter(pval):
 					params_filt.append(partial(_filt_val, param=name, range=pval, expr=expr))
+					_outn = '-'.join(map(lambda x: str(x).replace('.', ''), pval))
 
-				outname += f"_{name}" + str(pval)
+				outname += f"_{name}" + _outn
 			pattern += f"_{name}" + str(expr)
 	
 	else:

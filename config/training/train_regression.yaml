@@ -51,10 +51,10 @@ datamodule:
   scene_params:
     is_rand: false
     seed:  [0,1,2,3]
-    fp: null
+    fp: [l,s]
     np: null
     tp: e
-    sp: null
+    sp: [0.25,10]
     fs: 10
   val_scene_params:
     seed: 4
