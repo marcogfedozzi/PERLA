@@ -23,10 +23,13 @@ import hydra
 from omegaconf import DictConfig, OmegaConf
 
 
+from lightning.pytorch.utilities.combined_loader import CombinedLoader
+
+"""
 class WrapperReplayBufferEnsemble(ReplayBufferEnsemble):
-	"""
+	""
 	Wrapper for the ReplayBufferEnsemble to use it as a dataloader
-	"""
+	""
 	def __init__(self, *args, steps_per_epoch=None, **kwargs):
 		super().__init__(*args, **kwargs)
 
@@ -51,6 +54,7 @@ class WrapperReplayBufferEnsemble(ReplayBufferEnsemble):
 	def __len__(self) -> int:
 		# Return the size of the dataset
 		return self.steps_per_epoch
+"""
 	
 class LitDataModule(pl.LightningDataModule):
 	"""
@@ -190,7 +194,7 @@ class LitDataModule(pl.LightningDataModule):
 				logging.error(f"No config file found for {scene_path}")
 				raise e
 			
-		buffer: ReplayBuffer = hydra.utils.instantiate(cfg.buffer, prefetch=self.prefetch, batch_size=self._batch_size)
+		buffer: ReplayBuffer = hydra.utils.instantiate(cfg.buffer, prefetch=self.prefetch, batch_size=self._batch_size, transform=self.transforms,)
 		buffer.load(scene_path)
 		buffer.set_sampler(SamplerWithoutReplacement(drop_last=True, shuffle=shuffle))
 		
@@ -296,19 +300,13 @@ class LitDataModule(pl.LightningDataModule):
 	def train_dataloader(self) -> TRAIN_DATALOADERS:
 		# Note: with torch.cat as collate_fn we lose iormation on which scene the data comes from
 		# which is preferred for training
-		return WrapperReplayBufferEnsemble(*self.replay_buffers["train"], 
-									 batch_size=self._batch_size, steps_per_epoch=self.steps_per_epoch,
-									 sample_from_all=True, transform=self.transforms)
+		return CombinedLoader(self.replay_buffers["train"])
 	
 	def val_dataloader(self) -> TRAIN_DATALOADERS:
-		return WrapperReplayBufferEnsemble(*self.replay_buffers["val"], 
-									 batch_size=self._batch_size, steps_per_epoch=self.steps_per_epoch,
-									 sample_from_all=True, transform=self.transforms)
+		return CombinedLoader(self.replay_buffers["val"])
 	
 	def test_dataloader(self) -> TRAIN_DATALOADERS:
-		return WrapperReplayBufferEnsemble(*self.replay_buffers["test"], 
-									 batch_size=self._batch_size, steps_per_epoch=self.steps_per_epoch,
-									 sample_from_all=True, transform=self.transforms)
+		return CombinedLoader(self.replay_buffers["test"])
 
 
 	def __del__(self):
