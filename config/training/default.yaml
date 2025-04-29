@@ -27,6 +27,8 @@ activation_fn:
 
 embedding_size: 512
 
+loglevel: INFO
+
 logger:
   project: vismono
   log_model: false # can't log model as the latter is not yet initialized when it is attached to the logger
@@ -48,7 +50,7 @@ datamodule:
     prefix: scene
     is_rand: false
     seed:  [0,1,2,3]
-    fp: null
+    fp: ['w', 's']
     np: null
     fs: 10
     tp: e
