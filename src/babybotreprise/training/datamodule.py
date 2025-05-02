@@ -104,6 +104,8 @@ class LitDataModule(pl.LightningDataModule):
 		msg = " " if self.val_scene_names is None else f", {len(self.val_scene_names)} for validation, "
 		logging.info(f"Found {len(self.scene_names)} scenes for training{msg}and {len(self.test_scene_names)} scenes for testing")
 
+		logging.debug(f"Train scene pattern {scene_pattern}, Val scene pattern {val_pattern}, Test scene pattern {test_pattern}")
+
 		self._check_batch_size()
 
 		self._rng = np.random.default_rng()
@@ -199,13 +201,10 @@ class LitDataModule(pl.LightningDataModule):
 
 	def setup(self, stage: str) -> None:
 		# Perform splits
-		logging.debug(f"###\nDatamodule setup for stage {stage}\n###")
+		logging.debug(f"### Datamodule setup for stage {stage} ###")
 
 		logging.debug(f"Rank {self.trainer.global_rank} rng {np.random.get_state()[1][0]}")
 
-
-		# TODO: select only a portion of the scenes for each GPU (aka Datamodule instance)
-		# to avoid race conditions or locks on the memmap data in the case of distributed training
 
 		if stage in ("fit", "validate"):
 
@@ -214,7 +213,7 @@ class LitDataModule(pl.LightningDataModule):
 
 			scenes = {}
 			shuffle = {"train": True, "val": False}
-			
+
 			num_scenes = len(self.scene_names) // self.trainer.world_size
 			_from 	= int(self.trainer.global_rank*num_scenes)
 			_to 	= int((self.trainer.global_rank+1)*num_scenes)
@@ -242,8 +241,6 @@ class LitDataModule(pl.LightningDataModule):
 
 
 			logging.info(f"Loaded {len(self.replay_buffers['train'])} training scenes and {len(self.replay_buffers['val'])} validation scenes")
-		
-		
 
 		if stage == "test":
 			self.replay_buffers["test"] = []

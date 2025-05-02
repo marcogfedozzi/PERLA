@@ -12,6 +12,7 @@ import logging
 
 @hydra.main(version_base="1.3.2", config_path="../config/training", config_name="default")
 def main(cfg: DictConfig):
+	bbr.utils.set_logging(cfg.loglevel)
 
 	bbr.utils.set_logging(cfg.loglevel)
 	
@@ -23,7 +24,7 @@ def main(cfg: DictConfig):
 	transforms  = bbr.training.utils.instantiate_transforms(cfg.transforms)
 
 	datamodule: pl.LightningDataModule  = hydra.utils.instantiate(cfg.datamodule, transforms=transforms)
-
+	
 	callbacks = bbr.training.utils.instantiate_callbacks(cfg.callbacks)
 
 	module: _LitAutoencoder = hydra.utils.instantiate(cfg.module)
@@ -54,4 +55,5 @@ def main(cfg: DictConfig):
 if __name__ == "__main__":
 
 	bbr.utils.register_resolvers()
+
 	main()
