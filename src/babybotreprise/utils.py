@@ -41,8 +41,6 @@ def set_logging(loglevel: str = "INFO"):
 
 	logging.basicConfig(level=loglevel)
 
-	#logging.getLogger('root').setLevel(loglevel)
-
 	logging.getLogger().handlers[0].setFormatter(logging.Formatter('%(levelname)s:%(message)s'))
 
 	

@@ -144,7 +144,7 @@ class _LightningModule(pl.LightningModule):
 		
 	def setup(self, stage):
 
-		print(f"###\nModule setup for stage {stage}\n###")
+		logging.debug(f"###\nModule setup for stage {stage}\n###")
 
 		if stage == "fit":
 			dl = self.trainer.datamodule.train_dataloader()

@@ -11,6 +11,8 @@ defaults:
   - override module/lr_scheduler: cosine_annealing
   - override hydra/launcher: joblib
 
+loglevel: info
+
 dominant_eye: null
 seed: 42
 compile_model: true
@@ -48,7 +50,7 @@ datamodule:
     prefix: scene
     is_rand: false
     seed:  [0,1,2,3]
-    fp: null
+    fp: [w,s]
     np: null
     fs: 10
     tp: e
