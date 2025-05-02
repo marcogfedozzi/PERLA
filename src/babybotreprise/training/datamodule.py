@@ -183,8 +183,6 @@ class LitDataModule(pl.LightningDataModule):
 			else:
 				logging.warning(f"Data at {self.datapath} is not local. Loading the data from the mount will incur in extra time for each sample.")
 			
-		
-	
 	def _get_replay_buffer(self, scene_path: str, shuffle: bool = True) -> ReplayBuffer:
 	   
 		file_dir = os.path.dirname(os.path.abspath(__file__))
@@ -205,9 +203,7 @@ class LitDataModule(pl.LightningDataModule):
 	def setup(self, stage: str) -> None:
 		# Perform splits
 		logging.debug(f"### Datamodule setup for stage {stage} ###")
-
 		logging.debug(f"Rank {self.trainer.global_rank} rng {np.random.get_state()[1][0]}")
-
 
 		if stage in ("fit", "validate"):
 
@@ -219,19 +215,22 @@ class LitDataModule(pl.LightningDataModule):
 
 			num_scenes = len(self.scene_names) // self.trainer.world_size
 			_from 	= int(self.trainer.global_rank*num_scenes)
-			_to 	= int((self.trainer.global_rank+1)*num_scenes)
-
+			_to 	= int((self.trainer.global_rank+1)*num_scenes)				
 			logging.debug(f"Rank {self.trainer.global_rank} loading scenes from {_from} to {_to}")
 
 			if self.val_scene_names is None:
-				
-
 				rng_scenes	 	= self._rng.permutation(self.scene_names)
 				scenes["train"] = rng_scenes[_from:_from+int(num_scenes * self.train_val_split)]
 				scenes["val"]	= rng_scenes[_from+int(num_scenes * self.train_val_split):_to]
 			else:
+				vnum_scenes = len(self.val_scene_names) // self.trainer.world_size
+				_vfrom 	= int(self.trainer.global_rank*vnum_scenes)
+				_vto 	= int((self.trainer.global_rank+1)*vnum_scenes)		
+
 				scenes["train"] = self.scene_names[_from:_to]
-				scenes["val"] 	= self.val_scene_names[_from:_to]
+				scenes["val"] 	= self.val_scene_names[_vfrom:_vto]
+
+				logging.debug(f"Rank {self.trainer.global_rank} loading val scenes from {_vfrom} to {_vto} for training and {_vfrom} to {_vto} for validation")
 			
 			if stage == "validate":
 				scenes.pop("train")
@@ -242,7 +241,6 @@ class LitDataModule(pl.LightningDataModule):
 					self.replay_buffers[_stage].append(self._get_replay_buffer(os.path.join(self.data_storage, scene_name), shuffle=shuffle[_stage]))
 					logging.debug("Load ok")
 
-
 			logging.info(f"Loaded {len(self.replay_buffers['train'])} training scenes and {len(self.replay_buffers['val'])} validation scenes")
 
 		if stage == "test":
@@ -252,22 +250,10 @@ class LitDataModule(pl.LightningDataModule):
 
 				self.replay_buffers["test"].append(self._get_replay_buffer(os.path.join(self.data_storage, scene_name), shuffle=False))
 
-		# check if among the transforms there is an ObservationNorm not initialized
-
 		self.on_before_batch_transfer = self._init_norm_transform_func
 
 
 	def _init_norm_transform_func(self, batch: TensorDict, dataloader_idx: int):
-
-		# BIG QUESTION:
-		# does the update on self.transforms also update the transforms in the dataloader?
-		# I would assume yes, unless there is a copy operation somewhere
-
-
-		# A: apparently, they are copied. Move this code block into the setup()
-		# generate a new train_dataloader and get the statistics from there
-		# Adds extra overhead, but is only done once
-
 		logging.info("Initializing transforms with batch data")
 
 		for trsf in self.transforms:
@@ -300,13 +286,10 @@ class LitDataModule(pl.LightningDataModule):
 					# we need to manually apply it here
 					batch[trsf.in_keys[0]] = trsf(batch[trsf.in_keys[0]])
 
-		
 		# Reset to avoid repeated calls
 		self.on_before_batch_transfer = super().on_before_batch_transfer
 
 		return batch
-
-
 
 	def train_dataloader(self) -> TRAIN_DATALOADERS:
 		# Note: with torch.cat as collate_fn we lose iormation on which scene the data comes from

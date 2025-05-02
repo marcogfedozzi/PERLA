@@ -29,8 +29,6 @@ activation_fn:
 
 embedding_size: 512
 
-loglevel: INFO
-
 logger:
   project: vismono
   log_model: false # can't log model as the latter is not yet initialized when it is attached to the logger
