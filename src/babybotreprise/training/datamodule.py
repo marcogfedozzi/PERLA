@@ -115,6 +115,15 @@ class LitDataModule(pl.LightningDataModule):
 
 		self.transforms = transforms
 
+
+		if os.path.ismount(self.datapath) and self.download_nonlocal_data and self.local_datapath is None:
+			# Create a temporary directory
+			self.local_datapath = tempfile.mkdtemp()
+			logging.info(f"Temporary directory created at {self.local_datapath}")
+
+		self.data_storage = self.local_datapath if self.download_nonlocal_data else self.datapath
+
+
 	def _check_batch_size(self) -> None:
 
 		assert  self._batch_size % len(self.scene_names) == 0, "Batch size must be divisible by the number of scenes"
@@ -122,6 +131,7 @@ class LitDataModule(pl.LightningDataModule):
 		
 		if self.val_scene_names is not None:
 			assert  self._batch_size % len(self.val_scene_names) == 0, "Batch size must be divisible by the number of validation scenes"
+
 
 	def prepare_data(self) -> None:
 		# NOTE: while some values are set in this function, that is called only on rank 0,
@@ -137,23 +147,16 @@ class LitDataModule(pl.LightningDataModule):
 			# If the path is a mount, we need to download the data
 			if self.download_nonlocal_data:
 
-				# Note that this will mean recreating the dataset every time
-				if self.local_datapath is None:
-					# Create a temporary directory
-					self.local_datapath = tempfile.mkdtemp()
-					logging.info(f"Temporary directory created at {self.local_datapath}")
-
-					def close_tmp_dir():
-						if os.path.exists(self.local_datapath):
-							try:
-								shutil.rmtree(self.local_datapath)
-								logging.info(f"Temporary directory {self.local_datapath} removed")
-							except Exception as e:
-								logging.warning(f"Failed to remove temporary directory {self.local_datapath}: {e}")
+				def close_tmp_dir():
+					if os.path.exists(self.local_datapath):
+						try:
+							shutil.rmtree(self.local_datapath)
+							logging.info(f"Temporary directory {self.local_datapath} removed")
+						except Exception as e:
+							logging.warning(f"Failed to remove temporary directory {self.local_datapath}: {e}")
 
 					self._cleanup_data = close_tmp_dir
 
-				self.data_storage = self.local_datapath
 				# Download the data
 
 				logging.info(f"Downloading data from {self.datapath} to {self.local_datapath}. This might take a while.")
