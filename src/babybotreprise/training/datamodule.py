@@ -7,7 +7,7 @@ from lightning.pytorch.utilities.types import TRAIN_DATALOADERS
 import os
 import babybotreprise as bbr
 
-from typing import Dict, List, Any
+from typing import Dict, List, Any, Optional
 
 import logging
 import tempfile
@@ -110,6 +110,7 @@ class LitDataModule(pl.LightningDataModule):
 
 		self._rng = np.random.default_rng()
 
+
 		self.replay_buffers: Dict[str, List[ReplayBuffer]] = {"train": [], "val": [], "test": []}
 
 		self.transforms = transforms
@@ -122,9 +123,11 @@ class LitDataModule(pl.LightningDataModule):
 		if self.val_scene_names is not None:
 			assert  self._batch_size % len(self.val_scene_names) == 0, "Batch size must be divisible by the number of validation scenes"
 
-
-
 	def prepare_data(self) -> None:
+		# NOTE: while some values are set in this function, that is called only on rank 0,
+		# they won't be accessed by the other ranks (the only other call, self._cleanup_data, will be the potential
+		# data deletion, that has in any case to only be executed on the rank 0).
+
 		# Retrieve all the names of the scenes
 		# Download all those data if needed
 
@@ -155,7 +158,6 @@ class LitDataModule(pl.LightningDataModule):
 
 				logging.info(f"Downloading data from {self.datapath} to {self.local_datapath}. This might take a while.")
 				
-				
 				from tqdm import tqdm
 				with tqdm(total=len(self.scene_names), desc="Downloading data") as pbar:
 					for scene_name in self.scene_names:
@@ -178,6 +180,7 @@ class LitDataModule(pl.LightningDataModule):
 			else:
 				logging.warning(f"Data at {self.datapath} is not local. Loading the data from the mount will incur in extra time for each sample.")
 			
+		
 	
 	def _get_replay_buffer(self, scene_path: str, shuffle: bool = True) -> ReplayBuffer:
 	   
@@ -194,15 +197,16 @@ class LitDataModule(pl.LightningDataModule):
 		buffer.load(scene_path)
 		buffer.set_sampler(SamplerWithoutReplacement(drop_last=True, shuffle=shuffle))
 		
-
 		return buffer
 
 	def setup(self, stage: str) -> None:
 		# Perform splits
-		print(f"###\nDatamodule setup for stage {stage}\n###")
+		logging.debug(f"### Datamodule setup for stage {stage} ###")
+
+		logging.debug(f"Rank {self.trainer.global_rank} rng {np.random.get_state()[1][0]}")
+
 
 		if stage in ("fit", "validate"):
-			num_scenes = len(self.scene_names)
 
 			self.replay_buffers["train"] = []
 			self.replay_buffers["val"] = []
@@ -210,13 +214,21 @@ class LitDataModule(pl.LightningDataModule):
 			scenes = {}
 			shuffle = {"train": True, "val": False}
 
+			num_scenes = len(self.scene_names) // self.trainer.world_size
+			_from 	= int(self.trainer.global_rank*num_scenes)
+			_to 	= int((self.trainer.global_rank+1)*num_scenes)
+
+			logging.debug(f"Rank {self.trainer.global_rank} loading scenes from {_from} to {_to}")
+
 			if self.val_scene_names is None:
+				
+
 				rng_scenes	 	= self._rng.permutation(self.scene_names)
-				scenes["train"] = rng_scenes[:int(num_scenes * self.train_val_split)]
-				scenes["val"]	= rng_scenes[int(num_scenes * self.train_val_split):]
+				scenes["train"] = rng_scenes[_from:_from+int(num_scenes * self.train_val_split)]
+				scenes["val"]	= rng_scenes[_from+int(num_scenes * self.train_val_split):_to]
 			else:
-				scenes["train"] = self.scene_names
-				scenes["val"] 	= self.val_scene_names
+				scenes["train"] = self.scene_names[_from:_to]
+				scenes["val"] 	= self.val_scene_names[_from:_to]
 			
 			if stage == "validate":
 				scenes.pop("train")
@@ -229,7 +241,7 @@ class LitDataModule(pl.LightningDataModule):
 
 
 			logging.info(f"Loaded {len(self.replay_buffers['train'])} training scenes and {len(self.replay_buffers['val'])} validation scenes")
-		
+
 		if stage == "test":
 			self.replay_buffers["test"] = []
 			for i, scene_name in enumerate(self.test_scene_names):

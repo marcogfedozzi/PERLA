@@ -1,23 +1,21 @@
+import torch
 import lightning.pytorch as pl
+from lightning.pytorch.loggers import WandbLogger
 
 import babybotreprise as bbr
-import torch
+from babybotreprise.training.autoencoder import _LitAutoencoder
 
 import hydra
 from omegaconf import DictConfig
 
-from babybotreprise.training.callbacks import LogGeneratedVideoCallback
-from babybotreprise.training.autoencoder import _LitAutoencoder
-
-from lightning.pytorch.loggers import WandbLogger
 import logging
-
-from omegaconf import OmegaConf
 
 @hydra.main(version_base="1.3.2", config_path="../config/training", config_name="default")
 def main(cfg: DictConfig):
 	bbr.utils.set_logging(cfg.loglevel)
 
+	bbr.utils.set_logging(cfg.loglevel)
+	
 	torch.set_float32_matmul_precision('medium')
 	torch.backends.cudnn.benchmark = True
 
