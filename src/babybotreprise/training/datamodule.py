@@ -221,8 +221,6 @@ class LitDataModule(pl.LightningDataModule):
 			logging.debug(f"Rank {self.trainer.global_rank} loading scenes from {_from} to {_to}")
 
 			if self.val_scene_names is None:
-				
-
 				rng_scenes	 	= self._rng.permutation(self.scene_names)
 				scenes["train"] = rng_scenes[_from:_from+int(num_scenes * self.train_val_split)]
 				scenes["val"]	= rng_scenes[_from+int(num_scenes * self.train_val_split):_to]

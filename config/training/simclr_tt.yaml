@@ -18,11 +18,16 @@ datamodule:
     prefix: scenelpc
     is_rand: false
     seed:  [0,1,2,3]
-    fp: null
+    fp: ['w', 's']
     np: null
     fs: 10
     tp: e
-    sp: 1
+    sp: 0.25
+  val_scene_params:
+    seed: 4
+  test_scene_params:
+    seed: 5
+
 
 trainer:
   min_epochs: 100
