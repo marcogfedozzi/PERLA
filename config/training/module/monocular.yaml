@@ -9,4 +9,5 @@ defaults:
 _target_: babybotreprise.training.autoencoder.LitMonocularAutoencoder
 
 dominant_eye: ${dominant_eye}
+use_target: false
 

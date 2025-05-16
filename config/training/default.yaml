@@ -13,7 +13,7 @@ defaults:
 
 loglevel: info
 
-dominant_eye: null
+dominant_eye: left
 seed: 42
 compile_model: true
 

@@ -32,6 +32,7 @@ build
 *.pkl
 *.csv
 output.mp4
+tmp-data
 data
 data_local
 videos

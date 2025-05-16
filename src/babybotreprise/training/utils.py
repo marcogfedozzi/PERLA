@@ -97,7 +97,12 @@ def instantiate_callbacks(callbacks_cfg: DictConfig) -> List[pl.Callback]:
 def instantiate_logger(cfg: DictConfig, module: pl.LightningModule = None):
 	from omegaconf import OmegaConf
 
-	_, run_name = bbr.utils.get_scene_name(**dict(cfg.datamodule.scene_params), datadir=cfg.datamodule.datapath)
+	if "datamodule" not in cfg:
+		run_name = None
+	else:
+		_, run_name = bbr.utils.get_scene_name(**dict(cfg.datamodule.scene_params), datadir=cfg.datamodule.datapath)
+	
+	
 	logging.info(f"Logging {run_name} run")
 	if cfg.logger._target_.split('.')[-1] == "WandbLogger":
 		import wandb

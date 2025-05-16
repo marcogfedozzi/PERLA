@@ -10,6 +10,7 @@ import PIL
 import matplotlib.pyplot as plt
 from typing import Dict
 from lightning.pytorch.utilities import rank_zero_only
+import logging
 
 class LogGeneratedVideoCallback(pl.Callback):
 	def __init__(self, every_n_epochs=1, unwrap_images=True, use_target=False):
@@ -67,8 +68,8 @@ class LogGeneratedVideoCallback(pl.Callback):
 								   input_td[("output",  k)].std().item()]],
 								   step=trainer.global_step)
 					
-					_in = input_td[(self.ref,  k)] * self.scale[(self.ref,k)] + self.loc[(self.ref,k)]
-					_out = input_td[("output",  k)] * self.scale[(self.ref,k)] + self.loc[(self.ref,k)]
+					_in = input_td[(self.ref,  k)] * self.scale[(self.ref,k)].to(input_td.device) + self.loc[(self.ref,k)].to(input_td.device)
+					_out = input_td[("output",  k)] * self.scale[(self.ref,k)].to(input_td.device) + self.loc[(self.ref,k)].to(input_td.device)
 
 					_in = self._to_img(_in)
 					_out = self._to_img(_out)
@@ -109,14 +110,14 @@ class LogGeneratedVideoCallback(pl.Callback):
 
 	
 	def _get_input_td(self, datamodule):
-		print(f"###\nInitializing input_td for callback\n###")
+		logging.debug(f"###\nInitializing input_td for callback\n###")
 
 		dl = datamodule.val_dataloader()
 		
 		input_td =[]
 
 		for i, td in enumerate(dl):
-			input_td.append(td[0])
+			input_td.append(td[:1])
 
 			if i >= 5:
 				break

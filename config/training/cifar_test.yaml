@@ -1,0 +1,65 @@
+defaults:
+  - trainer: default
+  - module: monocular
+  - callbacks: default
+  - logger: wandb
+  - _self_
+  - variants: default # specified to be called in wandb sweep
+  - override module/optimizer: adamw
+  - override module/lr_scheduler: cosine_annealing
+  - override hydra/launcher: joblib
+
+loglevel: info
+batch_size: 128
+dataset_type: ${type:torchvision.dataset.CIFAR10}
+
+dominant_eye: left
+seed: 42
+compile_model: true
+
+input_eyes_logpolar: false
+target_eyes_logpolar: false
+
+input_eye_suffix:  ${eyes_logpolar:${input_eyes_logpolar}}
+target_eye_suffix: ${eyes_logpolar:${target_eyes_logpolar}}
+
+activation_fn:
+  _target_: torch.nn.ReLU
+  _partial_: True
+
+embedding_size: 512
+
+logger:
+  project: test-ae
+  log_model: false # can't log model as the latter is not yet initialized when it is attached to the logger
+
+trainer:
+  default_root_dir: ${hydra:runtime.cwd}/models/
+  accelerator: gpu
+  devices: -1
+  num_nodes: 1
+  fast_dev_run: 10
+  #min_epochs: 50 # 100
+  #max_epochs: 300 # 1000
+  enable_checkpointing: true
+  check_val_every_n_epoch: 10
+  log_every_n_steps: 25
+
+module:
+  use_target: false
+  vis_encoder:
+    hidden_channels: [32,16]
+  vis_decoder:
+    hidden_channels: [32,16]
+    unflatten_size: ${tuple:8,8}
+
+hydra:
+sweeper:
+  params:
+    #seed: range(0,5)
+    #embedding_size: 32, 128, 512
+    dataset_type: ${type:torchvision.dataset.CIFAR10},${type:torchvision.dataset.FashionMNIST},\
+                  ${type:torchvision.dataset.CelebA},${type:torchvision.dataset.Caltech256},${type:torchvision.dataset.ImageNet}, 
+
+launcher:
+  n_jobs: 1
