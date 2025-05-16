@@ -165,9 +165,9 @@ def main(cfg: DictConfig):
 
 	pl.seed_everything(cfg.seed)
 
-	print(cfg.dataset_type)
+	ds_type = getattr(datasets, cfg.dataset_type)
 
-	datamodule=CustomDatamodule(ds_type=cfg.dataset_type, batch_size=cfg.batch_size, seed=cfg.seed)
+	datamodule=CustomDatamodule(ds_type=ds_type, batch_size=cfg.batch_size, seed=cfg.seed)
 
 	callbacks = bbr.training.utils.instantiate_callbacks(cfg.callbacks)
 
@@ -183,7 +183,7 @@ def main(cfg: DictConfig):
 
 	trainer.fit(module, datamodule=datamodule)
 
-	trainer.test(module, datamodule=datamodule, ckpt_path="best")
+	#trainer.test(module, datamodule=datamodule, ckpt_path="best")
 
 	if isinstance(logger, WandbLogger):
 		# Close the logger to avoid overwriting existing config

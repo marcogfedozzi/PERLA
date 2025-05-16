@@ -7,11 +7,11 @@ defaults:
   - variants: default # specified to be called in wandb sweep
   - override module/optimizer: adamw
   - override module/lr_scheduler: cosine_annealing
-  - override hydra/launcher: joblib
+  #- override hydra/launcher: joblib
 
 loglevel: info
 batch_size: 128
-dataset_type: ${type:torchvision.dataset.CIFAR10}
+dataset_type: CIFAR10
 
 dominant_eye: left
 seed: 42
@@ -39,8 +39,8 @@ trainer:
   devices: -1
   num_nodes: 1
   fast_dev_run: 10
-  #min_epochs: 50 # 100
-  #max_epochs: 300 # 1000
+  min_epochs: 50 # 100
+  max_epochs: 300 # 1000
   enable_checkpointing: true
   check_val_every_n_epoch: 10
   log_every_n_steps: 25
@@ -54,12 +54,11 @@ module:
     unflatten_size: ${tuple:8,8}
 
 hydra:
-sweeper:
-  params:
-    #seed: range(0,5)
-    #embedding_size: 32, 128, 512
-    dataset_type: ${type:torchvision.dataset.CIFAR10},${type:torchvision.dataset.FashionMNIST},\
-                  ${type:torchvision.dataset.CelebA},${type:torchvision.dataset.Caltech256},${type:torchvision.dataset.ImageNet}, 
+  sweeper:
+    params:
+      #seed: range(0,5)
+      #embedding_size: 32, 128, 512
+      dataset_type: CIFAR10, FashionMNIST,CelebA,Caltech256,ImageNet
 
-launcher:
-  n_jobs: 1
+#launcher:
+#  n_jobs: 1
