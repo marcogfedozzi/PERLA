@@ -182,7 +182,6 @@ class CustomDatamodule(pl.LightningDataModule):
 
 
 	def train_dataloader(self):
-		print("#####\nTrain dataloader called\n#####")
 		return torch.utils.data.DataLoader(self.train_data, batch_size=self.batch_size, shuffle=True, collate_fn=self._collate_fn)
 
 	def val_dataloader(self):
@@ -222,7 +221,7 @@ def main(cfg: DictConfig):
 
 	trainer.fit(module, datamodule=datamodule)
 
-	#trainer.test(module, datamodule=datamodule, ckpt_path="best")
+	trainer.test(module, datamodule=datamodule, ckpt_path="best")
 
 	if isinstance(logger, WandbLogger):
 		# Close the logger to avoid overwriting existing config
