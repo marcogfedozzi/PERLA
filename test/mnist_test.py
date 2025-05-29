@@ -1,5 +1,7 @@
+import PIL.Image
 import torch
 import hydra
+import PIL
 from omegaconf import DictConfig
 
 import babybotreprise as bbr
@@ -13,6 +15,7 @@ from torchvision.transforms import ToTensor
 
 from tensordict import TensorDict, MemoryMappedTensor
 from lightning.pytorch.loggers import WandbLogger
+from torch import Tensor
 
 
 import torchrl.envs.transforms as T
@@ -20,6 +23,17 @@ import torchrl.envs.transforms as T
 from typing import Callable, Optional, Tuple, List
 import logging
 
+class PrintCallback(pl.Callback):
+	def on_train_batch_start(self, trainer, pl_module, batch, batch_idx):
+		if batch_idx % 100:
+			return
+		
+		_b = batch[("input", "eye_left")]
+		print("Train: ", _b.min(), _b.max(), _b.mean(), _b.std())
+	
+	def on_validation_batch_start(self, trainer, pl_module, batch, batch_idx, dataloader_idx = 0):
+		_b = batch[("input", "eye_left")]
+		print("Val: ", _b.min(), _b.max(), _b.mean(), _b.std())
 
 class CustomDatamodule(pl.LightningDataModule):
 	"""Datamoduler for the FashionMNIST dataset."""
@@ -32,37 +46,66 @@ class CustomDatamodule(pl.LightningDataModule):
 
 		self._generator = torch.Generator().manual_seed(seed)
 
-		self.norm_trsf = T.ObservationNorm(0, 1, in_keys=[("input", "eye_left")])
+		self.loc, self.scale = None, None
+
 
 		#self._collate_fn = lambda x: x
 
 	def prepare_data(self):
 		"""Download the data if not already downloaded."""
-		full_ds = self.ds_type(
+
+		import inspect
+
+		def has_keyword_arg(func, arg_name):
+			sig = inspect.signature(func)
+			return arg_name in sig.parameters
+		
+		kwargs = dict(
 			root="tmp-data",
-			train=True,
 			download=True,
-			transform=T.Compose(
-				ToTensor(),
-				self.norm_trsf
-			)
 		)
 
-		self.train_ds, self.val_ds = torch.utils.data.random_split(
-			full_ds, [0.8, 0.2], generator=self._generator
-		)
+		if has_keyword_arg(self.ds_type, "train"):
 
-		self.test_ds = self.ds_type(
-			root="tmp-data",
-			train=False,
-			download=True,
-			transform=T.Compose(
-				ToTensor(),
-				self.norm_trsf
+			full_ds = self.ds_type(
+				train=True,
+				**kwargs,
 			)
-		)
+
+			self.train_ds, self.val_ds = torch.utils.data.random_split(
+				full_ds, [0.8, 0.2], generator=self._generator
+			)
+
+			self.test_ds = self.ds_type(
+				train=False,
+				**kwargs,
+			)
+		elif has_keyword_arg(self.ds_type, "split"):
+
+			self.train_ds = self.ds_type(
+				split="train",
+				**kwargs,
+			)
+			self.val_ds = self.ds_type(
+				split="valid",
+				**kwargs,
+			)
+			self.test_ds = self.ds_type(
+				split="test",
+				**kwargs,
+			)
+
+		else:
+			full_ds = self.ds_type(**kwargs)
+
+			self.train_ds, self.val_ds, self.test_ds = torch.utils.data.random_split(
+				full_ds, [0.6, 0.2, 0.2], generator=self._generator
+			)
+
+
 
 	def _collate_fn(self, batch: TensorDict) -> TensorDict:
+
 		return batch
 
 
@@ -71,10 +114,13 @@ class CustomDatamodule(pl.LightningDataModule):
 		def _make_data(ds):
 			"""Init dataset"""
 
+			assert self.loc is not None and self.scale is not None, \
+				"loc and scale must be set before calling _make_data"
+
 			data_td = TensorDict(
 				{
 					("input", "eye_left"): MemoryMappedTensor.empty(
-						(len(ds), *ds[0][0].squeeze().shape),
+						(len(ds), *ToTensor()(ds[0][0]).squeeze().shape),
 						dtype=torch.float32,
 					),
 					"targets": MemoryMappedTensor.empty((len(ds),), dtype=torch.int64),
@@ -82,71 +128,61 @@ class CustomDatamodule(pl.LightningDataModule):
 				batch_size=len(ds)
 			)
 
+			_trsf = T.Compose(
+				ToTensor(),
+				T.ObservationNorm(self.loc, self.scale, in_keys=[("input", "eye_left")], standard_normal=True)
+			)
+
 			for i, (img, label) in enumerate(ds):
-				data_td[i] = TensorDict({("input", "eye_left"): img, "targets": label}, [])
+				data_td[i] = TensorDict({("input", "eye_left"): _trsf(img), "targets": label}, [])
 
 			return data_td
+	
+		def _get_loc_scale(ds):
+			"""Get loc and scale of the dataset"""
+
+			_t = ToTensor()
+			_data = torch.empty((len(ds), *_t(ds[0][0]).squeeze().shape), dtype=torch.float32)
+
+			for i, (img, label) in enumerate(ds):
+				_data[i] = _t(img)
+
+			dims = list(range(_data[0].ndim))
+			
+			dims.remove(1)
+			dims = tuple(dims)
+
+			loc 	= _data.mean(dims, keepdim=True).squeeze(0)
+			scale 	= _data.std( dims, keepdim=True).squeeze(0)
+
+
+			return loc, scale
 		
 
 		if stage in ("fit", "validate"):
-			
-			self.val_data = _make_data(self.val_ds)
+
+			if self.loc is None or self.scale is None:
+				self.loc, self.scale = _get_loc_scale(self.train_ds)
 
 			if stage == "fit":
 				self.train_data = _make_data(self.train_ds)
 			
+			self.val_data = _make_data(self.val_ds)
+
+			
 		elif stage == "test":
 			self.test_data = _make_data(self.test_ds)
 
-		
-		self.on_before_batch_transfer = self._init_norm_transform_func
-
-	def _init_norm_transform_func(self, batch: TensorDict, dataloader_idx: int):
-		logging.info("Initializing transforms with batch data")
-
-		_loc = torch.as_tensor(self.norm_trsf.loc)
-		_scale = torch.as_tensor(self.norm_trsf.scale)
-
-		if torch.allclose(_loc, torch.zeros(1).to(_loc)) and \
-			torch.allclose(_scale, torch.ones(1).to(_scale)):
-			
-			assert len(self.norm_trsf.in_keys) == 1, "ObservationNorm is computed for each in_key individually"
-
-			if len(batch.batch_size) > 1:
-				batch = batch.reshape(-1)
-			
-			# The following code works for both images and 1D data
-			# in either shape (B, C, H, W) or (B, C), or any (B, C, ...)
-			# by computing loc and scale over all dimensions except the channels
-			dims = list(range(batch[self.norm_trsf.in_keys[0]].ndim))
-			dims.remove(1)
-			dims = tuple(dims)
-
-			loc 	= batch[self.norm_trsf.in_keys[0]].mean(dims, keepdim=True).squeeze(0)
-			scale 	= batch[self.norm_trsf.in_keys[0]].std( dims, keepdim=True).squeeze(0)
-			
-			self.norm_trsf.loc = loc
-			self.norm_trsf.scale = scale
-
-			# Since this batch was retrieved without the proper transform
-			# we need to manually apply it here
-			batch[self.norm_trsf.in_keys[0]] = self.norm_trsf(batch[self.norm_trsf.in_keys[0]])
-
-		# Reset to avoid repeated calls
-		self.on_before_batch_transfer = super().on_before_batch_transfer
-
-		return batch
-	
-
 	@property
 	def norm_loc_scale(self):
-		loc = {("input", "eye_left"): self.norm_trsf.loc}
-		scale = {("input", "eye_left"): self.norm_trsf.scale}
+		loc = {("input", "eye_left"): self.loc}
+		scale = {("input", "eye_left"): self.scale}
 
 		return loc, scale
 
 
 	def train_dataloader(self):
+		print("#####\nTrain dataloader called\n#####")
 		return torch.utils.data.DataLoader(self.train_data, batch_size=self.batch_size, shuffle=True, collate_fn=self._collate_fn)
 
 	def val_dataloader(self):
@@ -167,11 +203,14 @@ def main(cfg: DictConfig):
 
 	ds_type = getattr(datasets, cfg.dataset_type)
 
+
 	datamodule=CustomDatamodule(ds_type=ds_type, batch_size=cfg.batch_size, seed=cfg.seed)
 
 	callbacks = bbr.training.utils.instantiate_callbacks(cfg.callbacks)
+	#callbacks.append(PrintCallback())
 
 	module: _LitAutoencoder = hydra.utils.instantiate(cfg.module)
+
 
 	# Init model lazy modules
 	if cfg.compile_model:

@@ -1,7 +1,7 @@
 defaults:
   - trainer: default
   - module: monocular
-  - callbacks: default
+  - callbacks: images
   - logger: wandb
   - _self_
   - variants: default # specified to be called in wandb sweep
@@ -30,7 +30,7 @@ activation_fn:
 embedding_size: 512
 
 logger:
-  project: test-ae
+  project: test-ae-${dataset_type}
   log_model: false # can't log model as the latter is not yet initialized when it is attached to the logger
 
 trainer:
@@ -38,7 +38,7 @@ trainer:
   accelerator: gpu
   devices: -1
   num_nodes: 1
-  fast_dev_run: 10
+  #fast_dev_run: 10
   min_epochs: 50 # 100
   max_epochs: 300 # 1000
   enable_checkpointing: true
@@ -56,9 +56,13 @@ module:
 hydra:
   sweeper:
     params:
-      #seed: range(0,5)
-      #embedding_size: 32, 128, 512
-      dataset_type: CIFAR10, FashionMNIST,CelebA,Caltech256,ImageNet
+      seed: range(0,5)
+      embedding_size: 32, 128, 512
+      module/lr_scheduler: cosine_annealing,none,reduce_plateau
+      #dataset_type: FashionMNIST,CIFAR10
+      # CelebA, requires gdown to donwload form google drive
+      # Caltech256, error 404
+      # ImageNet, too heavy
 
 #launcher:
 #  n_jobs: 1
