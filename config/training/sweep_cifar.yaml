@@ -1,29 +1,36 @@
 program: test/mnist_test.py
-method: bayes
+method: random # bayes
 
 metric:
   goal: minimize
   name: val_loss/loss
 
 parameters:
+  seed: 
+    value: null
+
   activation_fn._target_:
-    values: [torch.nn.LeakyReLU, torch.nn.GELU, torch.nn.ReLU]
+    values: [torch.nn.LeakyReLU, torch.nn.GELU] #[torch.nn.LeakyReLU, torch.nn.GELU, torch.nn.ReLU]
 
   embedding_size:
-    values: [16,32,64,128,256]
+    values: [64, 256] #[16,32,64,128,256]
 
   module/optimizer:
-    values: [adam,adamw,sgd]
+    value: adamw  #[adam,adamw,sgd]
+
+  module/optimizer/lr:
+    min: !!float 1e-5
+    max: 0.1
 
   module/lr_scheduler:
-    values: [none,reduce_plateau,cosine_annealing]
+    value: none # [none,reduce_plateau,cosine_annealing]
 
   module/vis_loss_fn:
     values: [l1,l2]
 
 early_terminate:
   type: hyperband
-  min_iter: 3
+  min_iter: 5
   eta: 3
 
 command:
@@ -31,3 +38,12 @@ command:
   - python
   - ${program}
   - ${args_no_hyphens}
+
+
+# Sweep results
+#
+# SGD is the worst performing optimizer
+# Embedding size: from 64 onward no difference
+# L1 loss better than MSE
+# GELU better than ReLU
+# Cosine annealing scheduler better than reduce on plateau
