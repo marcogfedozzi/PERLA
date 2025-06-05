@@ -7,7 +7,7 @@ metric:
 
 parameters:
   seed: 
-    value: null
+    values: [null]
 
   activation_fn._target_:
     values: [torch.nn.LeakyReLU, torch.nn.GELU] #[torch.nn.LeakyReLU, torch.nn.GELU, torch.nn.ReLU]
@@ -18,7 +18,7 @@ parameters:
   module/optimizer:
     value: adamw  #[adam,adamw,sgd]
 
-  module/optimizer/lr:
+  module.optimizer.lr:
     min: !!float 1e-5
     max: 0.1
 

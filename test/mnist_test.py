@@ -44,7 +44,9 @@ class CustomDatamodule(pl.LightningDataModule):
 
 		self.ds_type = ds_type
 
-		self._generator = torch.Generator().manual_seed(seed)
+		self._generator = torch.Generator()
+		if seed is not None:
+			self._generator = self._generator.manual_seed(seed)
 
 		self.loc, self.scale = None, None
 
@@ -198,12 +200,16 @@ def main(cfg: DictConfig):
 	torch.set_float32_matmul_precision('medium')
 	torch.backends.cudnn.benchmark = True
 
-	pl.seed_everything(cfg.seed)
+	seed = cfg.seed
+	if isinstance(seed, str):
+		seed = None if seed.lower() == "none" else int(seed)
+	if seed is not None:
+		pl.seed_everything(seed)
 
 	ds_type = getattr(datasets, cfg.dataset_type)
 
 
-	datamodule=CustomDatamodule(ds_type=ds_type, batch_size=cfg.batch_size, seed=cfg.seed)
+	datamodule=CustomDatamodule(ds_type=ds_type, batch_size=cfg.batch_size, seed=seed)
 
 	callbacks = bbr.training.utils.instantiate_callbacks(cfg.callbacks)
 	#callbacks.append(PrintCallback())
