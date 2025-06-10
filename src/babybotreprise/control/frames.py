@@ -1,4 +1,4 @@
-__all__ = ['Frame', 'ControllableFrame', 'OffsetFrame']
+__all__ = ['Frame', 'ControllableFrame', 'OffsetFrame', 'MinOffsetFrame']
 
 import numpy as np
 import mujoco
@@ -218,19 +218,51 @@ class ControllableFrame(Frame):
 		self.env.data.mocap_quat[self.mocap_id] = xquat
 
 class OffsetFrame(Frame):
-	def __init__(self, env: me.MIMoEnv, name: str, ftype: str, offset: NDArray, offset_in_world_coords: bool = False, heading: NDArray = np.asarray([1, 0, 0])):
+	def __init__(self, env: me.MIMoEnv, name: str, ftype: str, offset: NDArray, 
+			  offset_in_world_coords: bool = False, keep_world_z: bool = False,
+			  heading: NDArray = np.asarray([1, 0, 0])):
 		super().__init__(env, name, ftype, heading)
 		self.offset = offset
 		self.owc = offset_in_world_coords
 
-		self._get_offset = self._world_offset if self.owc else self._local2world_offset
+		self._get_offset = None
 
+		if self.owc:
+			self._get_offset = self._world_offset
+		else:
+			if keep_world_z:
+				self._get_offset = self._local2world_keepz_offset
+			else:
+				self._get_offset = self._local2world_offset
 	@property
 	def xpos(self) -> NDArray:
 		return self._get_xpos(self.name) + self._get_offset()
+	
+	def _local2world_keepz_offset(self):
+		r = self._get_xmat(self.name).reshape(3,3).copy()
+
+		r[2,:] = np.asarray([0, 0, 1])  # keep world z-axis
+		r[:,2] = np.asarray([0, 0, 1])  # keep world z-axis
+		r /= np.linalg.norm(r[:2,:2])  # normalize the rotation matrix
+		return r.dot(self.offset)
 
 	def _local2world_offset(self):
 		return self._get_xmat(self.name).reshape(3,3).dot(self.offset)
 	
 	def _world_offset(self):
 		return self.offset
+
+class MinOffsetFrame(OffsetFrame):
+	def __init__(self, env: me.MIMoEnv, name: str, ftype: str, offset: NDArray, 
+			  heading: NDArray = np.asarray([1, 0, 0]),
+			  min_z: float = 0.0,
+			  ):
+		super().__init__(env, name, ftype, offset, offset_in_world_coords=False, keep_world_z=False, heading=heading)
+
+		self.min_z = min_z
+
+	@property
+	def xpos(self) -> NDArray:
+		xpos = super().xpos
+		xpos[2] = max(xpos[2], self.min_z)
+		return xpos

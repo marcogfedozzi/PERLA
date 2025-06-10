@@ -491,8 +491,9 @@ class AutonomousMocapControl(MocapControl):
 
         for i, point in enumerate(self.points[1:-1], 1):
             if isinstance(point, MidPoint):
-                motion_frame = bf.OffsetFrame(self.env, point.offset_body, "body", 
-                                    offset=_c * point.offset)
+                motion_frame = bf.MinOffsetFrame(self.env, point.offset_body, "body", 
+                    min_z=0.15,
+                    offset=_c * point.offset)
                 
                 self.add_target(motion_stack, motion_frame,
                     point.time, point.wait, point.check_collision
