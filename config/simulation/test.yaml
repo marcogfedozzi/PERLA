@@ -36,7 +36,7 @@ policy:
     prereaching:
       target_scheduler:
         fixed_tgt: [0.3, 0.0, 0.2]
-        period: 10 #0.25
+        period: 1 #0.25
         attn_sched:
           v1sh:
             chroma:

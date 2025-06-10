@@ -37,3 +37,5 @@ target_joint_posture:
   
 init_xpos: [0.0579584, -0.00157173, 0.07]
 init_xquat: [0.70710678, 0.0, -0.70710678, 0.0]
+
+toy_area_frustum_deg: 90

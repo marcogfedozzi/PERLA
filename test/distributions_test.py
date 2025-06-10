@@ -20,8 +20,10 @@ class InvDist:
         def __getattr__(self, name):
             return getattr(self.dist, name)
 
-xl  = np.linspace(0, np.pi, 1000)
-xr = np.linspace(-np.pi, 0, 1000)
+#xl  = np.linspace(0, np.pi, 1000)
+#xr = np.linspace(-np.pi, 0, 1000)
+xl  = np.linspace(0, 2*np.pi, 1000)
+xr = np.linspace(-2*np.pi, 0, 1000)
 
 x = np.concatenate([xr, xl], axis=0)
 
@@ -119,83 +121,12 @@ elif dist_name == "fisk":
 
 elif dist_name == "custom":
     
-    class DoubleCosine(stats.rv_continuous):
-        def __init__(self, c=np.pi, a=0, b=2*np.pi):
-            super().__init__()
-            self.a = a
-            self.b = b
-            self.scale = (b-a)/(2*np.pi)
-            self.loc = np.pi / self.scale + a
-            self.start = a
-            self.end = 2*np.pi*self.scale
-            self.c = c
-            self.scale1 = (self.c - self.start)/np.pi
-            self.scale2 = (self.end - self.c)/np.pi
-            self.dist1 = stats.cosine(loc=c+self.start, scale=self.scale1)
-            self.dist2 = stats.cosine(loc=c+self.start, scale=self.scale2)
-        
-        def _pdf(self, x):
-
-            x = np.asarray(x)
-
-            c = self.c
-
-            out = np.empty_like(x)
-            out[x <= c] = self.dist1.pdf(x[x <= c]) * self.scale1 * 2
-            out[x > c] = self.dist2.pdf(x[x > c]) * self.scale2 * 2
-
-            return out
-        
-        def _cdf(self, x):
-            x = np.asarray(x)
-
-            c = self.c
-
-            out = np.empty_like(x)
-            out[x <= c] = self.dist1.cdf(x[x <= c]) *  self.scale1 * 2
-            Fc1 = self.dist1.cdf(c)
-            Fc2 = self.dist2.cdf(c)
-            out[x > c] = (self.dist2.cdf(x[x > c]) - Fc2) * self.scale2 * 2 + Fc1 * self.scale1 * 2
-
-            return out
-
-        def  _stats(self):
-            m = ((np.pi**2 - 4)* self.scale * 2 * np.pi + 8*self.c) / (2*np.pi**2)
-            v = None
-            s = None
-            k = None
-            return m, v, s, k
-        
-        def _ppf(self, q):
-
-            q = np.asarray(q)
-
-            c = self.c
-
-            out = np.empty_like(q)
-            Fc1 = self.dist1.cdf(c)
-            Fc2 = self.dist2.cdf(c)
-            out[q <= Fc1 * self.scale1 * 2] = self.dist1.ppf(q[q <= Fc1 * self.scale1 * 2] / self.scale1 / 2)
-            out[q > Fc1 * self.scale1 * 2] = self.dist2.ppf((q[q > Fc1 * self.scale1 * 2] - Fc1 * self.scale1 * 2) / self.scale2 / 2 + Fc2) 
-
-            return out
-        
-        def _rvs(self, size, *args, **kwargs):
-
-            u = np.random.uniform(0, 1, size)
-            Fc1 = self.dist1.cdf(self.c)
-            Fc2 = self.dist2.cdf(self.c)
-            Fc = Fc1 * self.scale1 * 2
-
-            x = np.empty(size)
-            x[u <= Fc] = self.dist1.ppf(u[u <= Fc] / self.scale1 / 2)
-            x[u > Fc] = self.dist2.ppf((u[u > Fc] - Fc) / self.scale2 / 2 + Fc2) 
-
-            return x
+    from mimoEnv.scene_composition.utils import DoubleCosine
             
     mu = gamma
     s = np.pi
-    params = dict(c=mu, a=0, b=s)
+    #params = dict(c=mu, a=0, b=s)
+    params = dict(c=np.deg2rad(170), a=0, b=np.pi)
         
     dist_l = DoubleCosine(**params)
     dist_r = InvDist(dist_type=DoubleCosine, **params)
@@ -209,6 +140,8 @@ elif dist_name == "custom":
 
 dl = dist_l.rvs(size=1000)
 dr = dist_r.rvs(size=1000)
+
+#dl = [1.744, 1.79, 1.713, 1.888, 1.393, 1.465, 2.998, 2.992, 1.535, 0.75, 1.582, 2.577, 2.706, 0.735, 2.372, 0.303]
 
 y = dist_l.pdf(xl)
 

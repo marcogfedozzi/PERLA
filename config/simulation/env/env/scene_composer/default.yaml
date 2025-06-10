@@ -13,10 +13,10 @@ output_scene_file: random_explore_scene.xml
 deco_template_asset_file: asset_deco_template.xml
 deco_template_geom_file: geom_deco_template.xml
 
-toys_num_range: [3,8]
+toys_num_range: [5,12]
 toy_template_asset_file: asset_toy_template.xml
 toy_template_body_file: body_toy_template.xml
-toy_area_frustum_deg: 30
+toy_area_frustum_deg: ${oc.select:env.env.init_pose.toy_area_frustum_deg,30} #30
 toy_distance_range: [0.5, 1.5]
 toy_scale_range: [0.02, 0.05]
 toy_z_max: 1.0
