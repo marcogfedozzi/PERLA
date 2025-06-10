@@ -47,3 +47,6 @@ command:
 # L1 loss better than MSE
 # GELU better than ReLU
 # Cosine annealing scheduler better than reduce on plateau
+# Batch Size: 256 better than 64
+# LR did not make huge difference, but was tested with uniform sampling instead of
+# log-uniform, scarce data for small values. Slight trend that lower is better (1e-3 -> 1e-1)
