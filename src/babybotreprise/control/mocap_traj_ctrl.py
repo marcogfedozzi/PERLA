@@ -55,7 +55,8 @@ class MocapControl:
             self.func = partial(self.func, v=self.v, slerp=self.slerp)
 
     def __init__(self, env: me.MIMoEnv, mocap_name: str, equality_name: str,
-                 MIMo_body_collision: str = "hip", return_to_init_time: float = -1):
+                 MIMo_body_collision: str = "hip", return_to_init_time: float = -1,
+                 wait_on_contact: float = 5.0):
         """
         Initialize the MocapControl class.
 
@@ -72,6 +73,7 @@ class MocapControl:
         self.wait_timer = None
 
         self.wait_before_eq_toggle = 0.5
+        self.wait_on_contact = wait_on_contact
 
         self.init_frame = None
         self.return_to_init_time = return_to_init_time
@@ -340,6 +342,9 @@ class MocapControl:
         def wrapper(*args, **kwargs):
             result = func(*args, **kwargs)
             if self._detect_obj_collision():
+                # TODO: insert wait in stack
+                self.stack.insert(1, self.StackEntry(self.env.data, None, self.wait_on_contact, self._wait))
+
                 return True
             return result
         return wrapper
@@ -369,9 +374,10 @@ class AutonomousMocapControl(MocapControl):
     def __init__(self, env: me.MIMoEnv, mocap_name: str, equality_name: str, 
                 num_toys: int,
                 toys_path: ToysPath,
-                sample_toys_randomly = True, toys_sample_limit = None, return_to_init_time: float = -1
+                sample_toys_randomly = True, toys_sample_limit = None, return_to_init_time: float = -1,
+                wait_on_contact: float = 5.0
                 ):
-        super().__init__(env, mocap_name, equality_name, return_to_init_time=return_to_init_time)
+        super().__init__(env, mocap_name, equality_name, return_to_init_time=return_to_init_time, wait_on_contact=wait_on_contact)
 
         self.stack: deque
 

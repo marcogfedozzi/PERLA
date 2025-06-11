@@ -6,7 +6,7 @@ from typing import Dict, Tuple
 
 class BodyPose:
     def __init__(self, fixed_joint_posture: Dict[str, float], target_joint_posture: Dict[str, float], 
-                 init_xpos: np.ndarray, init_xquat: np.ndarray, locked: bool = False, **kwargs):
+                 init_xpos: np.ndarray, init_xquat: np.ndarray, locked: bool = False, name: str = "", **kwargs):
         
         self._fixed_joint_posture = fixed_joint_posture
         self._target_joint_posture = target_joint_posture
@@ -14,6 +14,7 @@ class BodyPose:
         self._init_xpos = init_xpos
         self._init_xquat = init_xquat
         self._locked = locked
+        self.name = name
 
     @property
     def fixed_joint_posture(self) -> Dict[str, float]:
