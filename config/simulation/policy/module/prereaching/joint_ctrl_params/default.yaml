@@ -1,5 +1,18 @@
 # Almost inactive
 
+# from: https://mujoco.readthedocs.io/en/latest/modeling.html#impedance
+# solimp parametrizes the impedence d as a function of the violation of the constraint (r)
+# (d_0​, d_width​, width, midpoint, power)
+# d(0) = d0
+# d(width) = d_width
+# midpoint is in unit of width (b/een 0 and 1)
+
+# 
+#
+#
+#
+#
+
 head: [0.001, 0.01, 0.99, 0.999, 10]
 eyes: [0.001, 0.01, 0.99, 0.999, 10]
 arms: [0.001, 0.01, 0.99, 0.999, 10]

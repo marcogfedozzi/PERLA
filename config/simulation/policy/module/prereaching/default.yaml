@@ -19,7 +19,7 @@ handedness: both
 dominant_eye: ${simulation.dominant_eye}
 hand_obstacle_names: []
 head_obstacle_names: []
-reference_qpos: null
+reference_qpos: ${env.env.init_pose.target_joint_posture}
 
 field_params: null
 noise_params: null

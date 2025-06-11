@@ -170,9 +170,16 @@ class ConstraintJointController(JointController):
 		
 		self.model.eq_active[self.eq_ids] = 1
 
+
+	def _deactivate_constraints(self):
+		"""Activate the equality constraints."""
+		
+		self.model.eq_active[self.eq_ids] = 0
+
 	def _switch_on(self):
 		self._activate_constraints()
-		self._switch_off()
+		self.step_foo = lambda : None
 	
 	def _switch_off(self):
+		self._deactivate_constraints()
 		self.step_foo = lambda : None

@@ -1,6 +1,15 @@
 _target_: babybotreprise.control.params.body_poses.BodyPose
 
-fixed_joint_posture: #{}
+fixed_joint_posture: {}
+target_joint_posture:
+  robot:head_tilt_side: 0.0
+  robot:left_eye_horizontal: 0.0
+  robot:left_eye_vertical: 0.0
+  robot:left_eye_torsional: 0.0
+  robot:right_eye_horizontal: 0.0
+  robot:right_eye_vertical: 0.0
+  robot:right_eye_torsional: 0.0
+
   # Arms tucked below the body
   robot:right_shoulder_horizontal: 0.913
   robot:right_shoulder_ad_ab: 0.212
@@ -14,7 +23,6 @@ fixed_joint_posture: #{}
   robot:left_elbow: -2.34
   robot:left_hand1: 1.57
 
-target_joint_posture:
   # Lower extremities flexed and rotated outward
   robot:right_hip1: -0.25
   robot:right_hip2: -0.5
