@@ -94,6 +94,7 @@ def get_scene_name(is_rand: bool = False,
 				   fs: int | List[int] | None = None, frame_skip: int | None = None,
 				   sp: float | List[float] | None = None, scheduler_period: float | None = None,
 				   mc: float | List[float] | None = None, max_ctrl: float | None = None,
+				   mp: str | None = None, mimo_pos: str | None = None,
 				   prefix: str = "scene",
 				   datadir: str = "data"):
 	
@@ -111,6 +112,8 @@ def get_scene_name(is_rand: bool = False,
 		fs = frame_skip
 	if mc is None:
 		mc = max_ctrl
+	if mp is None:
+		mp = mimo_pos
 	
 	dirpath = os.path.join(os.getcwd(),  datadir)
 
@@ -207,13 +210,16 @@ def get_scene_name(is_rand: bool = False,
 
 		pattern += "_w" +  wp
 
-		for pval, name in zip([fp, jp, np, tp, sp, fs], ["fp", "jp", "np", "tp", "sp", "fs"]):
+		for pval, name in zip([fp, jp, np, tp, sp, fs, mp], ["fp", "jp", "np", "tp", "sp", "fs", "mp"]):
 			expr = r"\d+" if name in ('sp', 'fs') else r"\w"
 
 			_outn = str(pval)
 			
 			if pval is not None:
-				if isinstance(pval, float):
+				if isinstance(pval, str):
+					expr = pval
+
+				elif isinstance(pval, float):
 					expr = str(pval).replace('.', '')
 					_outn = expr
 
@@ -225,7 +231,7 @@ def get_scene_name(is_rand: bool = False,
 			pattern += f"_{name}" + str(expr)
 	
 	else:
-		for pval, name in zip([tp, fs, mc], ["tp","fs","mc"]):
+		for pval, name in zip([tp, fs, mc, mp], ["tp","fs","mc", "mp"]):
 			
 			if pval is not None:
 				if isinstance(pval, float):
@@ -236,7 +242,7 @@ def get_scene_name(is_rand: bool = False,
 			pattern += f"_{name}" + str(pval)
 
 	pattern += r"$"
-	
+
 	_filt = partial(_multi_filt, filt_list=params_filt, pattern=pattern)
 
 	return sorted(filter(_filt, os.listdir(dirpath))), outname

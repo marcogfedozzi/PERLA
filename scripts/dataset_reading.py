@@ -90,20 +90,28 @@ def main(cfg: DictConfig):
 
 	print(f"Buffer size: {len(buffer)}")
 
+	is_lp = "eye_left_lp" in buffer[0].keys() and "eye_right_lp" in buffer[0].keys()
 
 	# Create a figure and axes
-	fig, axes = plt.subplots(2, 2)
+	fig, axes = plt.subplots(2, 2 if is_lp else 1)
 	fig.suptitle("Frame 0")
+
+	axes_lp = axes[0] if is_lp else None
+	axes_cart = axes[1] if is_lp else axes
 
 	func = partial(unwrap_lp, vision_params=dict(cfg_env.env.env.vision_params)) if cfg_env.env.env.vision_class==LogPolarVision else lambda x: x
 
 	# Initialize the two image plots
 	imgs = [[None, None], [None, None]]
-	for i, eye in enumerate(("eye_left_lp", "eye_right_lp")):
-		imgs[0][i] = axes[0, i].imshow(unwrap_lp(buffer[eye][0], eye, cfg_env.env.env.vision_params))
+	if is_lp:
+		for i, eye in enumerate(("eye_left_lp", "eye_right_lp")):
+			imgs[0][i] = axes_lp[i].imshow(unwrap_lp(buffer[eye][0], eye, cfg_env.env.env.vision_params))
+
 
 	for i, eye in enumerate(("eye_left", "eye_right")):
-		imgs[1][i] = axes[1, i].imshow(buffer[eye][0].numpy())
+		imgs[1][i] = axes_cart[i].imshow(buffer[eye][0].numpy())
+
+
 
 	for ax in axes.flatten():
 		ax.set_xticks([])
@@ -116,8 +124,9 @@ def main(cfg: DictConfig):
 	def update(frame):
 		idx, batch = frame
 		pbar.update(buffer._batch_size)
-		for i, eye in enumerate(("eye_left_lp", "eye_right_lp")):
-			imgs[0][i].set_array(unwrap_lp(batch[eye][0], eye, cfg_env.env.env.vision_params))
+		if is_lp:
+			for i, eye in enumerate(("eye_left_lp", "eye_right_lp")):
+				imgs[0][i].set_array(unwrap_lp(batch[eye][0], eye, cfg_env.env.env.vision_params))
 
 		for i, eye in enumerate(("eye_left", "eye_right")):
 			imgs[1][i].set_array(batch[eye][0].numpy())
