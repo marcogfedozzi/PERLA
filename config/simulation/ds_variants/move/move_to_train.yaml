@@ -1,0 +1,5 @@
+# @package _global_
+
+dataset: 
+  path: ${hydra:runtime.cwd}/data/train
+  use_tempdir: true

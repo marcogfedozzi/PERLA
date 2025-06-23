@@ -37,7 +37,7 @@ for i, _prms in enumerate(sampled):
     cmd += [
         f"hydra.run.dir=outputs/sample_run_{i}",
         "+ds_variants/collection=frame_skip",
-        "+ds_variants/move=move_to_remote",
+        "+ds_variants/move=move_to_train",
         "--config-name","dataset_cnlzd_lpc"
     ]
 
