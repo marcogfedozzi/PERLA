@@ -51,6 +51,8 @@ def main(cfg: DictConfig):
 
 	env: MIMoToysEnv = bbr.utils.make_env(cfg)
 
+	#return
+
 	# -- Policy -- #
 
 	policy: ReflexivePolicy = bbr.utils.make_policy(cfg, env)
