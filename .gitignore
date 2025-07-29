@@ -41,6 +41,11 @@ plots_local
 results
 tmp-data
 
+## Visuals ##
+
+toys4k
+room_textures
+
 ## Hydra logs ##
 
 outputs
@@ -57,6 +62,7 @@ main.py
 
 mount_data.sh
 .nas_credentials
+.vscode/extensions.json
 
 ## Containers ##
 

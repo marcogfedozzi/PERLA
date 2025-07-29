@@ -3,13 +3,21 @@
         "data": true,
         "data_local": true,
         "models": true,
-        "old_models": true
+        "old_models": true,
+        "toys4k": true,
+        "room_textures": true,
+        "bbr-phase0-collect.sif": true,
+        "bbr-phase0-train.sif": true,
     },
     "files.watcherExclude": {
         "data": true,
         "data_local": true,
         "models": true,
-        "old_models": true
+        "old_models": true,
+        "toys4k": true,
+        "room_textures": true,
+        "bbr-phase0-collect.sif": true,
+        "bbr-phase0-train.sif": true,
     },
     "python.analysis.exclude": [
         "**/__pycache__",
@@ -27,6 +35,8 @@
         "./models",
         "./old_models",
         "./outputs",
+        "./toys4k",
+        "./room_textures",
         "./results"
     ],
     "python.analysis.ignore": [
@@ -45,6 +55,8 @@
         "./models",
         "./old_models",
         "./outputs",
+        "./toys4k",
+        "./room_textures",
         "./results"
     ],
     "python.analysis.diagnosticSeverityOverrides": {

@@ -18,7 +18,7 @@ toy_template_asset_file: asset_toy_template.xml
 toy_template_body_file: body_toy_template.xml
 toy_area_frustum_deg: ${oc.select:env.env.init_pose.toy_area_frustum_deg,30} #30
 toy_distance_range: [0.5, 1.5]
-toy_scale_range: [0.02, 0.05]
+toy_scale_range: [0.03, 0.06]
 toy_z_max: 1.0
 
 init_mimo_pos: null # [0.0579584, -0.00157173, 0.0566738]
@@ -27,3 +27,68 @@ locked_position: null #false
 mimo_min_dist_from_wall: 0.6
 
 simulation_timestep: 0.005
+
+toy_dataset_path: ${hydra:runtime.cwd}/toys4k
+
+asset_dir: ${hydra:runtime.cwd}/room_textures
+
+wallparams:
+  floor:
+    material:
+      specular:
+        min: 0.0
+        max: 0.6
+      shininess:
+        min: 0.0
+        max: 0.8
+  wall:
+    material:
+      specular:
+        min: 0.0
+        max: 0.0
+      shininess:
+        min: 0.0
+        max: 0.0
+  ceil:
+    material:
+      specular:
+        min: 0.0
+        max: 0.0
+      shininess:
+        min: 0.0
+        max: 0.0
+  
+  deco:
+    material:
+      specular:
+        min: 0.0
+        max: 0.0
+      shininess:
+        min: 0.0
+        max: 0.0
+    geom:
+      size_x:
+        min: 0.2
+        max: 0.6
+
+lightparams:
+  static:
+    ambient:
+      min: 0.0
+      max: 0.0
+    diffuse:
+      min: 0.1
+      max: 0.6
+    specular:
+      min: 0.0
+      max: 0.4
+  ambient:
+    ambient:
+      min: 0.4
+      max: 0.8
+    diffuse:
+      min: 0.0
+      max: 0.0
+    specular:
+      min: 0.0
+      max: 0.0
