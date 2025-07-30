@@ -8,6 +8,8 @@
         "room_textures": true,
         "bbr-phase0-collect.sif": true,
         "bbr-phase0-train.sif": true,
+        ".smbcredentials": true,
+        ".t_env": true,
     },
     "files.watcherExclude": {
         "data": true,
@@ -18,6 +20,8 @@
         "room_textures": true,
         "bbr-phase0-collect.sif": true,
         "bbr-phase0-train.sif": true,
+        ".smbcredentials": true,
+        ".t_env": true,
     },
     "python.analysis.exclude": [
         "**/__pycache__",
