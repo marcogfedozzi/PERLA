@@ -4,6 +4,7 @@
 import itertools
 import random
 import subprocess
+import sys
 
 params = {
     "simulation.seed": list(range(100,200)),
@@ -15,6 +16,22 @@ params = {
     "policy/module/prereaching/joint_ctrl_params": ["default","weak","strong"]
 }
 
+# Collect additional command-line arguments (excluding the script name)
+raw_args = sys.argv[1:]
+
+# Extract N=... if present
+extra_args = []
+n = 100
+
+for arg in raw_args:
+    if arg.upper().startswith("N="):
+        try:
+            n = int(arg.split("=", 1)[1])
+        except ValueError:
+            print(f"Ignoring invalid N value: {arg}")
+    else:
+        extra_args.append(arg)
+
 # Create all combinations
 all_combinations = list(itertools.product(*params.values()))
 print(f"Total combinations: {len(all_combinations)}")
@@ -22,7 +39,6 @@ print(f"Total combinations: {len(all_combinations)}")
 random.seed(42)  # For reproducibility
 
 # Randomly sample N
-n = 100
 sampled = random.sample(all_combinations, n)
 
 # Launch Hydra runs
@@ -37,9 +53,13 @@ for i, _prms in enumerate(sampled):
     cmd += [
         f"hydra.run.dir=outputs/sample_run_{i}",
         "+ds_variants/collection=frame_skip",
-        "+ds_variants/move=move_to_train",
-        "--config-name","dataset_cnlzd_lpc"
+        #"+ds_variants/move=move_to_train",
+        "overwrite=true",
+        "--config-name","dataset_cnlzd_lpc",
     ]
+
+    # Add any extra command-line arguments passed to this script
+    cmd += extra_args
 
     print(" ".join(cmd))
     print("-"*20)

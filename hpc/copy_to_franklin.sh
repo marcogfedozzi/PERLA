@@ -7,12 +7,12 @@ then
 		exit 1
 fi
 
-FILES_TO_COPY="config src scripts hpc"
+FILES_TO_COPY="config src scripts hpc run"
 
 # check the command line arguments:
 # if -d is passed, then add "data" to FILES_TO_COPY
 # if -m is passed, then add "dmbn-train.sif" to FILES_TO_COPY
-while getopts ":dtcm" opt; do
+while getopts ":dtcmk" opt; do
 	case ${opt} in
 		d )
 			FILES_TO_COPY="$FILES_TO_COPY data"
@@ -26,15 +26,20 @@ while getopts ":dtcm" opt; do
 		m )
 			FILES_TO_COPY="$FILES_TO_COPY MIMo"
 			;;
+		k )
+			FILES_TO_COPY="$FILES_TO_COPY toys4k room_textures"
+			;;
 		\? )
-			echo "Usage: utils/copy_to_franklin.sh [-d] [-m]"
+			echo "Usage: utils/copy_to_franklin.sh [options]"
 			echo "  -d: copy the data folder"
 			echo "  -t: copy the bbr-phase0-train.sif file"
 			echo "  -c: copy the bbr-phase0-collect.sif file"
 			echo "  -m: copy the MIMo folder"
+			echo "  -k: copy the toys4k and room_textures folders"
 			exit 1
 			;;
 	esac
 done
 
-scp -r $FILES_TO_COPY franklin01:/work/$FRANKLIN_USERNAME/bbr
+#scp -r $FILES_TO_COPY franklin01:/work/$FRANKLIN_USERNAME/bbr
+rsync -avz $FILES_TO_COPY franklin01:/work/$FRANKLIN_USERNAME/bbr

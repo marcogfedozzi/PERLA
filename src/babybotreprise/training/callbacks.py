@@ -4,12 +4,12 @@ import lightning.pytorch as pl
 
 import numpy as np
 import cv2 as cv
-import pacmap
 from functools import partial
-import PIL
 import matplotlib.pyplot as plt
 from typing import Dict
 from lightning.pytorch.utilities import rank_zero_only
+import PIL
+
 
 class LogGeneratedVideoCallback(pl.Callback):
 	def __init__(self, every_n_epochs=1, unwrap_images=True, use_target=False):
@@ -130,6 +130,8 @@ class LogPacMap(pl.Callback):
 	
 	def __init__(self, every_n_epochs: int = 1, pacmap_kwargs={}):
 		super().__init__()
+		import pacmap # delay import until needed
+
 		self.every_n_epochs = every_n_epochs
 
 		self.pacmap = partial(pacmap.PaCMAP, **dict(pacmap_kwargs))

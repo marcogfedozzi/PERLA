@@ -16,3 +16,8 @@ to avoid re-installing what is already specified in the conda env(and avoid issu
 [Colab MuJoCo point from World to Camera space](https://colab.research.google.com/github/google-deepmind/mujoco/blob/main/python/tutorial.ipynb#scrollTo=wo72mo0mGIXr)
 
 python -m mujoco.viewer --mjcf=/path/to/some/mjcf.xml
+
+# Singularity
+
+## Build
+
