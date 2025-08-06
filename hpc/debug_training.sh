@@ -1,10 +1,12 @@
 #!/bin/sh
-#PBS -N bbr-training
-#PBS -l select=1:ncpus=32:mpiprocs=1:ngpus=4:scratch=8gb
-#PBS -q debug
-#PBS -M marco.fedozzi@iit.it
-#PBS -m abe
-#PBS -j oe
+#SBATCH  --job-name=bbr-training
+#SBATCH  --ntasks=1
+#SBATCH  --cpus-per-task=16
+#SBATCH  --mem-per-cpu=4G
+#SBATCH  --partition=debug
+#SBATCH  --gres=gpu:1
+#SBATCH  --time=00:15:00
+
 
 WORKDIR=/work/$USER/bbr
 FASTWORK=/fastwork/$USER # highly volatile memory, data is copied there
@@ -13,7 +15,7 @@ DATADIR=/scratch # location of the data from *within* the container
 BIND="$WORKDIR/:/home,$FASTWORK:$DATADIR" # bind scratchdir to container
 
 cd $WORKDIR
-module load go-1.19.4/apptainer-1.1.8 # the "new singularity"
+module load apptainer-1.4.1 # the "new singularity"
 
 apptainer run -c --nv -H /home --bind $BIND bbr-phase0-train.sif +hpc=debug
 

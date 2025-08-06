@@ -17,7 +17,7 @@ FILES_TO_EXCLUDE=""
 # Receive
 #ssh <otherhost> tar -C <source> -cf - <file-list> --exclude=<excluded-file-list> | tar -C <destination> -xvf -
 
-FILE_PATTERN="scenelpc_s[0-5]_"
+FILE_PATTERN="scenelpc_s[0-9]+_"
 
 LOCAL_FILES=$(ls data | grep -E $FILE_PATTERN)
 echo "##################"

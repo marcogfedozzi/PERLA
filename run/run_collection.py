@@ -29,14 +29,19 @@ for arg in raw_args:
             n = int(arg.split("=", 1)[1])
         except ValueError:
             print(f"Ignoring invalid N value: {arg}")
+    elif arg.startswith("runseed="):
+        try:
+            runseed = int(arg.split("=", 1)[1])
+            random.seed(runseed)  # Set the random seed for reproducibility
+        except ValueError:
+            print(f"Ignoring invalid runseed value: {arg}")
+            random.seed(42)  # Default seed if invalid
     else:
         extra_args.append(arg)
 
 # Create all combinations
 all_combinations = list(itertools.product(*params.values()))
 print(f"Total combinations: {len(all_combinations)}")
-
-random.seed(42)  # For reproducibility
 
 # Randomly sample N
 sampled = random.sample(all_combinations, n)
@@ -47,9 +52,10 @@ for i, _prms in enumerate(sampled):
     print(f"Running sample {i+1}/{n}")
 
     cmd = [
-        "python", "./scripts/phase0_dataset_creation.py",
+        "python3", "./scripts/phase0_dataset_creation.py",
     ]
     cmd += [f"{k}={v}" for k, v in zip(params.keys(), _prms)]
+    cmd += extra_args
     cmd += [
         f"hydra.run.dir=outputs/sample_run_{i}",
         "+ds_variants/collection=frame_skip",
@@ -58,8 +64,9 @@ for i, _prms in enumerate(sampled):
         "--config-name","dataset_cnlzd_lpc",
     ]
 
+    print(cmd)
+
     # Add any extra command-line arguments passed to this script
-    cmd += extra_args
 
     print(" ".join(cmd))
     print("-"*20)
