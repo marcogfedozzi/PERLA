@@ -9,7 +9,7 @@
 #SBATCH  --time=7:00:00
 
 WORKDIR=/work/$USER/bbr
-FASTWORK=/fastwork/$USER # highly volatile memory, data is copied there
+FASTWORK=/fastwork/$USER/bbr # highly volatile memory, data is copied there
 DATADIR=/scratch # location of the data from *within* the container
 SEED=2
 

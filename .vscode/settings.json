@@ -2,6 +2,7 @@
     "files.exclude": {
         "data": true,
         "data_local": true,
+        "data_new": true,
         "models": true,
         "old_models": true,
         "toys4k": true,
@@ -14,6 +15,7 @@
     "files.watcherExclude": {
         "data": true,
         "data_local": true,
+        "data_new": true,
         "models": true,
         "old_models": true,
         "toys4k": true,
