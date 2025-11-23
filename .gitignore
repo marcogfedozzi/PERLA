@@ -63,7 +63,7 @@ main.py
 
 ## Local Utils ##
 
-#mount_data.sh
+mount_data.sh
 .nas_credentials
 .vscode/extensions.json
 
