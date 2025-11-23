@@ -65,7 +65,10 @@ class LitDataModule(pl.LightningDataModule):
 				download_nonlocal_data: bool = False, local_datapath: str = None,
 				steps_per_epoch: int = None,
 				transforms: T.Transform = None,
-				val_scene_params: Dict | None = None):
+				val_scene_params: Dict | None = None,
+				train_size: int | None = None,
+				val_size: int | None = None,
+				test_size: int | None = None,):
 		"""
 		Args:
 			scene_params (Dict): Parameters for the scene names.
@@ -104,6 +107,42 @@ class LitDataModule(pl.LightningDataModule):
 		msg = " " if self.val_scene_names is None else f", {len(self.val_scene_names)} for validation, "
 		logging.info(f"Found {len(self.scene_names)} scenes for training{msg}and {len(self.test_scene_names)} scenes for testing")
 
+		if train_size is not None and val_size is not None and self.train_val_split is not None:
+			logging.warning("Both train_size/val_size and train_val_split were specified: the latter will be overridden by train_size/val_size.")
+			self.train_val_split = train_size / (train_size + val_size)
+
+		# Pick the first x, y, z entries if max sizes are specified
+
+		if test_size is not None:
+			assert test_size > 0, "max_test_sizes must be positive"
+			assert len(self.test_scene_names) > test_size, f"Not enough test scenes available; got {len(self.test_scene_names)}, requested {test_size}"
+
+			self.test_scene_names = self.test_scene_names[:test_size]
+			logging.info(f"Using only the first {test_size} test scenes")
+
+		if self.val_scene_names is not None and val_size is not None:
+			assert val_size > 0, "max_val_sizes must be positive"
+			assert len(self.val_scene_names) > 0, "No validation scenes available to limit"
+			assert len(self.val_scene_names) > val_size, f"Not enough validation scenes available; got {len(self.val_scene_names)}, requested {val_size}"
+
+			self.val_scene_names = self.val_scene_names[:val_size]
+			logging.info(f"Using only the first {val_size} validation scenes")
+
+		if train_size is not None:
+			assert train_size > 0, "max_train_sizes must be positive"
+
+			if self.val_scene_names is None and val_size is not None:
+				# Val is not specified and will be split from train each epoch
+				#
+				assert len(self.scene_names) > (train_size + val_size), f"Not enough training scenes to limit both training and validation sets; got {len(self.scene_names)}, requested {train_size + val_size}"
+				self.scene_names = self.scene_names[:train_size + val_size]
+				logging.info(f"Using only the first {train_size} training scenes and {val_size} validation scenes")
+
+			else:
+				assert len(self.scene_names) > train_size, f"Not enough training scenes available; got {len(self.scene_names)}, requested {train_size}"
+				self.scene_names = self.scene_names[:train_size]
+				logging.info(f"Using only the first {train_size} training scenes")
+
 		logging.debug(f"Train scene pattern {scene_pattern}, Val scene pattern {val_pattern}, Test scene pattern {test_pattern}")
 
 		self._check_batch_size()
@@ -126,11 +165,11 @@ class LitDataModule(pl.LightningDataModule):
 
 	def _check_batch_size(self) -> None:
 
-		assert  self._batch_size % len(self.scene_names) == 0, "Batch size must be divisible by the number of scenes"
-		assert  self._batch_size % len(self.test_scene_names) == 0, "Batch size must be divisible by the number of test scenes"
+		assert  self._batch_size % len(self.scene_names) == 0, f"Batch size must be divisible by the number of scenes; got {self._batch_size} and {len(self.scene_names)}"
+		assert  self._batch_size % len(self.test_scene_names) == 0, f"Batch size must be divisible by the number of test scenes; got {self._batch_size} and {len(self.test_scene_names)}"
 		
 		if self.val_scene_names is not None:
-			assert  self._batch_size % len(self.val_scene_names) == 0, "Batch size must be divisible by the number of validation scenes"
+			assert  self._batch_size % len(self.val_scene_names) == 0, f"Batch size must be divisible by the number of validation scenes; got {self._batch_size} and {len(self.val_scene_names)}"
 
 
 	def prepare_data(self) -> None:

@@ -98,6 +98,7 @@ def get_scene_name(is_rand: bool = False,
 				   prefix: str = "scene",
 				   datadir: str = "data"):
 	
+	
 	if fp is None:
 		fp = field_params
 	if jp is None:
@@ -211,7 +212,7 @@ def get_scene_name(is_rand: bool = False,
 		pattern += "_w" +  wp
 
 		for pval, name in zip([fp, jp, np, tp, sp, fs, mp], ["fp", "jp", "np", "tp", "sp", "fs", "mp"]):
-			expr = r"\d+" if name in ('sp', 'fs') else r"\w"
+			expr = r"\d+" if name in ('sp', 'fs') else r"\w+"
 
 			_outn = str(pval)
 			
@@ -238,7 +239,7 @@ def get_scene_name(is_rand: bool = False,
 					pval = str(pval).replace('.', '')
 				outname += f"_{name}" + str(pval)
 			else:
-				pval = r'\d+' if name in ('sp','mc') else r'\w'
+				pval = r'\d+' if name in ('sp','mc') else r'\w+'
 			pattern += f"_{name}" + str(pval)
 
 	pattern += r"$"

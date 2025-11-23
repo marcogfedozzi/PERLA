@@ -47,20 +47,27 @@ trainer:
 
 datamodule:
   scene_params:
+    weights: null
     prefix: scene
     is_rand: false
-    seed:  [0,1,2,3]
-    fp: ['w', 's']
+    seed:  ${tuple:100,170}
+    fp: null #['w', 's']
+    jp: null
     np: null
     fs: 10
     tp: e
-    sp: 0.25
+    sp: #0.25
   val_scene_params:
-    seed: 4
+    seed: ${tuple:170,185}
   test_scene_params:
-    seed: 5
+    weights: null
+    seed: ${tuple:185,200}
+    jp: null
   datapath:  ${hydra:runtime.cwd}/data
   batch_size: 1024
+  train_size: 128
+  val_size: 32
+  test_size: 32
 
 hydra:
   sweeper:
