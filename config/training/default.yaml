@@ -65,9 +65,9 @@ datamodule:
     jp: null
   datapath:  ${hydra:runtime.cwd}/data
   batch_size: 1024
-  train_size: 128
-  val_size: 32
-  test_size: 32
+  train_size: 4
+  val_size: 2
+  test_size: 2
 
 hydra:
   sweeper:

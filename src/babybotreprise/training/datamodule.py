@@ -234,6 +234,7 @@ class LitDataModule(pl.LightningDataModule):
 				raise e
 			
 		buffer: ReplayBuffer = hydra.utils.instantiate(cfg.buffer, prefetch=self.prefetch, batch_size=self._batch_size)
+		logging.info(f"Loading buffer from {scene_path}")
 		buffer.load(scene_path)
 		buffer.set_sampler(SamplerWithoutReplacement(drop_last=True, shuffle=shuffle))
 		
