@@ -14,6 +14,7 @@ import tempfile
 import shutil
 import numpy as np
 from torchrl.data import ReplayBuffer, ReplayBufferEnsemble, SamplerWithoutReplacement
+from torchrl.data.replay_buffers.checkpointers import StorageCheckpointerBase
 import hydra
 from hydra import compose, initialize
 from tensordict import TensorDict
@@ -234,7 +235,10 @@ class LitDataModule(pl.LightningDataModule):
 				raise e
 			
 		buffer: ReplayBuffer = hydra.utils.instantiate(cfg.buffer, prefetch=self.prefetch, batch_size=self._batch_size)
+		checkpointer: StorageCheckpointerBase = hydra.utils.instantiate(cfg.checkpointer)
+		buffer.storage.checkpointer = checkpointer
 		logging.info(f"Loading buffer from {scene_path}")
+		
 		buffer.load(scene_path)
 		buffer.set_sampler(SamplerWithoutReplacement(drop_last=True, shuffle=shuffle))
 		

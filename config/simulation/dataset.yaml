@@ -22,8 +22,8 @@ buffer:
     _target_: torchrl.data.LazyMemmapStorage
     max_size: ${eval:"${simulation.n_steps} // ${simulation.skip}"}
   
-  checkpointer:
-    _target_: torchrl.data.NestedStorageCheckpointer
+checkpointer:
+  _target_: torchrl.data.replay_buffers.checkpointers.FlatStorageCheckpointer
 
 collector:
   _target_: torchrl.collectors.SyncDataCollector
