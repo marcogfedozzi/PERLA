@@ -124,8 +124,12 @@ def main(cfg: DictConfig):
 
 		scratch_dir = os.path.join(dumpdir, 'storage') 
 
-		buffer: TensorDictReplayBuffer = hydra.utils.instantiate(cfg.buffer, storage=dict(scratch_dir=scratch_dir))
-		
+		buffer: TensorDictReplayBuffer = hydra.utils.instantiate(cfg.buffer)
+		#buffer: TensorDictReplayBuffer = hydra.utils.instantiate(cfg.buffer, storage=dict(scratch_dir=scratch_dir))
+		#buffer.storage.checkpointer = hydra.utils.instantiate(cfg.checkpointer)
+		logging.info(f"Checkpointer: {buffer.storage.checkpointer}")
+
+
 		for i, data in enumerate(collector):
 			pbar.update(data.numel())
 			buffer.extend(data[::cfg.simulation.skip])
