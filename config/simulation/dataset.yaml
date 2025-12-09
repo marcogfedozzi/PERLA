@@ -14,18 +14,20 @@ dataset:
   use_tempdir: false
 
 buffer:
-  _target_: torchrl.data.TensorDictReplayBuffer
+  _target_: torchrl.data.ReplayBuffer
+  #_target_: torchrl.data.TensorDictReplayBuffer
 
   batch_size: 1
 
   storage:
-    _target_: torchrl.data.CompressedListStorage
-    #_target_: torchrl.data.LazyMemmapStorage
+    #_target_: torchrl.data.CompressedListStorage
+    _target_: torchrl.data.LazyMemmapStorage
     max_size: ${eval:"${simulation.n_steps} // ${simulation.skip}"}
   
   checkpointer:
     _target_: torchrl.data.replay_buffers.checkpointers.FlatStorageCheckpointer
     #_target_: torchrl.data.replay_buffers.checkpointers.TensorStorageCheckpointer
+    #_target_: torchrl.data.replay_buffers.checkpointers.CompressedListStorageCheckpointer
 
 collector:
   _target_: torchrl.collectors.SyncDataCollector
