@@ -22,6 +22,7 @@ from math import floor
 
 import hydra
 from omegaconf import DictConfig, OmegaConf
+from omegaconf.errors import ConfigAttributeError
 
 
 class WrapperReplayBufferEnsemble(ReplayBufferEnsemble):
@@ -224,6 +225,7 @@ class LitDataModule(pl.LightningDataModule):
 				logging.warning(f"Data at {self.datapath} is not local. Loading the data from the mount will incur in extra time for each sample.")
 			
 	def _get_replay_buffer(self, scene_path: str, shuffle: bool = True) -> ReplayBuffer:
+		# https://docs.pytorch.org/rl/0.9/reference/data.html#checkpointing-replay-buffers
 	   
 		file_dir = os.path.dirname(os.path.abspath(__file__))
 		hydra.core.global_hydra.GlobalHydra.instance().clear() # Clear the global hydra instance to avoid conflicts
@@ -234,8 +236,13 @@ class LitDataModule(pl.LightningDataModule):
 				logging.error(f"No config file found for {scene_path}")
 				raise e
 			
-		buffer: ReplayBuffer = hydra.utils.instantiate(cfg.buffer, prefetch=self.prefetch, batch_size=self._batch_size)
-		checkpointer: StorageCheckpointerBase = hydra.utils.instantiate(cfg.checkpointer)
+		buffer: ReplayBuffer = hydra.utils.instantiate(cfg.buffer, prefetch=self.prefetch, batch_size=self._batch_size, checkpointer=None)
+		try:
+			checkpointer: StorageCheckpointerBase = hydra.utils.instantiate(cfg.checkpointer)
+		except ConfigAttributeError:
+			checkpointer: StorageCheckpointerBase = hydra.utils.instantiate(cfg.buffer.checkpointer)
+
+
 		buffer.storage.checkpointer = checkpointer
 		logging.info(f"Loading buffer from {scene_path}")
 		
