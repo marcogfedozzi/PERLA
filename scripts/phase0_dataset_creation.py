@@ -29,8 +29,8 @@ import ctypes
 
 import numpy as np
 
-
-from torchrl.data import TensorDictReplayBuffer, H5StorageCheckpointer
+import torchrl
+from torchrl.data import TensorDictReplayBuffer, H5StorageCheckpointer, FlatStorageCheckpointer
 from torchrl.collectors import SyncDataCollector
 from torchrl.envs import ExcludeTransform
 
@@ -43,6 +43,59 @@ import shutil
 from contextlib import nullcontext
 
 # TODO: see https://pytorch.org/rl/0.6/reference/data.html#checkpointing-replay-buffers to compress saved information
+
+class TestCheckpointer(FlatStorageCheckpointer):
+	""" Custom checkpointer to avoid saving memmap files when using temporary directories."""
+
+	def dumps(self, storage, path):
+		from pathlib import Path
+		from tensordict import is_tensor_collection
+		import json
+		from torchrl.data.replay_buffers.utils import _save_pytree
+		
+		self._save_shift_is_full(storage)
+		path = Path(path)
+		path.mkdir(exist_ok=True)
+
+		if not storage.initialized:
+				raise RuntimeError("Cannot save a non-initialized storage.")
+		metadata = {}
+		_storage = storage._storage
+		for hook in self._save_hooks:
+				print(f"Applying save hook {hook}")
+				print(_storage)
+				_storage = hook(_storage, path=path)
+				print(_storage)
+		if is_tensor_collection(_storage):
+				if (
+						_storage.is_memmap()
+						and _storage.saved_path
+						and Path(_storage.saved_path).absolute() == Path(path).absolute()
+				):
+						print(f"Refreshing memmap at {path}")
+						_storage.memmap_refresh_()
+				else:
+						print(f"Creating memmap at {path}")
+						
+						# try to load the path and overwrite.
+						_storage.memmap(
+								path,
+								copy_existing=True,  # num_threads=torch.get_num_threads()
+						)
+				is_pytree = False
+		else:
+				_save_pytree(_storage, metadata, path)
+				is_pytree = True
+
+		with open(path / "storage_metadata.json", "w") as file:
+				json.dump(
+						{
+								"metadata": metadata,
+								"is_pytree": is_pytree,
+								"len": storage._len,
+						},
+						file,
+				)
 
 
 @hydra.main(version_base="1.3.2", config_path="../config/simulation", config_name="dataset_cnlzd")
@@ -126,8 +179,11 @@ def main(cfg: DictConfig):
 
 		#buffer: TensorDictReplayBuffer = hydra.utils.instantiate(cfg.buffer)
 		buffer: TensorDictReplayBuffer = hydra.utils.instantiate(cfg.buffer, storage=dict(scratch_dir=scratch_dir))
+
+		
 		#buffer.storage.checkpointer = hydra.utils.instantiate(cfg.checkpointer)
 		logging.info(f"Checkpointer: {buffer.storage.checkpointer}")
+		logging.info(buffer.storage.checkpointer._save_hooks)
 
 
 		for i, data in enumerate(collector):
