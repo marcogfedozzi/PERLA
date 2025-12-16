@@ -25,7 +25,6 @@ import os
 import logging
 from tqdm import tqdm
 import gc
-import ctypes
 
 import numpy as np
 
@@ -62,18 +61,19 @@ class TestCheckpointer(FlatStorageCheckpointer):
 		metadata = {}
 		_storage = storage._storage
 		for hook in self._save_hooks:
-				print(f"Applying save hook {hook}")
-				print(_storage)
 				_storage = hook(_storage, path=path)
-				print(_storage)
 		if is_tensor_collection(_storage):
 				if (
 						_storage.is_memmap()
 						and _storage.saved_path
 						and Path(_storage.saved_path).absolute() == Path(path).absolute()
 				):
+						print(os.listdir(path))
+						print("-----------------------------------")
 						print(f"Refreshing memmap at {path}")
 						_storage.memmap_refresh_()
+						print(os.listdir(_storage.saved_path))
+						print("###############################àà")
 				else:
 						print(f"Creating memmap at {path}")
 						
@@ -177,9 +177,9 @@ def main(cfg: DictConfig):
 
 		scratch_dir = os.path.join(dumpdir, 'storage') 
 
-		#buffer: TensorDictReplayBuffer = hydra.utils.instantiate(cfg.buffer)
+		#buffer: TensorDictReplayBuffer = hydra.utils.instantiate(cfg.buffer, checkpointer=None)
 		buffer: TensorDictReplayBuffer = hydra.utils.instantiate(cfg.buffer, storage=dict(scratch_dir=scratch_dir))
-
+		buffer.storage.checkpointer = TestCheckpointer()
 		
 		#buffer.storage.checkpointer = hydra.utils.instantiate(cfg.checkpointer)
 		logging.info(f"Checkpointer: {buffer.storage.checkpointer}")
