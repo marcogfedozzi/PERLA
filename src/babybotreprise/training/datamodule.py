@@ -23,6 +23,7 @@ from math import floor
 import hydra
 from omegaconf import DictConfig, OmegaConf
 from omegaconf.errors import ConfigAttributeError
+from torchrl.data import LazyMemmapStorage, FlatStorageCheckpointer
 
 
 class WrapperReplayBufferEnsemble(ReplayBufferEnsemble):
@@ -65,6 +66,7 @@ class LitDataModule(pl.LightningDataModule):
 				prefetch: int = None,
 				train_val_split: float = 0.8,
 				download_nonlocal_data: bool = False, local_datapath: str = None,
+				use_temp_local_datapath: bool = False,
 				steps_per_epoch: int = None,
 				transforms: T.Transform = None,
 				val_scene_params: Dict | None = None,
@@ -91,6 +93,7 @@ class LitDataModule(pl.LightningDataModule):
 		self.download_nonlocal_data = download_nonlocal_data
 		self.datapath = datapath
 		self.local_datapath = local_datapath
+		self.use_temp_local_datapath = use_temp_local_datapath
 		self.data_storage = None
 		self.steps_per_epoch = steps_per_epoch
 		self.prefetch = prefetch
@@ -156,13 +159,15 @@ class LitDataModule(pl.LightningDataModule):
 
 		self.transforms = transforms
 
+		# -- Define data storage path -- #
 
-		if os.path.ismount(self.datapath) and self.download_nonlocal_data and self.local_datapath is None:
+		if self.use_temp_local_datapath or \
+			(os.path.ismount(self.datapath) and self.download_nonlocal_data and self.local_datapath is None):
 			# Create a temporary directory
 			self.local_datapath = tempfile.mkdtemp()
 			logging.info(f"Temporary directory created at {self.local_datapath}")
 
-		self.data_storage = self.local_datapath if self.download_nonlocal_data else self.datapath
+		self.data_storage = self.local_datapath if self.download_nonlocal_data or self.use_temp_local_datapath else self.datapath
 
 
 	def _check_batch_size(self) -> None:
@@ -182,7 +187,7 @@ class LitDataModule(pl.LightningDataModule):
 		# Retrieve all the names of the scenes
 		# Download all those data if needed
 
-		self.data_storage = self.datapath
+		# self.data_storage = self.datapath <- already set in __init__
 
 		if os.path.ismount(self.datapath):
 			# If the path is a mount, we need to download the data
@@ -236,14 +241,18 @@ class LitDataModule(pl.LightningDataModule):
 				logging.error(f"No config file found for {scene_path}")
 				raise e
 			
-		buffer: ReplayBuffer = hydra.utils.instantiate(cfg.buffer, prefetch=self.prefetch, batch_size=self._batch_size, checkpointer=None)
-		try:
-			checkpointer: StorageCheckpointerBase = hydra.utils.instantiate(cfg.checkpointer)
-		except ConfigAttributeError:
-			checkpointer: StorageCheckpointerBase = hydra.utils.instantiate(cfg.buffer.checkpointer)
+		buffer: ReplayBuffer = hydra.utils.instantiate(cfg.buffer, storage=dict(scratch_dir=self.data_storage), prefetch=self.prefetch, batch_size=self._batch_size)
+		# WARN:
+		# if we use a LazyMemmapStorage and a FlatStorageCheckpointer, we *must* use a local scratch_dir, otherwise the
+		# unflattening procedure will not happen, as the memmapped data will not be modified.
+
+		assert not (
+			isinstance(buffer.storage, LazyMemmapStorage) and \
+			isinstance(buffer.storage.checkpointer, FlatStorageCheckpointer) and \
+			self.data_storage == self.datapath
+			), f"Using a LazyMemmapStorage with a FlatStorageCheckpointer requires a temporary scratch_dir, while {self.data_storage} was set instead; please set use_temp_local_datapath to True." 
 
 
-		buffer.storage.checkpointer = checkpointer
 		logging.info(f"Loading buffer from {scene_path}")
 		
 		buffer.load(scene_path)

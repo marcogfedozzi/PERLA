@@ -32,6 +32,8 @@ Homepage = "https://gitlab.iit.it/cognitiveInteraction/babybot-reprise"
 
 
 [tool.setuptools.packages.find]
+# where = ["."]
+# include = ["src"]
 where = ["src"]
 
 [tool.uv.workspace]
