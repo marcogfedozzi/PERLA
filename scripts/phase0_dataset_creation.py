@@ -29,7 +29,7 @@ import gc
 import numpy as np
 
 import torchrl
-from torchrl.data import TensorDictReplayBuffer, H5StorageCheckpointer, FlatStorageCheckpointer
+from torchrl.data import TensorDictReplayBuffer, H5StorageCheckpointer, FlatStorageCheckpointer, LazyMemmapStorage, SamplerWithoutReplacement
 from torchrl.collectors import SyncDataCollector
 from torchrl.envs import ExcludeTransform
 
@@ -42,61 +42,6 @@ import shutil
 from contextlib import nullcontext
 
 # TODO: see https://pytorch.org/rl/0.6/reference/data.html#checkpointing-replay-buffers to compress saved information
-
-class TestCheckpointer(FlatStorageCheckpointer):
-	""" Custom checkpointer to avoid saving memmap files when using temporary directories."""
-
-	def dumps(self, storage, path):
-		from pathlib import Path
-		from tensordict import is_tensor_collection
-		import json
-		from torchrl.data.replay_buffers.utils import _save_pytree
-		
-		self._save_shift_is_full(storage)
-		path = Path(path)
-		path.mkdir(exist_ok=True)
-
-		if not storage.initialized:
-				raise RuntimeError("Cannot save a non-initialized storage.")
-		metadata = {}
-		_storage = storage._storage
-		for hook in self._save_hooks:
-				_storage = hook(_storage, path=path)
-		if is_tensor_collection(_storage):
-				if (
-						_storage.is_memmap()
-						and _storage.saved_path
-						and Path(_storage.saved_path).absolute() == Path(path).absolute()
-				):
-						print(os.listdir(path))
-						print("-----------------------------------")
-						print(f"Refreshing memmap at {path}")
-						_storage.memmap_refresh_()
-						print(os.listdir(_storage.saved_path))
-						print("###############################àà")
-				else:
-						print(f"Creating memmap at {path}")
-						
-						# try to load the path and overwrite.
-						_storage.memmap(
-								path,
-								copy_existing=True,  # num_threads=torch.get_num_threads()
-						)
-				is_pytree = False
-		else:
-				_save_pytree(_storage, metadata, path)
-				is_pytree = True
-
-		with open(path / "storage_metadata.json", "w") as file:
-				json.dump(
-						{
-								"metadata": metadata,
-								"is_pytree": is_pytree,
-								"len": storage._len,
-						},
-						file,
-				)
-
 
 @hydra.main(version_base="1.3.2", config_path="../config/simulation", config_name="dataset_cnlzd")
 def main(cfg: DictConfig):
@@ -177,20 +122,19 @@ def main(cfg: DictConfig):
 
 		scratch_dir = os.path.join(dumpdir, 'storage') 
 
-		#buffer: TensorDictReplayBuffer = hydra.utils.instantiate(cfg.buffer, checkpointer=None)
 		buffer: TensorDictReplayBuffer = hydra.utils.instantiate(cfg.buffer, storage=dict(scratch_dir=scratch_dir))
-		buffer.storage.checkpointer = TestCheckpointer()
-		
-		#buffer.storage.checkpointer = hydra.utils.instantiate(cfg.checkpointer)
-		logging.info(f"Checkpointer: {buffer.storage.checkpointer}")
-		logging.info(buffer.storage.checkpointer._save_hooks)
-
 
 		for i, data in enumerate(collector):
 			pbar.update(data.numel())
 			buffer.extend(data[::cfg.simulation.skip])
 		
 		buffer.dump(dumpdir)
+
+		if isinstance(buffer.storage.checkpointer, FlatStorageCheckpointer) and \
+			os.path.exists(os.path.join(dumpdir, "storage", "next")):
+			
+			logging.info("Removing 'next' folder, containing duplicate data after the flattening done by the checkpointer.")
+			shutil.rmtree(os.path.join(dumpdir, "storage", "next"))
 		
 		if cfg.dataset.use_tempdir:
 			logging.info(f"Moving data from {dumpdir} to {dirpath}")
@@ -205,7 +149,7 @@ def main(cfg: DictConfig):
 
 	logging.info("Completed data collection")
 	logging.info(f"Data is stored in {dirpath}")
-	
+
 
 	# -- Cleanup -- #
 	# probably not needed, but just in case
@@ -221,6 +165,8 @@ def main(cfg: DictConfig):
 	gc.collect()
 	
 	print("# ---------------- #")
+
+
 
 if __name__ == "__main__":
 	bbr.utils.register_resolvers()
