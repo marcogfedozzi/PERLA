@@ -18,4 +18,3 @@ projector:
     _target_: torch.nn.BatchNorm1d
     _partial_: True
   norm_kwargs: [{"num_features": 64}, {"num_features": 128}]
-

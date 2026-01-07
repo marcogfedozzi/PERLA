@@ -209,13 +209,14 @@ class _Lit_SimCLR_TT(pl.LightningModule):
     def __init__(self, 
                  loss: SimCLR_TT_Loss,
                  lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR],
-                 optimizer: Type[torch.optim.Optimizer], 
+                 optimizer: Type[torch.optim.Optimizer],
                  **kwargs):
 
         super().__init__()
 
-        self.save_hyperparameters({
-            "optimizer": optimizer, "lr_scheduler": lr_scheduler})
+        self.save_hyperparameters(
+            {"optimizer": optimizer, "lr_scheduler": lr_scheduler}, 
+            ignore=["loss"])
 
         self.loss = loss
         self._optim = optimizer
@@ -290,6 +291,9 @@ class _Lit_SimCLR_TT(pl.LightningModule):
             dl = self.trainer.datamodule.val_dataloader()
         elif stage == "test":
             dl = self.trainer.datamodule.test_dataloader()
+
+        # ERROR: upsie, there is a dimension mismatch in the k_net, why?
+
         
         self.forward(next(iter(dl))) # init lazy modules
 
@@ -404,11 +408,21 @@ class LitVis_SimCLR_TT(_Lit_SimCLR_TT):
             "loss": loss,
             "dominant_eye": dominant_eye})
 
+        print(f"Is device set? {self.device}")
+
         self.q_net = TensorDictSequential(
             *self.get_eye_encoder(vis_encoder, projector,module_wrapper=None, dominant_eye=dominant_eye, suffix="q"),
         )
 
         self.k_net = self.q_net
+
+    def setup(self, stage):
+
+        # QUESTION: wjy is the device not set autonomously with the LitModule?
+        # Should I set/assign these submodules somehow in the init?
+        self.q_net = self.q_net.to(self.device)
+        self.k_net = self.k_net.to(self.device)
+        return super().setup(stage)
 
     
     def forward(self, x: TensorDict):

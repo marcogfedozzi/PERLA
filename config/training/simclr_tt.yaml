@@ -11,24 +11,6 @@ dominant_eye: left
 logger:
   project: simclr_tt_mono
 
-datamodule:
-  batch_size: 1024
-
-  scene_params:
-    prefix: scenelpc
-    is_rand: false
-    seed:  [0,1,2,3]
-    fp: ['w', 's']
-    np: null
-    fs: 10
-    tp: e
-    sp: 0.25
-  val_scene_params:
-    seed: 4
-  test_scene_params:
-    seed: 5
-
-
 trainer:
   min_epochs: 100
   max_epochs: 100
