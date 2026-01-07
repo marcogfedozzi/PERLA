@@ -29,7 +29,7 @@ import gc
 import numpy as np
 
 import torchrl
-from torchrl.data import TensorDictReplayBuffer, H5StorageCheckpointer, FlatStorageCheckpointer, LazyMemmapStorage, SamplerWithoutReplacement
+from torchrl.data import TensorDictReplayBuffer, FlatStorageCheckpointer, TED2Flat, TensorStorageCheckpointer
 from torchrl.collectors import SyncDataCollector
 from torchrl.envs import ExcludeTransform
 
@@ -42,6 +42,23 @@ import shutil
 from contextlib import nullcontext
 
 # TODO: see https://pytorch.org/rl/0.6/reference/data.html#checkpointing-replay-buffers to compress saved information
+
+def _is_next_redundant(buffer: TensorDictReplayBuffer, dumpdir: str) -> bool:
+	out = False
+
+	_ckpt: TensorStorageCheckpointer = buffer.storage.checkpointer
+
+	is_flat = isinstance(_ckpt, FlatStorageCheckpointer)
+
+	has_flat2ted = False
+	if hasattr(_ckpt, "_save_hooks"):
+		for hook in _ckpt._save_hooks:
+			if isinstance(hook, TED2Flat):
+				has_flat2ted = True
+				break
+	exists_next = os.path.exists(os.path.join(dumpdir, "storage", "next"))
+
+	return (is_flat or has_flat2ted) and exists_next
 
 @hydra.main(version_base="1.3.2", config_path="../config/simulation", config_name="dataset_cnlzd")
 def main(cfg: DictConfig):
@@ -130,9 +147,7 @@ def main(cfg: DictConfig):
 		
 		buffer.dump(dumpdir)
 
-		if isinstance(buffer.storage.checkpointer, FlatStorageCheckpointer) and \
-			os.path.exists(os.path.join(dumpdir, "storage", "next")):
-			
+		if _is_next_redundant(buffer, dumpdir):
 			logging.info("Removing 'next' folder, containing duplicate data after the flattening done by the checkpointer.")
 			shutil.rmtree(os.path.join(dumpdir, "storage", "next"))
 		

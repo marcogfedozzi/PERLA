@@ -94,7 +94,6 @@ class LitDataModule(pl.LightningDataModule):
 		self.datapath = datapath
 		self.local_datapath = local_datapath
 		self.use_temp_local_datapath = use_temp_local_datapath
-		self.data_storage = None
 		self.steps_per_epoch = steps_per_epoch
 		self.prefetch = prefetch
 
@@ -167,8 +166,13 @@ class LitDataModule(pl.LightningDataModule):
 			self.local_datapath = tempfile.mkdtemp()
 			logging.info(f"Temporary directory created at {self.local_datapath}")
 
-		self.data_storage = self.local_datapath if self.download_nonlocal_data or self.use_temp_local_datapath else self.datapath
+		self.data_src = self.local_datapath if self.download_nonlocal_data else self.datapath
+		self.data_dst = self.local_datapath if self.use_temp_local_datapath else self.datapath
 
+		# NOTE: is tmp local datapath is used, data_src points to the original (memmap'd) files,
+		# while data_dst points to the temporary local directory where the data will be recreated,
+		# needed if the memmap'd version is compressed (e.g. flat) and we do not want to modify the
+		# original data.
 
 	def _check_batch_size(self) -> None:
 
@@ -187,21 +191,23 @@ class LitDataModule(pl.LightningDataModule):
 		# Retrieve all the names of the scenes
 		# Download all those data if needed
 
-		# self.data_storage = self.datapath <- already set in __init__
+		def close_tmp_dir():
+			if os.path.exists(self.local_datapath):
+				try:
+					shutil.rmtree(self.local_datapath)
+					logging.info(f"Temporary directory {self.local_datapath} removed")
+				except Exception as e:
+					logging.warning(f"Failed to remove temporary directory {self.local_datapath}: {e}")
+
+		if self.use_temp_local_datapath:
+			self._cleanup_data = close_tmp_dir
+			return
 
 		if os.path.ismount(self.datapath):
 			# If the path is a mount, we need to download the data
 			if self.download_nonlocal_data:
-
-				def close_tmp_dir():
-					if os.path.exists(self.local_datapath):
-						try:
-							shutil.rmtree(self.local_datapath)
-							logging.info(f"Temporary directory {self.local_datapath} removed")
-						except Exception as e:
-							logging.warning(f"Failed to remove temporary directory {self.local_datapath}: {e}")
-
-					self._cleanup_data = close_tmp_dir
+				
+				self._cleanup_data = close_tmp_dir
 
 				# Download the data
 
@@ -229,7 +235,7 @@ class LitDataModule(pl.LightningDataModule):
 			else:
 				logging.warning(f"Data at {self.datapath} is not local. Loading the data from the mount will incur in extra time for each sample.")
 			
-	def _get_replay_buffer(self, scene_path: str, shuffle: bool = True) -> ReplayBuffer:
+	def _get_replay_buffer(self, scene_path: str, storage_path: str, shuffle: bool = True) -> ReplayBuffer:
 		# https://docs.pytorch.org/rl/0.9/reference/data.html#checkpointing-replay-buffers
 	   
 		file_dir = os.path.dirname(os.path.abspath(__file__))
@@ -240,8 +246,9 @@ class LitDataModule(pl.LightningDataModule):
 			except hydra.errors.MissingConfigException as e:
 				logging.error(f"No config file found for {scene_path}")
 				raise e
-			
-		buffer: ReplayBuffer = hydra.utils.instantiate(cfg.buffer, storage=dict(scratch_dir=self.data_storage), prefetch=self.prefetch, batch_size=self._batch_size)
+		
+		# TO FIX: if use tmp local datapath, then make a new data_dst for each buffer
+		buffer: ReplayBuffer = hydra.utils.instantiate(cfg.buffer, storage=dict(scratch_dir=storage_path), prefetch=self.prefetch, batch_size=self._batch_size)
 		# WARN:
 		# if we use a LazyMemmapStorage and a FlatStorageCheckpointer, we *must* use a local scratch_dir, otherwise the
 		# unflattening procedure will not happen, as the memmapped data will not be modified.
@@ -249,8 +256,8 @@ class LitDataModule(pl.LightningDataModule):
 		assert not (
 			isinstance(buffer.storage, LazyMemmapStorage) and \
 			isinstance(buffer.storage.checkpointer, FlatStorageCheckpointer) and \
-			self.data_storage == self.datapath
-			), f"Using a LazyMemmapStorage with a FlatStorageCheckpointer requires a temporary scratch_dir, while {self.data_storage} was set instead; please set use_temp_local_datapath to True." 
+			self.data_src == storage_path
+			), f"Using a LazyMemmapStorage with a FlatStorageCheckpointer requires a temporary scratch_dir, while {storage_path} was set instead; please set 'use_temp_local_datapath' to True." 
 
 
 		logging.info(f"Loading buffer from {scene_path}")
@@ -297,8 +304,8 @@ class LitDataModule(pl.LightningDataModule):
 
 			for  _stage, _scenes in scenes.items():
 				for scene_name in _scenes:
-					logging.debug(f"Loading {os.path.join(self.data_storage, scene_name)}")
-					self.replay_buffers[_stage].append(self._get_replay_buffer(os.path.join(self.data_storage, scene_name), shuffle=shuffle[_stage]))
+					logging.debug(f"Loading {os.path.join(self.data_src, scene_name)}")
+					self.replay_buffers[_stage].append(self._get_replay_buffer(os.path.join(self.data_src, scene_name), os.path.join(self.data_dst, scene_name), shuffle=shuffle[_stage]))
 					logging.debug("Load ok")
 
 			logging.info(f"Loaded {len(self.replay_buffers['train'])} training scenes and {len(self.replay_buffers['val'])} validation scenes")
@@ -308,7 +315,7 @@ class LitDataModule(pl.LightningDataModule):
 			for i, scene_name in enumerate(self.test_scene_names):
 				# Note that test examples are not shuffled
 
-				self.replay_buffers["test"].append(self._get_replay_buffer(os.path.join(self.data_storage, scene_name), shuffle=False))
+				self.replay_buffers["test"].append(self._get_replay_buffer(os.path.join(self.data_src, scene_name), os.path.join(self.data_dst, scene_name), shuffle=False))
 
 		self.on_before_batch_transfer = self._init_norm_transform_func
 

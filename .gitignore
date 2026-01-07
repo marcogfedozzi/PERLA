@@ -70,3 +70,7 @@ mount_data.sh
 ## Containers ##
 
 *.sif
+
+## Un-Ignore files even if they match above patterns ##
+
+!hpc/*

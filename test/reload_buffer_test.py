@@ -235,8 +235,10 @@ def main(cfg: DictConfig):
 	# -- Reload -- #
 	with tempfile.TemporaryDirectory() as dumpdir:
 		buffer: TensorDictReplayBuffer = hydra.utils.instantiate(cfg.buffer, storage=dict(scratch_dir=dumpdir), batch_size=10)
+		#buffer.storage.checkpointer = None
 		#buffer.storage.checkpointer = TestCheckpointer()
 		#buffer.storage.checkpointer = FlatStorageCheckpointer()
+		print(buffer.storage.checkpointer)
 		
 		buffer.load(dirpath)
 		print("Len buffer ", len(buffer))
