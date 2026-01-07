@@ -23,6 +23,22 @@ Look here https://pytorch.org/docs/stable/optim.html#weight-averaging-swa-and-em
 for a torch lib implementation of EMA
 """
 
+# utils
+@torch.no_grad()
+def concat_all_gather(tensor):
+    """
+    Performs all_gather operation on the provided tensors.
+    *** Warning ***: torch.distributed.all_gather has no gradient.
+    """
+    tensors_gather = [
+        torch.ones_like(tensor) for _ in range(torch.distributed.get_world_size())
+    ]
+
+    torch.distributed.all_gather(tensors_gather, tensor, async_op=False)
+
+    output = torch.cat(tensors_gather, dim=0)
+    return output
+
 class SimCLR_TT_Loss(nn.Module):
     """ SimCLR-TT code from https://github.com/trieschlab/CLTT/tree/release
     # Schneider, Felix, et al. "Contrastive learning through time." SVRHM 2021 Workshop@ NeurIPS. 2021.
@@ -122,6 +138,73 @@ class SimCLR_TT_Loss(nn.Module):
 
         return loss
     
+class MoCo_TT_Loss(nn.Module):
+    """https://github.com/facebookresearch/moco/blob/main/moco/builder.py"""
+
+    def __init__(self, batch_size, temperature, queue_size: int = 65536):
+
+        super().__init__()
+
+        self.criterion = nn.CrossEntropyLoss(reduction="mean")
+
+        self.batch_size = batch_size
+        self.temperature = temperature
+
+        self.K = queue_size
+
+        self.register_buffer("queue", torch.randn(queue_size, batch_size))
+        self.register_buffer("queue_ptr", torch.zeros(1, dtype=torch.long))
+
+        self.queue:     torch.Tensor = F.normalize(self.queue, dim=1)
+        self.queue_ptr: torch.Tensor
+
+
+    @torch.no_grad()
+    def _dequeue_and_enqueue(self, keys):
+        # gather keys before updating queue
+        keys = concat_all_gather(keys)
+
+        batch_size = keys.shape[0]
+
+        ptr = int(self.queue_ptr)
+        assert self.K % batch_size == 0  # for simplicity
+
+        # replace the keys at ptr (dequeue and enqueue)
+        self.queue[:, ptr : ptr + batch_size] = keys.T
+        ptr = (ptr + batch_size) % self.K  # move pointer
+
+        self.queue_ptr[0] = ptr
+
+    def forward(self, x_q, x_k):
+        """
+        Input:
+            x_q: a batch of query images
+            x_k: a batch of key images
+        Output:
+            logits, targets
+        """
+
+        # compute logits
+        # Einstein sum is more intuitive
+        # positive logits: Nx1
+        l_pos = torch.einsum("nc,nc->n", [x_q, x_k]).unsqueeze(-1)
+        # negative logits: NxK
+        l_neg = torch.einsum("nc,ck->nk", [x_q, self.queue.clone().detach()])
+
+        # logits: Nx(1+K)
+        logits = torch.cat([l_pos, l_neg], dim=1)
+
+        # apply temperature
+        logits /= self.T
+
+        # labels: positive key indicators
+        labels = torch.zeros(logits.shape[0], dtype=torch.long, device=x_q.device)
+
+        # dequeue and enqueue
+        self._dequeue_and_enqueue(x_k)
+
+        return self.criterion(logits, labels)
+    
 class _Lit_SimCLR_TT(pl.LightningModule):
     def __init__(self, 
                  loss: SimCLR_TT_Loss,
@@ -137,6 +220,66 @@ class _Lit_SimCLR_TT(pl.LightningModule):
         self.loss = loss
         self._optim = optimizer
         self._lr_scheduler = lr_scheduler
+
+    @classmethod
+    @torch.no_grad()
+    def set_batch_size(cls, x: TensorDict, batch_size: int):
+        x.batch_size = batch_size
+        x["input"].batch_size = batch_size
+
+    
+    @torch.no_grad()
+    def _batch_shuffle_ddp(self, x):
+        """
+        Batch shuffle, for making use of BatchNorm.
+        *** Only support DistributedDataParallel (DDP) model. ***
+        """
+        # gather from all gpus
+        batch_size_this = x.shape[0]
+        x_gather = self.all_gather(x, sync_grads=False)
+        self.set_batch_size(x_gather, [batch_size_this*self.trainer.world_size,])
+        batch_size_all = x_gather.shape[0]
+        
+
+        num_acc = batch_size_all // batch_size_this
+
+        # random shuffle index
+        idx_shuffle = torch.randperm(batch_size_all).to(self.device)
+
+        # broadcast to all gpus
+        
+        self.trainer.strategy.broadcast(idx_shuffle, src=0)
+
+        # index for restoring
+        idx_unshuffle = torch.argsort(idx_shuffle)
+
+        # shuffled index for this gpu
+        acc_idx = self.trainer.global_rank
+        idx_this = idx_shuffle.view(num_acc, -1)[acc_idx]
+
+        return x_gather[idx_this], idx_unshuffle
+    
+
+    @torch.no_grad()
+    def _batch_unshuffle_ddp(self, x, idx_unshuffle):
+        """
+        Undo batch shuffle.
+        *** Only support DistributedDataParallel (DDP) model. ***
+        """
+        # gather from all gpus
+        batch_size_this = x.shape[0]
+        x_gather = self.all_gather(x, sync_grads=False)
+        self.set_batch_size(x_gather, [batch_size_this*self.trainer.world_size,])
+
+        batch_size_all = x_gather.shape[0]
+
+        num_acc = batch_size_all // batch_size_this
+
+        # restored index for this gpu
+        acc_idx = self.trainer.global_rank
+        idx_this = idx_unshuffle.view(num_acc, -1)[acc_idx]
+
+        return x_gather[idx_this]
     
 
     def setup(self, stage):
@@ -235,67 +378,14 @@ class _Lit_SimCLR_TT(pl.LightningModule):
                     }
                 }
 
-"""
-class LitPPCVis_SimCLR_TT(_Lit_SimCLR_TT):
-    def __init__(self, 
-                 ppc_encoder: nn.Module,
-                 vis_encoder: nn.Module,
-                 projector: nn.Module,
-                 loss: SimCLR_TT_Loss,
-                 lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR],
-                 optimizer: Type[torch.optim.Optimizer], 
-                 relative_weight_vision: float = 0.5,
-                 **kwargs):
+@torch.no_grad()
+def set_td_batchsize(td: TensorDict, batch_size: int):
 
-        super().__init__(loss=loss, lr_scheduler=lr_scheduler, optimizer=optimizer, **kwargs)
+    td.batch_size = batch_size
 
-        self.save_hyperparameters({"optimizer": optimizer, "relative_weight_vision": relative_weight_vision})
-
-        assert relative_weight_vision >= 0, "Relative weight of vision must be non-negative"
-
-        self.alpha = relative_weight_vision
-
-        if self.alpha > 1:
-            self.alpha = self.alpha / (1 + self.alpha)
-
-        self.loss = loss
-        self._optim = optimizer
-
-        self.module = TensorDictSequential(
-            CatTensors(in_keys=[("input", "eye_left"), ("input", "eye_right")], out_key=("input", "eyes"), del_keys=False),
-            TensorDictModule(vis_encoder, in_keys=[("input", "eyes")], out_keys=[("embedding", "eyes")]),
-            TensorDictModule(ppc_encoder, in_keys=[("input", "qpos")],      out_keys=[("embedding", "qpos")]),
-            CatTensors(in_keys=[("embedding", "eyes"), ("embedding", "qpos")], out_key=("embedding", "h")),
-            TensorDictModule(projector, in_keys=("embedding", "h"), out_keys=("embedding", "z"))
-        )
-    
-    
-    def forward(self, x: TensorDict):
-
-        x = x.reshape(-1)
-
-        x = self.module(x)
-
-        x_next = self.module(x["next"])
-        x.set("next", x_next)
-
-        """ """
-        with torch.no_grad():
-            # Rename the "next" entries to 
-            x_next = x["next"].detach() # does not require grad
-
-            self.module.eval()
-            x_next = self.module(x_next)
-
-            #self.module.train(self.trainer.training)
-            self.module.train(self.is_training)
-
-            x.set("next", x_next)
-        """ """
-
-        return x
-"""
-
+    for k, v in td.items():
+        if isinstance(v, TensorDict):
+            set_td_batchsize(v, batch_size)
     
 class LitVis_SimCLR_TT(_Lit_SimCLR_TT):
     def __init__(self, 
@@ -324,11 +414,13 @@ class LitVis_SimCLR_TT(_Lit_SimCLR_TT):
     def forward(self, x: TensorDict):
 
         x = x.reshape(-1)
-        x_k = TensorDict()
+        x_k = TensorDict(batch_size=x.batch_size, device=x.device)
         x_k["input"] = x["target"]
+        x_k, idx_unshuffle = self._batch_shuffle_ddp(x_k) # shuffle for making use of BN
 
         x = self.q_net(x)
         x_k = self.k_net(x_k)
+        x_k = self._batch_unshuffle_ddp(x_k, idx_unshuffle) # undo shuffle
 
         x[("embedding","zk")] = x_k[("embedding","zq")]
 
@@ -379,7 +471,9 @@ class LitVis_SimCLR_TT_EMA(_Lit_SimCLR_TT):
         x = self.q_net(x)
 
         with torch.no_grad():
+            x, idx_unshuffle = self._batch_shuffle_ddp(x)
             x = self.k_net(x)
+            x = self._batch_unshuffle_ddp(x, idx_unshuffle)
             
         return x
     
