@@ -408,20 +408,19 @@ class LitVis_SimCLR_TT(_Lit_SimCLR_TT):
             "loss": loss,
             "dominant_eye": dominant_eye})
 
-        print(f"Is device set? {self.device}")
-
         self.q_net = TensorDictSequential(
             *self.get_eye_encoder(vis_encoder, projector,module_wrapper=None, dominant_eye=dominant_eye, suffix="q"),
         )
 
+        # Q: should I give the possibility to detach k_net?
         self.k_net = self.q_net
+        
 
     def setup(self, stage):
 
-        # QUESTION: wjy is the device not set autonomously with the LitModule?
-        # Should I set/assign these submodules somehow in the init?
         self.q_net = self.q_net.to(self.device)
         self.k_net = self.k_net.to(self.device)
+
         return super().setup(stage)
 
     
