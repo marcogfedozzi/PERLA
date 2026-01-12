@@ -6,6 +6,8 @@ defaults:
   - override variants: cartesian
   - _self_
 
+
+compile_model: true
 dominant_eye: left
 
 logger:

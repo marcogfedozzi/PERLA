@@ -17,6 +17,8 @@ from typing import Optional, List
 #from torchrl.envs.transforms import RenameTransform
 
 from typing import Type
+import copy
+
 
 """
 Look here https://pytorch.org/docs/stable/optim.html#weight-averaging-swa-and-ema
@@ -399,6 +401,7 @@ class LitVis_SimCLR_TT(_Lit_SimCLR_TT):
                  lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR],
                  optimizer: Type[torch.optim.Optimizer], 
                  dominant_eye: str = "left",
+                 detach_k_net: bool = False,
                  **kwargs):
 
         super().__init__(loss=loss, lr_scheduler=lr_scheduler, optimizer=optimizer, **kwargs)
@@ -413,7 +416,13 @@ class LitVis_SimCLR_TT(_Lit_SimCLR_TT):
         )
 
         # Q: should I give the possibility to detach k_net?
-        self.k_net = self.q_net
+        if detach_k_net:
+            self.k_net = copy.deepcopy(self.q_net)
+            for param in self.k_net.parameters():
+                param.requires_grad = False
+        
+        else:
+            self.k_net = self.q_net
         
 
     def setup(self, stage):

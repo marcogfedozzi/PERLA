@@ -14,8 +14,6 @@ import logging
 def main(cfg: DictConfig):
 	bbr.utils.set_logging(cfg.loglevel)
 
-	bbr.utils.set_logging(cfg.loglevel)
-	
 	torch.set_float32_matmul_precision('medium')
 	torch.backends.cudnn.benchmark = True
 
