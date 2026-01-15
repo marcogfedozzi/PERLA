@@ -260,7 +260,7 @@ class LitDataModule(pl.LightningDataModule):
 			), f"Using a LazyMemmapStorage with a FlatStorageCheckpointer requires a temporary scratch_dir, while {storage_path} was set instead; please set 'use_temp_local_datapath' to True." 
 
 
-		logging.info(f"Loading buffer from {scene_path}")
+		logging.debug(f"Loading buffer from {scene_path}")
 		
 		buffer.load(scene_path)
 		buffer.set_sampler(SamplerWithoutReplacement(drop_last=True, shuffle=shuffle))

@@ -12,12 +12,13 @@ from torch.optim.swa_utils import AveragedModel, get_ema_multi_avg_fn
 from torchrl.envs.transforms import CatTensors
 from functools import partial
 
-from typing import Optional, List
+from typing import Dict, Optional, List, Tuple
 
 #from torchrl.envs.transforms import RenameTransform
 
 from typing import Type
 import copy
+from babybotreprise.training.utils import _LightningModule
 
 
 """
@@ -207,22 +208,24 @@ class MoCo_TT_Loss(nn.Module):
 
         return self.criterion(logits, labels)
     
-class _Lit_SimCLR_TT(pl.LightningModule):
+
+# Why is this not a subclass of _LightningModule?
+# TODO: fix this
+class _Lit_SimCLR_TT(_LightningModule):
     def __init__(self, 
                  loss: SimCLR_TT_Loss,
                  lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR],
                  optimizer: Type[torch.optim.Optimizer],
                  **kwargs):
 
-        super().__init__()
+        super().__init__(optimizer=optimizer,
+                         lr_scheduler=lr_scheduler)
 
         self.save_hyperparameters(
             {"optimizer": optimizer, "lr_scheduler": lr_scheduler}, 
             ignore=["loss"])
 
         self.loss = loss
-        self._optim = optimizer
-        self._lr_scheduler = lr_scheduler
 
     @classmethod
     @torch.no_grad()
@@ -284,24 +287,6 @@ class _Lit_SimCLR_TT(pl.LightningModule):
 
         return x_gather[idx_this]
     
-
-    def setup(self, stage):
-
-        if stage == "fit":
-            dl = self.trainer.datamodule.train_dataloader()
-        elif stage == "validate":
-            dl = self.trainer.datamodule.val_dataloader()
-        elif stage == "test":
-            dl = self.trainer.datamodule.test_dataloader()
-
-        # ERROR: upsie, there is a dimension mismatch in the k_net, why?
-
-        
-        self.forward(next(iter(dl))) # init lazy modules
-
-        return super().setup(stage)
-
-    
     @classmethod
     def get_eye_encoder(cls, vis_encoder: nn.Module, projector: nn.Module, module_wrapper: Optional[nn.Module] = None, 
                         dominant_eye: str = "left", suffix="q") -> List[TensorDictModule]:
@@ -336,53 +321,18 @@ class _Lit_SimCLR_TT(pl.LightningModule):
         except RuntimeError:
             return False
         
-    def _compute_loss(self, x: TensorDict):
+    def _compute_loss(self, x: TensorDict) -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
 
-        return self.loss(x[("embedding", "zq")], x[("embedding", "zk")])
+        return self.loss(x[("embedding", "zq")], x[("embedding", "zk")]), {}
     
-    def training_step(self, batch: TensorDict, batch_idx):
-        batch = self(batch)
-        loss = self._compute_loss(batch)
-        self.log('train_loss/loss', loss, sync_dist=True)
-
+    def _step_return(self, loss, batch):
         return {"loss": loss, 
                 "features_q": batch[("embedding", "zq")].detach(),
                 "features_k": batch[("embedding", "zk")].detach()
                 }
-    
-    def validation_step(self, batch: TensorDict, batch_idx):
-        batch = self(batch)
-        loss = self._compute_loss(batch)
-        self.log('val_loss/loss', loss, sync_dist=True)
 
-        return {"loss": loss, 
-                "features_q": batch[("embedding", "zq")].detach(),
-                "features_k": batch[("embedding", "zk")].detach()
-                }
-    
-    def test_step(self, batch: TensorDict, batch_idx):
-        batch = self(batch)
-        loss = self._compute_loss(batch)
-        self.log('test_loss/loss', loss, sync_dist=True)
-
-        return {"loss": loss, 
-                "features_q": batch[("embedding", "zq")].detach(),
-                "features_k": batch[("embedding", "zk")].detach()
-                }
-    
-    def configure_optimizers(self):
-        optimizer = self._optim(self.parameters())
-        lr_scheduler = self._lr_scheduler(optimizer)
-
-        return {"optimizer": optimizer, 
-                "lr_scheduler": {
-                    "scheduler": lr_scheduler,
-                    "interval": "epoch",
-                    "frequency": 1,
-                    "monitor": "val_loss/loss",
-                    "strict": False # wait for val_loss to be available without stopping training
-                    }
-                }
+    def forward(self, x: TensorDict) -> TensorDict:
+        raise NotImplementedError("Using non implemented forward method")
 
 @torch.no_grad()
 def set_td_batchsize(td: TensorDict, batch_size: int):
@@ -403,6 +353,14 @@ class LitVis_SimCLR_TT(_Lit_SimCLR_TT):
                  dominant_eye: str = "left",
                  detach_k_net: bool = False,
                  **kwargs):
+        
+        # TODO: think about using SimCLR for lp2c (x_k will have square images
+        # while x will be rectangular)
+
+        # TODO: think about using SimLR for binocular: 
+        # - q for left and k for right?
+        # - two separate encoders?
+        # - concatenate left and right images as input along channel dimension?
 
         super().__init__(loss=loss, lr_scheduler=lr_scheduler, optimizer=optimizer, **kwargs)
 
@@ -431,7 +389,6 @@ class LitVis_SimCLR_TT(_Lit_SimCLR_TT):
         self.k_net = self.k_net.to(self.device)
 
         return super().setup(stage)
-
     
     def forward(self, x: TensorDict):
 

@@ -11,6 +11,7 @@ from tensordict import TensorDict
 from tensordict.nn import TensorDictModule
 import babybotreprise as bbr
 from typing import Type, Tuple
+from functools import partial
 
 # See: https://github.com/ashleve/lightning-hydra-template/blob/main/src/utils/instantiators.py
 
@@ -141,6 +142,10 @@ class _LightningModule(pl.LightningModule):
 		self._lr_scheduler = lr_scheduler
 
 		self.save_hyperparameters({"optimizer": optimizer, "lr_scheduler": lr_scheduler})
+
+		self.training_step 		= partial(self._step, stage="train")
+		self.validation_step 	= partial(self._step, stage="val")
+		self.test_step 			= partial(self._step, stage="test")
 		
 	def setup(self, stage):
 
@@ -165,29 +170,15 @@ class _LightningModule(pl.LightningModule):
 		logging.debug(f"\tForward pass executed")
 
 		return super().setup(stage)
-
-	def training_step(self, batch: TensorDict, batch_idx):
-		loss, loss_dict = self._compute_loss(self(batch))
-		self._log_loss(loss, loss_dict, "train")
-
-		return loss
 	
-	def validation_step(self, batch: TensorDict, batch_idx):
-		loss, loss_dict = self._compute_loss(self(batch))
-		self._log_loss(loss, loss_dict, "val")
+	def _step(self, batch: TensorDict, batch_idx, stage: str):
+		"""Generic step for training, validation and testing."""
 
-		return loss
-	
-	
-	def test_step(self, batch: TensorDict, batch_idx):
-		loss, loss_dict = self._compute_loss(self(batch))
-		self._log_loss(loss, loss_dict, "test")
-		
-		"""loss = self._compute_loss(self(batch))
-		self.log('test_loss/loss', loss, sync_dist=True)"""
+		batch = self(batch)
+		loss, loss_dict = self._compute_loss(batch)
+		self._log_loss(loss, loss_dict, stage)
 
-		return loss
-	
+		return self._step_return(loss, batch)
 
 	def _log_loss(self, loss, loss_dict, stage):
 
@@ -218,5 +209,14 @@ class _LightningModule(pl.LightningModule):
 		return x
 
 	def _compute_loss(self, x: TensorDict) -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
+		"""Compute the loss given the input tensor dictionary.
+
+		Returns the batch loss and a dictionary of individual losses, useful - gor example-
+		to later log individual components of loss.
+		"""
+
 		logging.warning("Using non implemented _compute_loss method")
 		return torch.empty((0)), {}
+
+	def _step_return(self, loss: torch.Tensor, batch: TensorDict) -> Dict[str, torch.Tensor]:
+		return {"loss": loss}

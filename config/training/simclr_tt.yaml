@@ -7,7 +7,7 @@ defaults:
   - _self_
 
 
-compile_model: true
+compile_model: false
 dominant_eye: left
 
 logger:
