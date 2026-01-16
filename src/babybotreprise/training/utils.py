@@ -99,15 +99,20 @@ def instantiate_logger(cfg: DictConfig, module: pl.LightningModule = None):
 	from omegaconf import OmegaConf
 
 	_, run_name = bbr.utils.get_scene_name(**dict(cfg.datamodule.scene_params), datadir=cfg.datamodule.datapath)
-	logging.info(f"Logging {run_name} run")
 	if cfg.logger._target_.split('.')[-1] == "WandbLogger":
 		import wandb
 		wandb.finish()
 		logging.info("Closing existing WandB instance")
+		get_run_name = lambda logger: logger.name + "_" + logger.experiment.id
+	else:
+		get_run_name = lambda logger: run_name
 
-	logger = hydra.utils.instantiate(cfg.logger, name=run_name, _partial_=True)
+	#logger = hydra.utils.instantiate(cfg.logger, name=run_name, _partial_=True)
+	logger = hydra.utils.instantiate(cfg.logger, _partial_=True)
 
 	logger = logger(config=OmegaConf.to_container(cfg, resolve=True))
+
+	logging.info(f"Logging {get_run_name(logger)}  run")
 	
 	# TODO: add module to watch only after its initialization
 	if module is not None:
