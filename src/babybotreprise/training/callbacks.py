@@ -12,7 +12,7 @@ import PIL
 
 
 class LogGeneratedVideoCallback(pl.Callback):
-	def __init__(self, every_n_epochs=1, unwrap_images=True, use_target=False):
+	def __init__(self, every_n_epochs=1, unwrap_images=True, use_target=False, log_input_only=False):
 		super().__init__()
 
 		self.input_td = None  # Images to reconstruct during training
@@ -25,6 +25,7 @@ class LogGeneratedVideoCallback(pl.Callback):
 		self.ref = "target" if use_target else "input"
 		self.loc = 0
 		self.scale = 1
+		self._log_output = not log_input_only
 
 
 	def _sanitize_loc_scale(self, val):
@@ -54,33 +55,43 @@ class LogGeneratedVideoCallback(pl.Callback):
 			for k in input_td[self.ref].keys():
 
 				if input_td[(self.ref,  k)].ndim == 4:
+					_data = [[input_td[(self.ref,  k)].min().item(),
+								   input_td[(self.ref,  k)].max().item(),
+								   input_td[(self.ref,  k)].mean().item(),
+								   input_td[(self.ref,  k)].std().item()]]
+					
+					if self._log_output:
+						_data.append([input_td[("output",  k)].min().item(),
+								   input_td[("output",  k)].max().item(),
+								   input_td[("output",  k)].mean().item(),
+								   input_td[("output",  k)].std().item()])
 
 					trainer.logger.log_text(key=f"Reconstruction {k}",
 							 columns=["img_min", "img_max", "img_mean", "img_std"],
-							 data=[[input_td[(self.ref,  k)].min().item(),
-								   input_td[(self.ref,  k)].max().item(),
-								   input_td[(self.ref,  k)].mean().item(),
-								   input_td[(self.ref,  k)].std().item()],
-								   [input_td[("output",  k)].min().item(),
-								   input_td[("output",  k)].max().item(),
-								   input_td[("output",  k)].mean().item(),
-								   input_td[("output",  k)].std().item()]],
-								   step=trainer.global_step)
+							 data=_data, step=trainer.global_step)
 					
 					_in = input_td[(self.ref,  k)] * self.scale[(self.ref,k)] + self.loc[(self.ref,k)]
-					_out = input_td[("output",  k)] * self.scale[(self.ref,k)] + self.loc[(self.ref,k)]
-
 					_in = self._to_img(_in)
-					_out = self._to_img(_out)
+					_videos = [_in]
+
+					if self._log_output:
+						_out = input_td[("output",  k)] * self.scale[(self.ref,k)] + self.loc[(self.ref,k)]
+						_out = self._to_img(_out)
+						_videos.append(_out)
 
 					trainer.logger.log_video(f"Reconstructions {k}", 
-								videos=[_in, _out], 
-								step=trainer.global_step, fps=[10,10])
+								videos=_videos, 
+								step=trainer.global_step, fps=[10,]*len(_videos))
 					
 					if self.unwrap_images:
+						_uw_videos = [self.unwrap_lp(_in)]
+
+						if self._log_output:
+							_uw_videos.append(self.unwrap_lp(_out))
+
 						trainer.logger.log_video(f"Unwrapped Reconstructions {k}", 
-									videos=[self.unwrap_lp(_in), self.unwrap_lp(_out)], 
-									step=trainer.global_step, fps=[10,10])
+									videos=_uw_videos, 
+									step=trainer.global_step, fps=[10,]*len(_uw_videos))
 					
 	def _to_img(self, imgs):
 		imgs = imgs.detach().cpu().numpy()
@@ -109,8 +120,6 @@ class LogGeneratedVideoCallback(pl.Callback):
 
 	
 	def _get_input_td(self, datamodule):
-		print(f"###\nInitializing input_td for callback\n###")
-
 		dl = datamodule.val_dataloader()
 		
 		input_td =[]
@@ -138,6 +147,7 @@ class LogPacMap(pl.Callback):
 
 		self.features_q = []
 		self.features_k = []
+		self._last_logged_epoch = 0
 
 	@rank_zero_only
 	def on_validation_batch_end(self, trainer, pl_module, outputs, batch, batch_idx, dataloader_idx = 0):
@@ -147,8 +157,10 @@ class LogPacMap(pl.Callback):
 	@rank_zero_only
 	def on_validation_epoch_end(self, trainer, pl_module):
 		
-		if trainer.current_epoch % self.every_n_epochs != 0:
+		if trainer.current_epoch - self._last_logged_epoch < self.every_n_epochs:
 			return
+
+		self._last_logged_epoch = trainer.current_epoch
 
 		self.features_q = np.concatenate(self.features_q, axis=0)
 		self.features_k = np.concatenate(self.features_k, axis=0)

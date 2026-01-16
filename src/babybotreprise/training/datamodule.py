@@ -109,7 +109,7 @@ class LitDataModule(pl.LightningDataModule):
 			logging.warning("Validation scene parameters were specified, together with a train-val split: the latter will be ignored.")
 
 		msg = " " if self.val_scene_names is None else f", {len(self.val_scene_names)} for validation, "
-		logging.info(f"Found {len(self.scene_names)} scenes for training{msg}and {len(self.test_scene_names)} scenes for testing")
+		logging.debug(f"Found {len(self.scene_names)} scenes for training{msg}and {len(self.test_scene_names)} scenes for testing")
 
 		if train_size is not None and val_size is not None and self.train_val_split is not None:
 			logging.warning("Both train_size/val_size and train_val_split were specified: the latter will be overridden by train_size/val_size.")
@@ -122,7 +122,7 @@ class LitDataModule(pl.LightningDataModule):
 			assert len(self.test_scene_names) > test_size, f"Not enough test scenes available; got {len(self.test_scene_names)}, requested {test_size}"
 
 			self.test_scene_names = self.test_scene_names[:test_size]
-			logging.info(f"Using only the first {test_size} test scenes")
+			logging.debug(f"Using only the first {test_size} test scenes")
 
 		if self.val_scene_names is not None and val_size is not None:
 			assert val_size > 0, "max_val_sizes must be positive"
@@ -130,7 +130,7 @@ class LitDataModule(pl.LightningDataModule):
 			assert len(self.val_scene_names) > val_size, f"Not enough validation scenes available; got {len(self.val_scene_names)}, requested {val_size}"
 
 			self.val_scene_names = self.val_scene_names[:val_size]
-			logging.info(f"Using only the first {val_size} validation scenes")
+			logging.debug(f"Using only the first {val_size} validation scenes")
 
 		if train_size is not None:
 			assert train_size > 0, "max_train_sizes must be positive"
@@ -140,12 +140,12 @@ class LitDataModule(pl.LightningDataModule):
 				#
 				assert len(self.scene_names) > (train_size + val_size), f"Not enough training scenes to limit both training and validation sets; got {len(self.scene_names)}, requested {train_size + val_size}"
 				self.scene_names = self.scene_names[:train_size + val_size]
-				logging.info(f"Using only the first {train_size} training scenes and {val_size} validation scenes")
+				logging.debug(f"Using only the first {train_size} training scenes and {val_size} validation scenes")
 
 			else:
 				assert len(self.scene_names) > train_size, f"Not enough training scenes available; got {len(self.scene_names)}, requested {train_size}"
 				self.scene_names = self.scene_names[:train_size]
-				logging.info(f"Using only the first {train_size} training scenes")
+				logging.debug(f"Using only the first {train_size} training scenes")
 
 		logging.debug(f"Train scene pattern {scene_pattern}, Val scene pattern {val_pattern}, Test scene pattern {test_pattern}")
 
@@ -321,7 +321,7 @@ class LitDataModule(pl.LightningDataModule):
 
 
 	def _init_norm_transform_func(self, batch: TensorDict, dataloader_idx: int):
-		logging.info("Initializing transforms with batch data")
+		logging.debug("Initializing transforms with batch data")
 
 		for trsf in self.transforms:
 			if isinstance(trsf, T.ObservationNorm):

@@ -4,6 +4,8 @@ defaults:
   - override transforms: simclr_tt_vis
   - override callbacks: simclr_tt
   - override variants: cartesian
+  - override module/optimizer: adam
+  - override module/lr_scheduler: none
   - _self_
 
 
@@ -15,4 +17,7 @@ logger:
 
 trainer:
   min_epochs: 100
-  max_epochs: 100
+  max_epochs: 300
+
+datamodule:
+  batch_size: 512

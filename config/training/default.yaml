@@ -7,6 +7,7 @@ defaults:
   - logger: wandb
   - _self_
   - variants: default # specified to be called in wandb sweep
+  - override datamodule/scene_params/weights: attn
   - override module/optimizer: adamw
   - override module/lr_scheduler: cosine_annealing
   - override hydra/launcher: joblib
@@ -47,7 +48,6 @@ trainer:
 
 datamodule:
   scene_params:
-    weights: null
     prefix: scene
     is_rand: false
     seed:  ${tuple:100,170}
@@ -60,15 +60,14 @@ datamodule:
   val_scene_params:
     seed: ${tuple:170,185}
   test_scene_params:
-    weights: null
     seed: ${tuple:185,200}
     jp: null
   datapath:  ${hydra:runtime.cwd}/data
   use_temp_local_datapath: true
   batch_size: 1024
-  train_size: 4
-  val_size: 2
-  test_size: 2
+  train_size: 32
+  val_size: 16
+  test_size: 4
 
 hydra:
   sweeper:

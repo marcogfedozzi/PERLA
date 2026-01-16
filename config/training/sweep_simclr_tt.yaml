@@ -1,0 +1,40 @@
+program: scripts/train.py
+method: bayes
+
+metric:
+  goal: minimize
+  name: val_loss/loss
+
+parameters:
+  activation_fn._target_:
+    values: [torch.nn.LeakyReLU, torch.nn.GELU, torch.nn.ReLU]
+
+  embedding_size:
+    values: [64,128,256]
+
+  module/optimizer:
+    values: [adam]
+
+  module/lr_scheduler:
+    values: [none]
+
+  module/cltt_loss_fn@module.loss:
+    values: [simclr_loss, moco_loss]
+
+  # TODO: test separately from sweep once good params are found
+  #datamodule/scene_params/weights:
+  #  values: [attn,rand_multi]
+  
+early_terminate:
+  type: hyperband
+  min_iter: 3
+  eta: 3
+
+command:
+  - ${env}
+  - uv
+  - run
+  - ${program}
+  - ${args_no_hyphens}
+  - --config-name
+  - simclr_tt

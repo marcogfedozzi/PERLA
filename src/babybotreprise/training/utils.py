@@ -1,4 +1,4 @@
-__all__ = ["instantiate_transforms", "instantiate_callbacks", "instantiate_logger"]
+__all__ = ["instantiate_transforms", "instantiate_callbacks", "instantiate_logger", "_LightningModule", "init_transforms"]
 
 import hydra
 import torchrl.envs.transforms as T
@@ -34,7 +34,7 @@ def instantiate_transforms(transform_cfg: DictConfig, input_td: Optional[TensorD
 		for _, cb_conf in transform_cfg.items():
 			if isinstance(cb_conf, DictConfig) and "_target_" in cb_conf:
 
-				logging.info(f"Instantiating transform <{cb_conf._target_}>")
+				logging.debug(f"Instantiating transform <{cb_conf._target_}>")
 
 				if "ObservationNorm" in cb_conf._target_ and (cb_conf.get("loc") is None or cb_conf.get("scale") is None):
 					
@@ -88,7 +88,7 @@ def instantiate_callbacks(callbacks_cfg: DictConfig) -> List[pl.Callback]:
 
 	for _, cb_conf in callbacks_cfg.items():
 		if isinstance(cb_conf, DictConfig) and "_target_" in cb_conf:
-			logging.info(f"Instantiating callback <{cb_conf._target_}>")
+			logging.debug(f"Instantiating callback <{cb_conf._target_}>")
 
 			callbacks.append(hydra.utils.instantiate(cb_conf))#, **kwargs, _convert_="partial"))
 

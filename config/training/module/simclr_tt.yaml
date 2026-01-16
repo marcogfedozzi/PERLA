@@ -3,7 +3,6 @@ defaults:
   - optimizer: adam
   - lr_scheduler: none
   - cltt_loss_fn@loss: simclr_loss
-
   - _self_
 
 _target_: babybotreprise.training.simclr_tt.LitVis_SimCLR_TT
