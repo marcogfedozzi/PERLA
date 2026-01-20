@@ -33,28 +33,38 @@ def concat_all_gather(tensor):
     Performs all_gather operation on the provided tensors.
     *** Warning ***: torch.distributed.all_gather has no gradient.
     """
-    tensors_gather = [
-        torch.ones_like(tensor) for _ in range(torch.distributed.get_world_size())
-    ]
+    if not torch.distributed.is_available() or not torch.distributed.is_initialized():
+        return tensor
+
+    world_size = torch.distributed.get_world_size()
+    if world_size == 1:
+        return tensor
+    
+    tensors_gather = [torch.empty_like(tensor) for _ in range(world_size)]
 
     torch.distributed.all_gather(tensors_gather, tensor, async_op=False)
 
-    output = torch.cat(tensors_gather, dim=0)
-    return output
+    return torch.cat(tensors_gather, dim=0)
 
-class SimCLR_TT_Loss(nn.Module):
-    """ SimCLR-TT code from https://github.com/trieschlab/CLTT/tree/release
-    # Schneider, Felix, et al. "Contrastive learning through time." SVRHM 2021 Workshop@ NeurIPS. 2021.
-    """
-
-    def __init__(self, batch_size, temperature, num_negatives, is_bidirectional: bool = True):
-        """Initialize the SimCLR_TT_Loss class"""
+class _LossModule(nn.Module):
+    def __init__(self, temperature: float):
         super().__init__()
 
+        self.T = temperature
+
+class SimCLR_TT_Loss(_LossModule):
+    """ SimCLR-TT code from https://github.com/trieschlab/CLTT/tree/release
+    Schneider, Felix, et al. "Contrastive learning through time." SVRHM 2021 Workshop@ NeurIPS. 2021.
+    """
+
+    def __init__(self, batch_size, temperature, num_negatives, is_bidirectional: bool = True, parent_module: Optional[_LightningModule] = None):
+        """Initialize the SimCLR_TT_Loss class"""
+        super().__init__(temperature)
+
         self.sim_func = lambda x: F.cosine_similarity(x[:, None], x[None, :], dim=-1)
+        self._parent = parent_module
 
         self.batch_size = batch_size
-        self.temperature = temperature
 
         self.mask = self.mask_correlated_samples(batch_size)
         self.criterion = nn.CrossEntropyLoss(reduction="sum")
@@ -121,7 +131,7 @@ class SimCLR_TT_Loss(nn.Module):
 
         z = torch.cat((x, x_pair), dim=0)
 
-        sim = self.sim_func(z) / self.temperature
+        sim = self.sim_func(z) / self.T
 
         positive_samples = self._get_positive_samples(sim)
 
@@ -138,24 +148,22 @@ class SimCLR_TT_Loss(nn.Module):
         logits = torch.cat((positive_samples, negative_samples), dim=1)
         loss = self.criterion(logits, labels)
         loss /= self.N
-
+    
         return loss
     
-class MoCo_TT_Loss(nn.Module):
+class MoCo_TT_Loss(_LossModule):
     """https://github.com/facebookresearch/moco/blob/main/moco/builder.py"""
 
-    def __init__(self, batch_size, temperature, queue_size: int = 65536):
+    def __init__(self, embedding_size, temperature, queue_size: int = 65536):
 
-        super().__init__()
+        super().__init__(temperature)
 
         self.criterion = nn.CrossEntropyLoss(reduction="mean")
 
-        self.batch_size = batch_size
-        self.temperature = temperature
-
+        self.C = embedding_size
         self.K = queue_size
 
-        self.register_buffer("queue", torch.randn(queue_size, batch_size))
+        self.register_buffer("queue", torch.randn(self.C, self.K))
         self.register_buffer("queue_ptr", torch.zeros(1, dtype=torch.long))
 
         self.queue:     torch.Tensor = F.normalize(self.queue, dim=1)
@@ -165,6 +173,7 @@ class MoCo_TT_Loss(nn.Module):
     @torch.no_grad()
     def _dequeue_and_enqueue(self, keys):
         # gather keys before updating queue
+        #keys = concat_all_gather(keys)
         keys = concat_all_gather(keys)
 
         batch_size = keys.shape[0]
@@ -200,20 +209,19 @@ class MoCo_TT_Loss(nn.Module):
         # apply temperature
         logits /= self.T
 
-        # labels: positive key indicators
+        # labels: N, positive key indicators
         labels = torch.zeros(logits.shape[0], dtype=torch.long, device=x_q.device)
 
         # dequeue and enqueue
+        # TODO: change the collection strategy here referring to the trainer one in the LitModule
         self._dequeue_and_enqueue(x_k)
 
         return self.criterion(logits, labels)
     
 
-# Why is this not a subclass of _LightningModule?
-# TODO: fix this
 class _Lit_SimCLR_TT(_LightningModule):
     def __init__(self, 
-                 loss: SimCLR_TT_Loss,
+                 loss: _LossModule,
                  lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR],
                  optimizer: Type[torch.optim.Optimizer],
                  **kwargs):

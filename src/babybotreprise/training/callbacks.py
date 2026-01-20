@@ -81,7 +81,8 @@ class LogGeneratedVideoCallback(pl.Callback):
 
 					trainer.logger.log_video(f"Reconstructions {k}", 
 								videos=_videos, 
-								step=trainer.global_step, fps=[10,]*len(_videos))
+								step=trainer.global_step, fps=[10,]*len(_videos),
+								format=["gif"]*len(_videos))
 					
 					if self.unwrap_images:
 						_uw_videos = [self.unwrap_lp(_in)]
@@ -91,7 +92,8 @@ class LogGeneratedVideoCallback(pl.Callback):
 
 						trainer.logger.log_video(f"Unwrapped Reconstructions {k}", 
 									videos=_uw_videos, 
-									step=trainer.global_step, fps=[10,]*len(_uw_videos))
+									step=trainer.global_step, fps=[10,]*len(_uw_videos),
+									format=["gif"]*len(_uw_videos))
 					
 	def _to_img(self, imgs):
 		imgs = imgs.detach().cpu().numpy()

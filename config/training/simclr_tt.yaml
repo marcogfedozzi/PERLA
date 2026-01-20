@@ -12,6 +12,11 @@ defaults:
 compile_model: false
 dominant_eye: left
 
+activation_fn: # more reliable from sweep
+  _target_: torch.nn.GELU
+
+embedding_size: 64 # no significant difference observed between 64,128,256 in sweep, going for smallest to reduce complexity
+
 logger:
   project: simclr_tt_mono
 
