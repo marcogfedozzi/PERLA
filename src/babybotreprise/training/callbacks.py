@@ -211,7 +211,6 @@ class LogStatsCallback(pl.Callback):
 		trainer.logger.log_table(key=f"Validation Statistics {k}",
 					columns=["reference", "min", "max", "mean", "std"],
 					data=_data, step=trainer.global_step)
-
 	
 	@classmethod
 	def _data_stats(cls, td:TensorDict, key: str | Tuple[str]):
@@ -222,6 +221,8 @@ class LogStatsCallback(pl.Callback):
 			"\n".join((map(lambda t: str(t.item()), _td.amax(dim=1)))),
 			"\n".join((map(lambda t: str(t.item()), _td.mean(dim=1)))),
 			"\n".join((map(lambda t: str(t.item()), _td.std(dim=1 ))))]
+	
+	
 
 class LogPacMap(pl.Callback):
 	"""

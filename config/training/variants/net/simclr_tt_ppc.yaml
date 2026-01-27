@@ -1,0 +1,9 @@
+# @package _global_
+
+defaults:
+  - /module: simclr_tt_ppc
+  - /transforms: simclr_tt_ppc
+  - /callbacks: simclr_tt_ppc
+
+logger:
+  project: simclr_tt_ppc

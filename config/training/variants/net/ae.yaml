@@ -1,0 +1,9 @@
+# @package _global_
+
+defaults:
+  - /module: monocular
+  - /transforms: ae
+  - /callbacks: default
+
+logger:
+  project: vismono

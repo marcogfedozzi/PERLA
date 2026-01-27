@@ -3,5 +3,5 @@ double_to_float_transform_qpos:
   _convert_: partial
 
   in_keys:
-    - ${tuple:"input","qpos"}
-    - ${tuple:"target","qpos"}
+    - ${tuple:"input",${module.ppc_key}}
+    - ${tuple:"target",${module.ppc_key}}

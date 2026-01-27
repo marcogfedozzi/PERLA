@@ -1,0 +1,11 @@
+# @package _global_
+
+defaults:
+  - /module: simclr_tt_vis
+  - /transforms: simclr_tt_vis
+  - /callbacks: simclr_tt_vis
+
+dominant_eye: left
+
+logger:
+  project: simclr_tt_vismono

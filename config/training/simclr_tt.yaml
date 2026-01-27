@@ -1,24 +1,19 @@
 defaults:
   - default
-  - override module: simclr_tt
-  - override transforms: simclr_tt_vis
-  - override callbacks: simclr_tt
-  - override variants: cartesian
+  - override variants/net: simclr_tt_vis
   - override module/optimizer: adam
   - override module/lr_scheduler: none
   - _self_
 
 
 compile_model: false
-dominant_eye: left
 
 activation_fn: # more reliable from sweep
   _target_: torch.nn.GELU
 
 embedding_size: 64 # no significant difference observed between 64,128,256 in sweep, going for smallest to reduce complexity
 
-logger:
-  project: simclr_tt_mono
+
 
 trainer:
   min_epochs: 100

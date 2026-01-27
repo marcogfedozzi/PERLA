@@ -1,0 +1,7 @@
+defaults:
+  - early_stop
+  - lr_monitor
+  - checkpoint
+  - progressbar
+  - logpacmap
+  - _self_

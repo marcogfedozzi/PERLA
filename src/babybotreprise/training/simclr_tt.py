@@ -19,6 +19,7 @@ from typing import Dict, Optional, List, Tuple
 from typing import Type
 import copy
 from babybotreprise.training.utils import _LightningModule
+import logging
 
 
 """
@@ -100,7 +101,8 @@ class SimCLR_TT_Loss(_LossModule):
 
     def _cat_positive_samples(self, sim):
 
-        # get the entries corresponding to the positive pairs
+        # get the entries corresponding to the positive pairs (note that self x self is excluded
+        # by the mask and not picked up here)
         sim_i_j = torch.diag(sim, self.batch_size)
         sim_j_i = torch.diag(sim, -self.batch_size)
 
@@ -109,7 +111,7 @@ class SimCLR_TT_Loss(_LossModule):
     def mask_correlated_samples(self, batch_size):
         """
         mask_correlated_samples takes the int batch_size
-        and returns an np.array of size [2*batchsize, 2*batchsize]
+        and returns an torch tensor of size [2*batchsize, 2*batchsize]
         which masks the entries that are the same image or
         the corresponding positive contrast
         """
@@ -234,6 +236,19 @@ class _Lit_SimCLR_TT(_LightningModule):
             ignore=["loss"])
 
         self.loss = loss
+    
+    def setup(self, stage):
+
+        if self.trainer.world_size > 1:
+            logging.info("Running in DDP mode - activating all_gather for SimCLR_TT")
+
+            self._shuffle_batch = self._batch_shuffle_ddp
+            self._unshuffle_batch = self._batch_unshuffle_ddp
+        else:
+            self._shuffle_batch = self._batch_shuffle_local
+            self._unshuffle_batch = self._batch_unshuffle_local
+
+        return super().setup(stage)
 
     @classmethod
     @torch.no_grad()
@@ -241,6 +256,32 @@ class _Lit_SimCLR_TT(_LightningModule):
         x.batch_size = batch_size
         x["input"].batch_size = batch_size
 
+    @torch.no_grad()
+    def _batch_shuffle_local(self, x):
+        """
+        Batch shuffle, for making use of BatchNorm.
+        *** Only support single GPU. ***
+        # NOTE: this works identically to the DDP version, but rewritten to avoid unnecessary
+        # all_gather calls, which would be no-ops in single GPU mode.
+        """
+        batch_size = x.shape[0]
+
+        # random shuffle index
+        idx_shuffle = torch.randperm(batch_size).to(self.device)
+
+        # index for restoring
+        idx_unshuffle = torch.argsort(idx_shuffle)
+
+        # shuffled index for this gpu
+        return x[idx_shuffle], idx_unshuffle
+
+    @torch.no_grad()
+    def _batch_unshuffle_local(self, x, idx_unshuffle):
+        """
+        Undo batch shuffle.
+        *** Only support single GPU. ***
+        """
+        return x[idx_unshuffle]
     
     @torch.no_grad()
     def _batch_shuffle_ddp(self, x):
@@ -294,33 +335,6 @@ class _Lit_SimCLR_TT(_LightningModule):
         idx_this = idx_unshuffle.view(num_acc, -1)[acc_idx]
 
         return x_gather[idx_this]
-    
-    @classmethod
-    def get_eye_encoder(cls, vis_encoder: nn.Module, projector: nn.Module, module_wrapper: Optional[nn.Module] = None, 
-                        dominant_eye: str = "left", suffix="q") -> List[TensorDictModule]:
-        
-        H = "h"+suffix
-        Z = "z"+suffix
-
-        if module_wrapper is None:
-            module_wrapper = lambda x: x
-
-        if dominant_eye not in ["left", "right"]:
-            eyes_encoder = [
-                CatTensors(in_keys=[("input", "eye_left"), ("input", "eye_right")], out_key=("input", "eyes"), del_keys=False),
-                TensorDictModule(module_wrapper(vis_encoder), in_keys=[("input", "eyes")], out_keys=[("embedding", H)]),
-            ]
-        else:
-            eyes_encoder = [
-                TensorDictModule(module_wrapper(vis_encoder), in_keys=[("input", "eye_"+dominant_eye)], out_keys=[("embedding", H)]),
-            ]
-        
-        eyes_encoder.append(
-                TensorDictModule(projector, in_keys=[("embedding", H)], out_keys=[("embedding", Z)])
-            )
-        
-        return eyes_encoder
-    
 
     @property
     def is_training(self):
@@ -330,6 +344,18 @@ class _Lit_SimCLR_TT(_LightningModule):
             return False
         
     def _compute_loss(self, x: TensorDict) -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
+        """Debug
+        z = torch.cat((x[("embedding", "zq")], x[("embedding", "zk")]), dim=0).detach()
+        sim = F.cosine_similarity(z[:, None], z[None, :], dim=-1)
+        positive_samples = self.loss._get_positive_samples(sim)
+        negative_samples = sim[self.loss.mask].reshape(self.loss.N, -1)
+        _d = {
+            "pos_cs_mean": torch.mean(positive_samples).item(),
+            "pos_cs_std": torch.std(positive_samples).item(),
+            "neg_cs_mean": torch.mean(negative_samples).item(),
+            "neg_cs_std": torch.std(negative_samples).item(),
+        }
+        """
 
         return self.loss(x[("embedding", "zq")], x[("embedding", "zk")]), {}
     
@@ -341,6 +367,47 @@ class _Lit_SimCLR_TT(_LightningModule):
 
     def forward(self, x: TensorDict) -> TensorDict:
         raise NotImplementedError("Using non implemented forward method")
+    
+def get_eye_encoder(vis_encoder: nn.Module, projector: nn.Module, module_wrapper: Optional[nn.Module] = None, 
+                        dominant_eye: str = "left", suffix="q") -> List[TensorDictModule]:
+        
+    H = "h"+suffix
+    Z = "z"+suffix
+
+    if module_wrapper is None:
+        module_wrapper = lambda x: x
+
+    if dominant_eye not in ["left", "right"]:
+        eyes_encoder = [
+            CatTensors(in_keys=[("input", "eye_left"), ("input", "eye_right")], out_key=("input", "eyes"), del_keys=False),
+            TensorDictModule(module_wrapper(vis_encoder), in_keys=[("input", "eyes")], out_keys=[("embedding", H)]),
+        ]
+    else:
+        eyes_encoder = [
+            TensorDictModule(module_wrapper(vis_encoder), in_keys=[("input", "eye_"+dominant_eye)], out_keys=[("embedding", H)]),
+        ]
+    
+    eyes_encoder.append(
+            TensorDictModule(projector, in_keys=[("embedding", H)], out_keys=[("embedding", Z)])
+        )
+    
+    return eyes_encoder
+
+def get_ppc_encoder(ppc_encoder: nn.Module, projector: nn.Module, module_wrapper: Optional[nn.Module] = None, 
+                        ppc_key: str = "qpos", suffix="q") -> List[TensorDictModule]:
+        
+    H = "h"+suffix
+    Z = "z"+suffix
+
+    if module_wrapper is None:
+        module_wrapper = lambda x: x
+
+    ppc_encoder_modules = [
+            TensorDictModule(module_wrapper(ppc_encoder), in_keys=[("input", ppc_key)], out_keys=[("embedding", H)]),
+            TensorDictModule(projector, in_keys=[("embedding", H)], out_keys=[("embedding", Z)])
+        ]
+    
+    return ppc_encoder_modules
 
 @torch.no_grad()
 def set_td_batchsize(td: TensorDict, batch_size: int):
@@ -350,36 +417,23 @@ def set_td_batchsize(td: TensorDict, batch_size: int):
     for k, v in td.items():
         if isinstance(v, TensorDict):
             set_td_batchsize(v, batch_size)
+
+
+class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
     
-class LitVis_SimCLR_TT(_Lit_SimCLR_TT):
     def __init__(self, 
-                 vis_encoder: nn.Module,
-                 projector: nn.Module,
-                 loss: SimCLR_TT_Loss,
+                 loss: _LossModule,
                  lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR],
-                 optimizer: Type[torch.optim.Optimizer], 
-                 dominant_eye: str = "left",
+                 optimizer: Type[torch.optim.Optimizer],
                  detach_k_net: bool = False,
                  **kwargs):
-        
-        # TODO: think about using SimCLR for lp2c (x_k will have square images
-        # while x will be rectangular)
-
-        # TODO: think about using SimLR for binocular: 
-        # - q for left and k for right?
-        # - two separate encoders?
-        # - concatenate left and right images as input along channel dimension?
-
         super().__init__(loss=loss, lr_scheduler=lr_scheduler, optimizer=optimizer, **kwargs)
 
         self.save_hyperparameters({
-            "optimizer": optimizer, "lr_scheduler": lr_scheduler,
-            "loss": loss,
-            "dominant_eye": dominant_eye})
+            "lr_scheduler": lr_scheduler,
+            "detach_k_net": detach_k_net})
 
-        self.q_net = TensorDictSequential(
-            *self.get_eye_encoder(vis_encoder, projector,module_wrapper=None, dominant_eye=dominant_eye, suffix="q"),
-        )
+        self.q_net = self._make_qnet(**kwargs)
 
         # Q: should I give the possibility to detach k_net?
         if detach_k_net:
@@ -389,6 +443,9 @@ class LitVis_SimCLR_TT(_Lit_SimCLR_TT):
         
         else:
             self.k_net = self.q_net
+
+    def _make_qnet(self, **kwargs) -> TensorDictModule:
+        raise NotImplementedError("_make_qnet not implemented for _Lit_SimCLR_TT_Twin")
     
     @property
     def module(self):
@@ -410,16 +467,114 @@ class LitVis_SimCLR_TT(_Lit_SimCLR_TT):
         x = x.reshape(-1)
         x_k = TensorDict(batch_size=x.batch_size, device=x.device)
         x_k["input"] = x["target"]
-        x_k, idx_unshuffle = self._batch_shuffle_ddp(x_k) # shuffle for making use of BN
+        x_k, idx_unshuffle = self._shuffle_batch(x_k) # shuffle for making use of BN
 
         x = self.q_net(x)
         x_k = self.k_net(x_k)
-        x_k = self._batch_unshuffle_ddp(x_k, idx_unshuffle) # undo shuffle
-
+        x_k = self._unshuffle_batch(x_k, idx_unshuffle) # undo shuffle
         x[("embedding","zk")] = x_k[("embedding","zq")]
 
         return x
+    
+class LitVis_SimCLR_TT(_Lit_SimCLR_TT_Twin):
+    def __init__(self, 
+                 vis_encoder: nn.Module,
+                 projector: nn.Module,
+                 loss: SimCLR_TT_Loss,
+                 lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR],
+                 optimizer: Type[torch.optim.Optimizer], 
+                 detach_k_net: bool = False,
+                 dominant_eye: str = "left",
+                 **kwargs):
 
+        super().__init__(loss=loss, lr_scheduler=lr_scheduler, optimizer=optimizer, detach_k_net=detach_k_net,
+                         vis_encoder=vis_encoder, projector=projector, dominant_eye=dominant_eye,
+                          **kwargs)
+
+        self.save_hyperparameters({"dominant_eye": dominant_eye})
+
+    def _make_qnet(self, vis_encoder, projector,module_wrapper=None, dominant_eye="left",  **kwargs) -> TensorDictModule:
+        return TensorDictSequential(
+            *get_eye_encoder(vis_encoder, projector,module_wrapper=None, dominant_eye=dominant_eye, suffix="q"),
+        )
+
+class LitPPC_SimCLR_TT(_Lit_SimCLR_TT_Twin):
+    """
+    SimCLR for proprioception through time.
+    """
+
+    def __init__(self,
+                 ppc_encoder: nn.Module,
+                 projector: nn.Module,
+                 loss: SimCLR_TT_Loss,
+                 lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR],
+                 optimizer: Type[torch.optim.Optimizer], 
+                 detach_k_net: bool = False,
+                 ppc_key: str = "qpos",
+                 **kwargs):
+        
+        super().__init__(loss=loss, lr_scheduler=lr_scheduler, optimizer=optimizer, detach_k_net=detach_k_net, 
+                         ppc_encoder=ppc_encoder, projector=projector,
+                         **kwargs)
+    
+    def _make_qnet(self, ppc_encoder, projector, ppc_key="qpos", **kwargs) -> TensorDictModule:
+        return TensorDictSequential(
+            *get_ppc_encoder(ppc_encoder, projector, module_wrapper=None, ppc_key=ppc_key, suffix="q"),
+        )
+
+
+class LitPPCVis_SimCLR_TT(_Lit_SimCLR_TT_Twin):
+    """
+    SimCLR for proprioception + vision through time.
+    This module contains a SimCLR "twin" net for each modality (vision and proprioception).
+    The loss is computed by aligning the embeddings across both modality and time.
+    [z_vis_t x z_ppc_t, z_vis_t+1 x z_ppc_t+1, z_vis_t x z_vis_t+1, z_ppc_t x z_ppc_t+1]
+    """
+
+    def __init__(self, 
+                loss: _LossModule, 
+                lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR], 
+                optimizer: Type[torch.optim.Optimizer], 
+                vis_encoder: nn.Module,
+                projector: nn.Module,
+                ppc_encoder: nn.Module,
+                ppc_projector: nn.Module,
+                ppc_key: str = "qpos",
+                dominant_eye: str = "left",
+                detach_k_net = False,
+                **kwargs):
+                  
+        super().__init__(loss=loss, lr_scheduler=lr_scheduler, optimizer=optimizer, detach_k_net=detach_k_net,
+                         vis_encoder=vis_encoder, projector=projector, dominant_eye=dominant_eye,
+                         ppc_encoder=ppc_encoder, ppc_projector=ppc_projector, ppc_key=ppc_key,
+                         **kwargs)
+
+    def _make_qnet(self, 
+                   vis_encoder, vis_projector, dominant_eye,
+                   ppc_encoder, ppc_projector, ppc_key,
+                   module_wrapper=None, **kwargs):
+        
+        # Note: as each branch has a different input key, I can simply make it a sequential module
+        # and it will manage routing inputs automatically.
+        return TensorDictSequential(
+            *get_eye_encoder(vis_encoder, vis_projector,
+                                 module_wrapper=module_wrapper, dominant_eye=dominant_eye, suffix="vq"),
+            *get_ppc_encoder(ppc_encoder, ppc_projector,
+                                 module_wrapper=module_wrapper, ppc_key=ppc_key, suffix="pq"))
+    
+
+    def _compute_loss(self, x: TensorDict) -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
+
+        # TODO: check existing multimodal SimCLR implementations
+
+        _vis_loss = self.loss(x[("embedding", "zvq")], x[("embedding", "zvk")])
+        _ppc_loss = self.loss(x[("embedding", "zpq")], x[("embedding", "zpk")])
+        _vis_ppc_loss = self.loss(x[("embedding", "zvq")], x[("embedding", "zpq")]) 
+
+        return _vis_loss + _ppc_loss + _vis_ppc_loss, {"vis_loss": _vis_loss, "ppc_loss": _ppc_loss, "vis_ppc_loss": _vis_ppc_loss}
+
+########################################################
+    
 class LitVis_SimCLR_TT_EMA(_Lit_SimCLR_TT):
     def __init__(self, 
                  vis_encoder: nn.Module,
@@ -445,13 +600,13 @@ class LitVis_SimCLR_TT_EMA(_Lit_SimCLR_TT):
 
 
         self.q_net = TensorDictSequential(
-            *self.get_eye_encoder(vis_encoder, projector,
+            *get_eye_encoder(vis_encoder, projector,
                                  module_wrapper=None, 
                                  dominant_eye=dominant_eye, suffix="q"),
         )
 
         self.k_net = TensorDictSequential(
-            *self.get_eye_encoder(vis_encoder, projector,
+            *get_eye_encoder(vis_encoder, projector,
                                  module_wrapper=partial(AveragedModel, multi_avg_fn=get_ema_multi_avg_fn(decay=ema_decay)), 
                                  dominant_eye=dominant_eye, suffix="k"),
         )
@@ -474,7 +629,6 @@ class LitVis_SimCLR_TT_EMA(_Lit_SimCLR_TT):
     def on_before_zero_grad(self, optimizer):
         for k_n, q_n in zip(self.k_net, self.q_net):
             k_n.update_parameters(q_n)
-    
 
 
 ################ 

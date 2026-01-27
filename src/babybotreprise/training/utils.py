@@ -208,7 +208,8 @@ class _LightningModule(pl.LightningModule):
 
 	def _log_loss(self, loss, loss_dict, stage):
 
-		sync_dist = (stage in ("val", "test"))
+		# sync_dist = (stage in ("val", "test"))
+		sync_dist = False
 		
 		self.log(f'{stage}_loss/loss', loss, sync_dist=sync_dist)
 		for out_k, l in loss_dict.items():

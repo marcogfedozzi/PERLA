@@ -270,34 +270,36 @@ class LitDataModule(pl.LightningDataModule):
 	def setup(self, stage: str) -> None:
 		# Perform splits
 		logging.debug(f"### Datamodule setup for stage {stage} ###")
-		logging.debug(f"Rank {self.trainer.global_rank} rng {np.random.get_state()[1][0]}")
+		logging.debug(f"Rank {self.trainer.global_rank if self.trainer else 0} rng {np.random.get_state()[1][0]}")
 
+		_global_rank = self.trainer.global_rank if self.trainer else 0
+		_world_size = self.trainer.world_size if self.trainer else 1
+		shuffle = {"train": True, "val": True, "test": True} # Always true to handle the SimCLR scenario
 		if stage in ("fit", "validate"):
 
 			self.replay_buffers["train"] = []
 			self.replay_buffers["val"] = []
 
 			scenes = {}
-			shuffle = {"train": True, "val": False}
 
-			num_scenes = len(self.scene_names) // self.trainer.world_size
-			_from 	= int(self.trainer.global_rank*num_scenes)
-			_to 	= int((self.trainer.global_rank+1)*num_scenes)				
-			logging.debug(f"Rank {self.trainer.global_rank} loading scenes from {_from} to {_to}")
+			num_scenes = len(self.scene_names) // _world_size
+			_from 	= int(_global_rank*num_scenes)
+			_to 	= int((_global_rank+1)*num_scenes)				
+			logging.debug(f"Rank {_global_rank} loading scenes from {_from} to {_to}")
 
 			if self.val_scene_names is None:
 				rng_scenes	 	= self._rng.permutation(self.scene_names)
 				scenes["train"] = rng_scenes[_from:_from+int(num_scenes * self.train_val_split)]
 				scenes["val"]	= rng_scenes[_from+int(num_scenes * self.train_val_split):_to]
 			else:
-				vnum_scenes = len(self.val_scene_names) // self.trainer.world_size
-				_vfrom 	= int(self.trainer.global_rank*vnum_scenes)
-				_vto 	= int((self.trainer.global_rank+1)*vnum_scenes)		
+				vnum_scenes = len(self.val_scene_names) // _world_size
+				_vfrom 	= int(_global_rank*vnum_scenes)
+				_vto 	= int((_global_rank+1)*vnum_scenes)		
 
 				scenes["train"] = self.scene_names[_from:_to]
 				scenes["val"] 	= self.val_scene_names[_vfrom:_vto]
 
-				logging.debug(f"Rank {self.trainer.global_rank} loading val scenes from {_vfrom} to {_vto} for training and {_vfrom} to {_vto} for validation")
+				logging.debug(f"Rank {_global_rank} loading val scenes from {_vfrom} to {_vto} for training and {_vfrom} to {_vto} for validation")
 			
 			if stage == "validate":
 				scenes.pop("train")
@@ -315,7 +317,7 @@ class LitDataModule(pl.LightningDataModule):
 			for i, scene_name in enumerate(self.test_scene_names):
 				# Note that test examples are not shuffled
 
-				self.replay_buffers["test"].append(self._get_replay_buffer(os.path.join(self.data_src, scene_name), os.path.join(self.data_dst, scene_name), shuffle=False))
+				self.replay_buffers["test"].append(self._get_replay_buffer(os.path.join(self.data_src, scene_name), os.path.join(self.data_dst, scene_name), shuffle=shuffle[stage]))
 
 		self.on_before_batch_transfer = self._init_norm_transform_func
 

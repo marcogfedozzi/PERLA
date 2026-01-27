@@ -5,9 +5,9 @@ rename_transform_ppc_target:
   create_copy: true
 
   in_keys:
-    - ${tuple:"next","qpos"} 
+    - ${tuple:"next", ${module.ppc_key}} 
   out_keys: 
-    - ${tuple:"target","qpos"}
+    - ${tuple:"target",${module.ppc_key}}
 
 # This transform selects the target keys to be used for the reconstruction of AEs,
 # allowing to reconstruct something that differs from the input.
