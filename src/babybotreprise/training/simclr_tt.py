@@ -389,7 +389,14 @@ class LitVis_SimCLR_TT(_Lit_SimCLR_TT):
         
         else:
             self.k_net = self.q_net
-        
+    
+    @property
+    def module(self):
+        return self.q_net
+    
+    @module.setter
+    def module(self, value):
+        raise NotImplementedError("Setting module is not implemented for LitVis_SimCLR_TT")
 
     def setup(self, stage):
 

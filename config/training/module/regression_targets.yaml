@@ -1,15 +1,19 @@
 defaults:
-  - regression_eef
+  - optimizer: adamw
+  - lr_scheduler: cosine_annealing
   - _self_
 
-heads:
+_target_: babybotreprise.training.regressor.LitHandXposRegressor
 
+run_id: null
+entity_name: marco-fedozzi
+embedding_key: ${tuple:embedding,h}
+
+heads:
   target_head:
     _target_: tensordict.nn.TensorDictModule
-    in_keys: ${tuple:embedding,h}
+    in_keys: ${module.embedding_key}
     out_keys: ${tuple:output,targets,head,xpos}
-    #module: ${module.heads.eef_left_hand.module}
-
     module:
       _target_: torchrl.modules.MLP
       out_features: 3
@@ -19,4 +23,4 @@ heads:
         _target_: torch.nn.BatchNorm1d
         _partial_: True
       norm_kwargs: [{"num_features": 16}]
-  
+

@@ -6,12 +6,14 @@ defaults:
   - callbacks: regression
   - logger: wandb
   - _self_
+  - variants/vision: cartesian # specified to be called in wandb sweep
   - variants: default # specified to be called in wandb sweep
   - override datamodule/scene_params/weights: attn
   - override module/optimizer: adamw
   - override module/lr_scheduler: cosine_annealing
   - override hydra/launcher: joblib
 
+loglevel: info
 seed: 42
 compile_model: false
 
@@ -32,6 +34,8 @@ logger:
 
 module:
   run_id: 7auk7f28
+  project_name: simclr_tt_mono
+  embedding_key: ${tuple:embedding,hq}
   load_path: ${hydra:runtime.cwd}/models/${module.project_name}/${module.run_id}/checkpoints/ 
 
 
@@ -49,26 +53,33 @@ trainer:
 
 datamodule:
   scene_params:
+    prefix: scenelpc
     is_rand: false
-    seed:  [0,1,2,3]
-    fp: [l,s]
+    seed:  ${tuple:100,170}
+    fp: null #['w', 's']
+    jp: null
     np: null
-    tp: e
-    sp: [0.25,10]
     fs: 10
+    tp: e
+    sp: #0.25
   val_scene_params:
-    seed: 4
+    seed: ${tuple:170,185}
   test_scene_params:
-    seed: 5
+    seed: ${tuple:185,200}
+    jp: null
   datapath:  ${hydra:runtime.cwd}/data
+  use_temp_local_datapath: true
   batch_size: 1024
-
+  train_size: 32
+  val_size: 16
+  test_size: 4
+  
 hydra:
   sweeper:
     params:
       seed: range(0,3)
       datamodule/scene_params/weights: attn,rand_multi
-      module.run_id: 7auk7f28,txe3zwzl, g5xpiwyn, njbbuej6
+      # module.run_id: 7auk7f28,txe3zwzl, g5xpiwyn, njbbuej6
       # module.run_id: [3x4ssgxk, 7hhsx2uo, ckop71ml, fbzy0i14, hwsnqbyj, , q1o5iw3i, , vpszm1is, whhw0wfh, 7auk7f28, av4r2h3w, efmwqw52, , lwz68epg, pafkq79w, qnii4zk8, uteksvc7, w3hmgwzv]
 
   launcher:

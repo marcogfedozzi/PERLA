@@ -14,7 +14,7 @@ embedding_key: ${tuple:embedding,h}
 heads:
   eef_left_hand:
     _target_: tensordict.nn.TensorDictModule
-    in_keys: ${tuple:embedding,h}
+    in_keys: ${module.embedding_key}
     out_keys: ${tuple:output,eef,left_hand,xpos}
     module:
       _target_: torchrl.modules.MLP

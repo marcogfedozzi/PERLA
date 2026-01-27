@@ -80,6 +80,7 @@ def register_resolvers():
 	OmegaConf.register_new_resolver("to_str", _to_str)
 	OmegaConf.register_new_resolver("get_c", lambda name, idx=1: name[0:idx])
 	OmegaConf.register_new_resolver("tuple", lambda *args: tuple(args))
+	OmegaConf.register_new_resolver("list", lambda *args: list(args))
 	OmegaConf.register_new_resolver("flatten", lambda: lambda x: x.reshape(-1))
 	OmegaConf.register_new_resolver("eval", eval)
 	OmegaConf.register_new_resolver("eyes_logpolar", lambda eyes_lp: "_lp" if eyes_lp else "")

@@ -14,6 +14,7 @@ from typing import Type, List, Dict, Tuple
 import logging
 import os
 import hydra
+from functools import partial
 
 def _extract_subnets(module: TensorDictSequential):
 
@@ -60,6 +61,7 @@ class LitHandXposRegressor(_LightningModule):
         logging.info(f"Loading checkpoint from {ckpt_path}")
 
         try:
+            #torch.serialization.add_safe_globals([partial])
             sd = torch.load(ckpt_path, weights_only=True)
         except Exception as e:
             logging.warning("Error encountered when loading the state dict: "+str(e)+"\nRetrying loading with weights_only=False...")
@@ -72,11 +74,14 @@ class LitHandXposRegressor(_LightningModule):
 
         self.target_keys = [] # used to compute loss
 
+
         for n, h in heads.items():
             out_keys = h.out_keys
             in_keys = []
             for ok in out_keys:
-                in_keys.append(("input", ok[1:]))
+                _ik = list(ok)
+                _ik[0] = "input"
+                in_keys.append(tuple(_ik))
             
             
             self.out_keys += out_keys
@@ -90,7 +95,13 @@ class LitHandXposRegressor(_LightningModule):
         # which is not necessary and would be inefficient.
         # Instead here only the modules up until the hidden space are used.
 
-        for m in backbone.module:
+        # Tapullo: TODO, align SimCLR_TT backbone so that q_net is module
+        if backbone.get_submodule("q_net") is not None:
+            _module = backbone.q_net
+        else:
+            _module = backbone.module
+
+        for m in _module:
             m: TensorDictModule
             layers.append(m)
             if embedding_key in m.out_keys:
@@ -102,6 +113,7 @@ class LitHandXposRegressor(_LightningModule):
 
     
     def _find_checkpoint(self, path):
+        """Return the full path to the **last** (not the *best*) checkpoint in the given directory."""
 
         def epoch_num(name: str):
             return int(name.split("=")[1].split('-')[0])

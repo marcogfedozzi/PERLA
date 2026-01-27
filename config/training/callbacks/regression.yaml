@@ -3,4 +3,5 @@ defaults:
   - lr_monitor
   - checkpoint
   - progressbar
+  - logstats
   - _self_

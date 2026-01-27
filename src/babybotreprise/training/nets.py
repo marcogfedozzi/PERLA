@@ -82,8 +82,13 @@ class VisionEncoder(nn.Module):
         ]
         self.layers = nn.Sequential(*layers)
 
-    def forward(self, x):
-        return self.layers(x)
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        for layer in self.layers:
+            x = layer(x)
+            
+
+        return x
+        # return self.layers(x)
     
 
 class VisionDecoder(nn.Module):

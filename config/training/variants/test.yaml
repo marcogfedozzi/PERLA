@@ -1,7 +1,4 @@
 # @package _global_
-
-compile_model: false
-
 logger:
   log_model: false
 
@@ -10,21 +7,9 @@ trainer:
   accelerator: gpu
   devices: -1
   num_nodes: 1
-  fast_dev_run: 100
-  check_val_every_n_epoch: 10
-  log_every_n_steps: 10
 
 datamodule:
-  scene_params:
-    prefix: scenelpc
-    seed: 0
-    fp: l
-    np: d
-    tp: e
-  val_scene_params:
-    seed: 4
-    
-  test_scene_params:
-    seed: 5
-  datapath:  ${hydra:runtime.cwd}/data
-  batch_size: 256
+  batch_size: 1024
+  train_size: 4
+  val_size: 2
+  test_size: 1

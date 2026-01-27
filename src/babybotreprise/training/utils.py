@@ -106,19 +106,39 @@ def instantiate_logger(cfg: DictConfig, module: pl.LightningModule = None):
 		get_run_name = lambda logger: logger.name + "_" + logger.experiment.id
 	else:
 		get_run_name = lambda logger: run_name
+	
+	if cfg.logger.get("name") is not None:
+		cfg_hash = cfg_fingerprint(cfg)
+		with open_dict(cfg.logger):
+			cfg.logger.name = f"{cfg_hash}_{cfg.logger.name}"
+		
 
 	#logger = hydra.utils.instantiate(cfg.logger, name=run_name, _partial_=True)
 	logger = hydra.utils.instantiate(cfg.logger, _partial_=True)
 
 	logger = logger(config=OmegaConf.to_container(cfg, resolve=True))
 
-	logging.info(f"Logging {get_run_name(logger)}  run")
+	logging.info(f"Logging {get_run_name(logger)} run")
 	
 	# TODO: add module to watch only after its initialization
 	if module is not None:
 		logger.watch(module, log_freq=500)
 
 	return logger
+
+def cfg_fingerprint(cfg: DictConfig, length: int = 8) -> str:
+	import hashlib
+	import json
+	from omegaconf import OmegaConf
+	"""Return a deterministic short hex fingerprint for an OmegaConf DictConfig.
+	Canonicalizes the config (resolve=True, sorted keys) and truncates a blake2b hex digest.
+	Length is number of hex chars (default 8)."""
+
+	cont = OmegaConf.to_container(cfg, resolve=True)
+	# canonical JSON representation (sorted keys) for deterministic hashing
+	j = json.dumps(cont, sort_keys=True, separators=(",", ":"), default=str)
+	h = hashlib.blake2b(j.encode("utf-8"), digest_size=max(1, (length + 1) // 2))
+	return h.hexdigest()[:length]
 
 def get_wandb_config(project_name: str, entity_name: str, run_id: str) -> DictConfig:
 	"""Get the wandb config from a run.
@@ -163,8 +183,9 @@ class _LightningModule(pl.LightningModule):
 		elif stage == "test":
 			dl = self.trainer.datamodule.test_dataloader()
 
-		batch = next(iter(dl))
+		batch: TensorDict = next(iter(dl))
 		logging.debug(f"\tBatch Collected: {batch.shape}")
+		logging.debug(batch)
 
 		# In this moment the model and dataloader might be on different devices
 		# note that self.device does not reflect the actual device of the params yet
