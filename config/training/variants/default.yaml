@@ -1,0 +1,5 @@
+datamodule:
+  batch_size: 512
+  train_size: 32
+  val_size: 32
+  test_size: 4

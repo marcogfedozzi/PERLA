@@ -23,6 +23,17 @@ vis_projector:
   norm_kwargs: [{"num_features": 64}, {"num_features": 128}]
 
 
+visppc_projector:
+  _target_: torchrl.modules.MLP
+  in_features: ${embedding_size}
+  out_features: 512 # suggested to be larger for inter-modality projection in paper by Yuan et al.
+  num_cells: [64, 256]
+  activation_class: ${activation_fn}
+  norm_class:
+    _target_: torch.nn.BatchNorm1d
+    _partial_: True
+  norm_kwargs: [{"num_features": 64}, {"num_features": 256}]
+
 ppc_projector:
   _target_: torchrl.modules.MLP
   in_features: ${embedding_size}
@@ -33,3 +44,14 @@ ppc_projector:
     _target_: torch.nn.BatchNorm1d
     _partial_: True
   norm_kwargs: [{"num_features": 64}, {"num_features": 128}]
+
+ppcvis_projector:
+  _target_: torchrl.modules.MLP
+  in_features: ${embedding_size}
+  out_features: 512 # suggested to be larger for inter-modality projection in paper by Yuan et al.
+  num_cells: [64, 256]
+  activation_class: ${activation_fn}
+  norm_class:
+    _target_: torch.nn.BatchNorm1d
+    _partial_: True
+  norm_kwargs: [{"num_features": 64}, {"num_features": 256}]

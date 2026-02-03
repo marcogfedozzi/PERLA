@@ -390,7 +390,7 @@ class _Lit_SimCLR_TT(_LightningModule):
     def _step_return(self, loss, batch):
         # Generic version for any number of modalities
 
-        out = {f"features_{key[1:]}": batch[("embedding", key)].detach() for key in batch[("embedding",)].keys() if key[0] == "z"}
+        out = {f"features_{key[1:]}": batch[("embedding", key)].detach() for key in batch[("embedding",)].keys() if key[0] == "h"}
         out.update({"loss": loss})
         
         return out
@@ -405,10 +405,12 @@ class _Lit_SimCLR_TT(_LightningModule):
         raise NotImplementedError("Using non implemented forward method")
     
 def get_eye_encoder(vis_encoder: nn.Module, projector: nn.Module, module_wrapper: Optional[nn.Module] = None, 
-                        dominant_eye: str = "left", suffix="q") -> List[TensorDictModule]:
+                        dominant_eye: str = "left", suffix: str = None, h_suffix: str = None, z_suffix: str = None) -> List[TensorDictModule]:
         
-    H = "h"+suffix
-    Z = "z"+suffix
+    assert suffix is not None or (h_suffix is not None and z_suffix is not None), \
+        "Either provide suffix or h_suffix and z_suffix separately"
+    H = "h"+ (suffix if h_suffix is None else h_suffix)
+    Z = "z"+ (suffix if z_suffix is None else z_suffix)
 
     if module_wrapper is None:
         module_wrapper = lambda x: x
@@ -430,10 +432,13 @@ def get_eye_encoder(vis_encoder: nn.Module, projector: nn.Module, module_wrapper
     return eyes_encoder
 
 def get_ppc_encoder(ppc_encoder: nn.Module, projector: nn.Module, module_wrapper: Optional[nn.Module] = None, 
-                        ppc_key: str = "qpos", suffix="q") -> List[TensorDictModule]:
-        
-    H = "h"+suffix
-    Z = "z"+suffix
+                        ppc_key: str = "qpos", suffix: str = None, h_suffix: str = None, z_suffix: str = None) -> List[TensorDictModule]:
+    
+    assert suffix is not None or (h_suffix is not None and z_suffix is not None), \
+        "Either provide suffix or h_suffix and z_suffix separately"
+
+    H = "h"+ (suffix if h_suffix is None else h_suffix)
+    Z = "z"+ (suffix if z_suffix is None else z_suffix)
 
     if module_wrapper is None:
         module_wrapper = lambda x: x
@@ -570,6 +575,10 @@ class LitVisPPC_SimCLR_TT(_Lit_SimCLR_TT_Twin):
     This module contains a SimCLR "twin" net for each modality (vision and proprioception).
     The loss is computed by aligning the embeddings across both modality and time.
     [z_vis_t x z_ppc_t, z_vis_t+1 x z_ppc_t+1, z_vis_t x z_vis_t+1, z_ppc_t x z_ppc_t+1]
+
+    See Yuan, Xin,et al.,  “Multimodal Contrastive Training for Visual Representation Learning,” 6995–7004, 2021
+    for an impementation of a multimodal contrastive loss, using different projection heads for inter and intra
+    modal comparison.
     """
 
     def __init__(self, 
@@ -580,6 +589,8 @@ class LitVisPPC_SimCLR_TT(_Lit_SimCLR_TT_Twin):
                 vis_projector: nn.Module,
                 ppc_encoder: nn.Module,
                 ppc_projector: nn.Module,
+                visppc_projector: nn.Module,
+                ppcvis_projector: nn.Module,
                 ppc_key: str = "qpos",
                 dominant_eye: str = "left",
                 detach_k_net = False,
@@ -588,20 +599,29 @@ class LitVisPPC_SimCLR_TT(_Lit_SimCLR_TT_Twin):
         super().__init__(loss=loss, lr_scheduler=lr_scheduler, optimizer=optimizer, detach_k_net=detach_k_net,
                          vis_encoder=vis_encoder, vis_projector=vis_projector, dominant_eye=dominant_eye,
                          ppc_encoder=ppc_encoder, ppc_projector=ppc_projector, ppc_key=ppc_key,
+                         visppc_projector=visppc_projector, ppcvis_projector=ppcvis_projector,
                          **kwargs)
 
     def _make_qnet(self, 
                    vis_encoder, vis_projector, dominant_eye,
                    ppc_encoder, ppc_projector, ppc_key,
+                   visppc_projector, ppcvis_projector,
                    module_wrapper=None, **kwargs):
         
-        # Note: as each branch has a different input key, I can simply make it a sequential module
-        # and it will manage routing inputs automatically.
+        # Since each branch has a different input key, a sequential module will manage routing inputs automatically.
+
         return TensorDictSequential(
+            # Vision branch + intra modality projector
             *get_eye_encoder(vis_encoder, vis_projector,
-                                 module_wrapper=module_wrapper, dominant_eye=dominant_eye, suffix="vq"),
+                                 module_wrapper=module_wrapper, dominant_eye=dominant_eye, h_suffix="vq", z_suffix="vvq"),
+            # Vsion-to-proprio inter-modality projector
+            TensorDictModule(visppc_projector, in_keys=[("embedding", "hvq")], out_keys=[("embedding", "zvpq")]),
+            # Proprioception branch + intra modality projector
             *get_ppc_encoder(ppc_encoder, ppc_projector,
-                                 module_wrapper=module_wrapper, ppc_key=ppc_key, suffix="pq"))
+                                 module_wrapper=module_wrapper, ppc_key=ppc_key, h_suffix="pq", z_suffix="ppq"),
+            # Proprio-to-vision inter-modality projector
+            TensorDictModule(ppcvis_projector, in_keys=[("embedding", "hpq")], out_keys=[("embedding", "zpvq")]),
+        )   
     
 
     def _compute_loss(self, x: TensorDict) -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
@@ -609,14 +629,41 @@ class LitVisPPC_SimCLR_TT(_Lit_SimCLR_TT_Twin):
         # TODO: check existing multimodal SimCLR implementations
         # TODO: separate computation is inefficient, should use a MultiHeadSimCLR_TT_Loss instead
         # but it is useful for logging individual losses for now
+        # compute each loss component
+        _vis_loss = self.loss(x[("embedding", "zvvq")], x[("embedding", "zvvk")])
+        _ppc_loss = self.loss(x[("embedding", "zppq")], x[("embedding", "zppk")])
+        _vis_ppc_loss = self.loss(x[("embedding", "zvpq")], x[("embedding", "zpvq")])
+        _vis_ppc_loss_next = self.loss(x[("embedding", "zvpk")], x[("embedding", "zpvk")])
 
-        _vis_loss = self.loss(x[("embedding", "zvq")], x[("embedding", "zvk")])
-        _ppc_loss = self.loss(x[("embedding", "zpq")], x[("embedding", "zpk")])
-        _vis_ppc_loss = self.loss(x[("embedding", "zvq")], x[("embedding", "zpq")]) 
-        _vis_ppc_loss_next = self.loss(x[("embedding", "zvk")], x[("embedding", "zpk")]) 
+        # diagnostics: compute pos/neg cosine-similarity stats per component
+        def _cs_stats(a_q: torch.Tensor, a_k: torch.Tensor):
+            z = torch.cat((a_q.detach(), a_k.detach()), dim=0)
+            sim = F.cosine_similarity(z[:, None], z[None, :], dim=-1)
+            pos = self.loss._get_positive_samples(sim)
+            neg = self.loss._get_negative_samples(sim[self.loss.mask].reshape(self.loss.N, -1)) if hasattr(self.loss, 'mask') else self.loss._get_negative_samples(sim)
+            return {
+                "pos_cs_mean": float(torch.mean(pos).item()),
+                "pos_cs_std": float(torch.std(pos).item()),
+                "neg_cs_mean": float(torch.mean(neg).item()),
+                "neg_cs_std": float(torch.std(neg).item()),
+            }
 
-        return (_vis_loss + _ppc_loss + _vis_ppc_loss + _vis_ppc_loss_next) / 4, \
-            {"vis_loss": _vis_loss, "ppc_loss": _ppc_loss, "vis_ppc_loss": _vis_ppc_loss, "vis_ppc_loss_next": _vis_ppc_loss_next}
+        stats_vis = _cs_stats(x[("embedding", "zvvq")], x[("embedding", "zvvk")])
+        stats_ppc = _cs_stats(x[("embedding", "zppq")], x[("embedding", "zppk")])
+        stats_visppc = _cs_stats(x[("embedding", "zvpq")], x[("embedding", "zpvq")])
+        stats_visppc_next = _cs_stats(x[("embedding", "zvpk")], x[("embedding", "zpvk")])
+
+        metrics = {
+            "vis_loss": _vis_loss, "ppc_loss": _ppc_loss,
+            "vis_ppc_loss": _vis_ppc_loss, "vis_ppc_loss_next": _vis_ppc_loss_next,
+        }
+        # flatten diagnostic stats into metrics dict with clear keys
+        metrics.update({f"vis_{k}": v for k, v in stats_vis.items()})
+        metrics.update({f"ppc_{k}": v for k, v in stats_ppc.items()})
+        metrics.update({f"visppc_{k}": v for k, v in stats_visppc.items()})
+        metrics.update({f"visppc_next_{k}": v for k, v in stats_visppc_next.items()})
+
+        return (_vis_loss + _ppc_loss + _vis_ppc_loss + _vis_ppc_loss_next) / 4, metrics
 
 
     
