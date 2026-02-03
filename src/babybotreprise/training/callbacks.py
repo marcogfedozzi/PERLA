@@ -237,15 +237,29 @@ class LogPacMap(pl.Callback):
 
 		self.pacmap = partial(pacmap.PaCMAP, **dict(pacmap_kwargs))
 
-		self.features_q = []
-		self.features_k = []
+		self.features_q = {}
+		self.features_k = {}
 		self._last_logged_epoch = 0
 
 	@rank_zero_only
 	def on_validation_batch_end(self, trainer, pl_module, outputs, batch, batch_idx, dataloader_idx = 0):
-		self.features_q.append(outputs["features_q"].detach().cpu().numpy())
-		self.features_k.append(outputs["features_k"].detach().cpu().numpy())
+		for key in outputs.keys():
+			if not key.startswith("features_"):
+				continue
 
+			if not key.endswith("q"):
+				continue
+
+			tgt_key = key[:-1] + "k"
+			if not key in self.features_q:
+				self.features_q[key] = []
+				self.features_k[tgt_key] = []
+
+			if not tgt_key in outputs:
+				continue
+
+			self.features_q[key].append(outputs[key].detach().cpu().numpy())
+			self.features_k[tgt_key].append(outputs[tgt_key].detach().cpu().numpy())
 	@rank_zero_only
 	def on_validation_epoch_end(self, trainer, pl_module):
 		
@@ -254,16 +268,35 @@ class LogPacMap(pl.Callback):
 
 		self._last_logged_epoch = trainer.current_epoch
 
-		self.features_q = np.concatenate(self.features_q, axis=0)
-		self.features_k = np.concatenate(self.features_k, axis=0)
+		self.features_q = {k: np.concatenate(v, axis=0) for k, v in self.features_q.items()}
+		self.features_k = {k: np.concatenate(v, axis=0) for k, v in self.features_k.items()}
+
+		# Fit the concatenation of all features_q OR fit only one modality and transform the others?
+		# IT makes less sense to try and fit all features together, as they likely differ (in the beginning) and we
+		# would "average out" these differences in the representation.
+		# So we fit only one modality and transform the others.
+		# Here we pick the first modality available.
+		fitting_q = next(iter(self.features_q.values()))
 
 		embedding = self.pacmap()
-		repr 		= embedding.fit_transform(self.features_q)
-		repr_next 	= embedding.transform(self.features_k)
+		embedding.fit(fitting_q)
 
+		repr_q = {}
+		repr_k = {}
+		for k, v in self.features_q.items():
+			repr_q[k] = embedding.transform(v)
+		for k, v in self.features_k.items():
+			repr_k[k] = embedding.transform(v)
+
+		for k, rq in repr_q.items():
+			self._log_pacmap(trainer, rq, repr_k[k[:-1]+"k"], key=k)
+
+		
+
+	def _log_pacmap(self, trainer, repr_q, repr_k, key:str):
 		fig, ax = plt.subplots(1,1)
-		ax.scatter(repr[:, 0], repr[:, 1], s=1, c=np.arange(self.features_q.shape[0]), cmap=plt.get_cmap("Blues"), alpha=0.5)
-		ax.scatter(repr_next[:, 0], repr_next[:, 1], s=1, c=np.arange(self.features_k.shape[0]), cmap=plt.get_cmap("Oranges"), alpha=0.5)
+		ax.scatter(repr_q[:, 0], repr_q[:, 1], s=1, c=np.arange(repr_q.shape[0]), cmap=plt.get_cmap("Blues"), alpha=0.5)
+		ax.scatter(repr_k[:, 0], repr_k[:, 1], s=1, c=np.arange(repr_k.shape[0]), cmap=plt.get_cmap("Oranges"), alpha=0.5)
 		ax.axis("off")
 		ax.axis("equal")
 		ax.set_xticks([])
@@ -271,7 +304,7 @@ class LogPacMap(pl.Callback):
 
 		fig.canvas.draw()
 
-		trainer.logger.log_image("train/PaCMAP", 
+		trainer.logger.log_image("val/PaCMAP/"+key, 
 			[PIL.Image.frombytes('RGBA', fig.canvas.get_width_height(),
 				fig.canvas.buffer_rgba()),],
 				step=trainer.global_step,
@@ -279,6 +312,6 @@ class LogPacMap(pl.Callback):
 	
 	@rank_zero_only
 	def on_validation_epoch_start(self, trainer, pl_module):
-		self.features_q = []
-		self.features_k = []
+		self.features_q = {}
+		self.features_k = {}
 

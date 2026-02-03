@@ -53,40 +53,46 @@ class _LossModule(nn.Module):
 
         self.T = temperature
 
-class SimCLR_TT_Loss(_LossModule):
-    """ SimCLR-TT code from https://github.com/trieschlab/CLTT/tree/release
+class MultiHeadSimCLR_TT_Loss(_LossModule):
+    """A loss designed to function like a SimCLR loss, but adapted to multiple heads.
+    Notice that each head is expected to have two entries, x and x_k. 
+    By default, positive pairs are:
+    - x^i with x^j_k for i==j
+    - x^i with x^j for i!=j
+    - x^i_k with x^j_k for i!=j
+    where i,j are head indices.
+    
+    SimCLR-TT code from https://github.com/trieschlab/CLTT/tree/release
     Schneider, Felix, et al. "Contrastive learning through time." SVRHM 2021 Workshop@ NeurIPS. 2021.
     """
 
-    def __init__(self, batch_size, temperature, num_negatives, is_bidirectional: bool = True, parent_module: Optional[_LightningModule] = None):
-        """Initialize the SimCLR_TT_Loss class"""
+    def __init__(self, batch_size, temperature, num_negatives, is_bidirectional: bool = True, num_heads: int = 2):
         super().__init__(temperature)
 
-        self.sim_func = lambda x: F.cosine_similarity(x[:, None], x[None, :], dim=-1)
-        self._parent = parent_module
 
         self.batch_size = batch_size
-
-        self.mask = self.mask_correlated_samples(batch_size)
-        self.criterion = nn.CrossEntropyLoss(reduction="sum")
-        #self.sim_func = sim_func
-
+        self.is_bidirectional = is_bidirectional
+        self.num_heads = num_heads # How many heads we are expecting, allows computing the mask just once
         self.num_negatives = num_negatives
+
+        self.sim_func = lambda x: F.cosine_similarity(x[:, None], x[None, :], dim=-1)
+
+        self.negative_samples_mask = self.mask_correlated_samples(batch_size)
+        self.criterion = nn.CrossEntropyLoss(reduction="sum")
 
         if self.num_negatives is not None and self.num_negatives > 0:
             assert self.num_negatives < 2*batch_size-1, f"num_negatives must be smaller than 2*batch_size-1. Got {num_negatives} over {2*batch_size-1}" 
-            self._get_negative_samples = partial(self._pick_N_negative_samples, num_negatives=self.num_negatives)
+            self._pick_negatives = partial(self._pick_N_negative_samples, num_negatives=self.num_negatives)
         else:
-            self._get_negative_samples = lambda x: x
+            self._pick_negatives = lambda x: x
 
-        self.is_bidirectional = is_bidirectional
 
         if self.is_bidirectional:
-            self.N = 2 * self.batch_size
-            self._get_positive_samples = self._cat_positive_samples
+            self.N = 2 * self.num_heads * self.batch_size
+            self.positive_samples_mask = self.negative_samples_mask.logical_not().fill_diagonal_(0)
         else:
-            self.N = batch_size
-            self._get_positive_samples = lambda sim: torch.diag(sim, self.batch_size)
+            self.N = self.num_heads * self.batch_size
+            self.positive_samples_mask = torch.triu(self.negative_samples_mask.logical_not(), 1)
 
     
     def _pick_N_negative_samples(self, negative_samples, num_negatives):
@@ -98,49 +104,66 @@ class SimCLR_TT_Loss(_LossModule):
         negative_samples = negative_samples[:, :num_negatives]
         # so what we are doing here is basically using the batch to sample N negative
         # samples.
-
-    def _cat_positive_samples(self, sim):
-
-        # get the entries corresponding to the positive pairs (note that self x self is excluded
-        # by the mask and not picked up here)
-        sim_i_j = torch.diag(sim, self.batch_size)
-        sim_j_i = torch.diag(sim, -self.batch_size)
-
-        return torch.cat((sim_i_j, sim_j_i), dim=0).reshape(self.N, 1)
+        return negative_samples
 
     def mask_correlated_samples(self, batch_size):
         """
         mask_correlated_samples takes the int batch_size
-        and returns an torch tensor of size [2*batchsize, 2*batchsize]
+        and returns an torch tensor of size [num_heads*2*batchsize, num_heads*2*batchsize]
         which masks the entries that are the same image or
         the corresponding positive contrast
         """
-        mask = torch.ones(2 * batch_size, 2 * batch_size, dtype=torch.bool)
-        mask = mask.fill_diagonal_(0)
+        total_size = self.num_heads * 2 * batch_size
+        mask = torch.ones(total_size, total_size, dtype=torch.bool)
+        mask.fill_diagonal_(0)
 
         # fill off-diagonals corresponding to positive samples
-        for i in range(batch_size):
-            mask[i, batch_size + i] = 0
-            mask[batch_size + i, i] = 0
-        return mask
+        # This fills the diagonals of each block in the diagonal of the
+        # block matrix, with each block of size 2*batch_size x 2*batch_size 
+        for head_idx in range(self.num_heads):
+            head_offset = head_idx * 2 * batch_size
+            for i in range(batch_size):
+                mask[head_offset + i, head_offset + batch_size + i] = 0
+                mask[head_offset + batch_size + i, head_offset + i] = 0
 
-    def forward(self, x, x_pair):
+            # cross-head positives
+            for other_head_idx in range(head_idx, self.num_heads):
+                if other_head_idx == head_idx:
+                    continue
+                other_head_offset = other_head_idx * 2 * batch_size
+                for i in range(batch_size):
+                    # x^i with x^j for i!=j
+                    mask[head_offset + i, other_head_offset + i] = 0
+                    mask[other_head_offset + i, head_offset + i] = 0
+                    # x^i_k with x^j_k for i!=j
+                    mask[head_offset + batch_size + i, other_head_offset + batch_size + i] = 0
+                    mask[other_head_offset + batch_size + i, head_offset + batch_size + i] = 0
+
+        return mask
+    
+    def _get_positive_samples(self, sim):
+        return sim[self.positive_samples_mask].reshape(self.N, -1)
+    
+    def _get_negative_samples(self, sim):
+        return self._pick_negatives(sim[self.negative_samples_mask].reshape(self.N, -1))
+    
+    
+    def forward(self, *args: Tuple[torch.Tensor]) -> torch.Tensor:
         """
         Given a positive pair, we treat the other 2(N - 1)
         augmented examples within a minibatch as negative examples.
         to control for negative samples we just cut off losses
         """
+        # Q: should I remove this to save an extra check and just assume the user won't mess this up?
+        # Actully, if python is run with -o flag assertions are skipped, good enough for now
+        assert len(args) == self.num_heads * 2, f"Expected {self.num_heads*2} inputs, got {len(args)}"
 
-        z = torch.cat((x, x_pair), dim=0)
+        z = torch.cat((args), dim=0)
 
         sim = self.sim_func(z) / self.T
 
         positive_samples = self._get_positive_samples(sim)
-
-        # we take all of the negative samples
-        negative_samples = sim[self.mask].reshape(self.N, -1)
-
-        negative_samples = self._get_negative_samples(negative_samples)
+        negative_samples = self._get_negative_samples(sim)
            
         # the following is more or less a trick to reuse the cross-entropy function for the loss
         # Think of the loss as a multi-class problem and the label is 0
@@ -150,8 +173,13 @@ class SimCLR_TT_Loss(_LossModule):
         logits = torch.cat((positive_samples, negative_samples), dim=1)
         loss = self.criterion(logits, labels)
         loss /= self.N
-    
+     
         return loss
+
+class SimCLR_TT_Loss(MultiHeadSimCLR_TT_Loss):
+    def __init__(self, batch_size, temperature, num_negatives, is_bidirectional: bool = True):
+        super().__init__(batch_size=batch_size, temperature=temperature, num_negatives=num_negatives,
+                         is_bidirectional=is_bidirectional, num_heads=1)
     
 class MoCo_TT_Loss(_LossModule):
     """https://github.com/facebookresearch/moco/blob/main/moco/builder.py"""
@@ -203,7 +231,7 @@ class MoCo_TT_Loss(_LossModule):
         # positive logits: Nx1
         l_pos = torch.einsum("nc,nc->n", [x_q, x_k]).unsqueeze(-1)
         # negative logits: NxK
-        l_neg = torch.einsum("nc,ck->nk", [x_q, self.queue.clone().detach()])
+        l_neg = torch.einsum("nc,ck->nk", [x_q, self.queue.detach().clone()])
 
         # logits: Nx(1+K)
         logits = torch.cat([l_pos, l_neg], dim=1)
@@ -215,7 +243,6 @@ class MoCo_TT_Loss(_LossModule):
         labels = torch.zeros(logits.shape[0], dtype=torch.long, device=x_q.device)
 
         # dequeue and enqueue
-        # TODO: change the collection strategy here referring to the trainer one in the LitModule
         self._dequeue_and_enqueue(x_k)
 
         return self.criterion(logits, labels)
@@ -345,25 +372,34 @@ class _Lit_SimCLR_TT(_LightningModule):
         
     def _compute_loss(self, x: TensorDict) -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
         """Debug
+        """
         z = torch.cat((x[("embedding", "zq")], x[("embedding", "zk")]), dim=0).detach()
         sim = F.cosine_similarity(z[:, None], z[None, :], dim=-1)
         positive_samples = self.loss._get_positive_samples(sim)
-        negative_samples = sim[self.loss.mask].reshape(self.loss.N, -1)
+        negative_samples = self.loss._get_negative_samples(sim)
         _d = {
             "pos_cs_mean": torch.mean(positive_samples).item(),
             "pos_cs_std": torch.std(positive_samples).item(),
             "neg_cs_mean": torch.mean(negative_samples).item(),
             "neg_cs_std": torch.std(negative_samples).item(),
         }
-        """
 
-        return self.loss(x[("embedding", "zq")], x[("embedding", "zk")]), {}
+        return self.loss(x[("embedding", "zq")], x[("embedding", "zk")]), _d
+
     
     def _step_return(self, loss, batch):
-        return {"loss": loss, 
-                "features_q": batch[("embedding", "zq")].detach(),
-                "features_k": batch[("embedding", "zk")].detach()
-                }
+        # Generic version for any number of modalities
+
+        out = {f"features_{key[1:]}": batch[("embedding", key)].detach() for key in batch[("embedding",)].keys() if key[0] == "z"}
+        out.update({"loss": loss})
+        
+        return out
+    
+    # def _step_return(self, loss, batch):
+    #     return {"loss": loss, 
+    #             "features_q": batch[("embedding", "zq")].detach(),
+    #             "features_k": batch[("embedding", "zk")].detach()
+    #             }
 
     def forward(self, x: TensorDict) -> TensorDict:
         raise NotImplementedError("Using non implemented forward method")
@@ -472,7 +508,12 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
         x = self.q_net(x)
         x_k = self.k_net(x_k)
         x_k = self._unshuffle_batch(x_k, idx_unshuffle) # undo shuffle
-        x[("embedding","zk")] = x_k[("embedding","zq")]
+        #x[("embedding","zk")] = x_k[("embedding","zq")]
+        for k in x_k["embedding"].keys():
+            if k[-1] == "q":
+                new_k = k[:-1] + "k"
+                x[("embedding", new_k)] = x_k[("embedding", k)]
+
 
         return x
     
@@ -480,7 +521,7 @@ class LitVis_SimCLR_TT(_Lit_SimCLR_TT_Twin):
     def __init__(self, 
                  vis_encoder: nn.Module,
                  projector: nn.Module,
-                 loss: SimCLR_TT_Loss,
+                 loss: _LossModule,
                  lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR],
                  optimizer: Type[torch.optim.Optimizer], 
                  detach_k_net: bool = False,
@@ -506,7 +547,7 @@ class LitPPC_SimCLR_TT(_Lit_SimCLR_TT_Twin):
     def __init__(self,
                  ppc_encoder: nn.Module,
                  projector: nn.Module,
-                 loss: SimCLR_TT_Loss,
+                 loss: _LossModule,
                  lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR],
                  optimizer: Type[torch.optim.Optimizer], 
                  detach_k_net: bool = False,
@@ -523,7 +564,7 @@ class LitPPC_SimCLR_TT(_Lit_SimCLR_TT_Twin):
         )
 
 
-class LitPPCVis_SimCLR_TT(_Lit_SimCLR_TT_Twin):
+class LitVisPPC_SimCLR_TT(_Lit_SimCLR_TT_Twin):
     """
     SimCLR for proprioception + vision through time.
     This module contains a SimCLR "twin" net for each modality (vision and proprioception).
@@ -536,7 +577,7 @@ class LitPPCVis_SimCLR_TT(_Lit_SimCLR_TT_Twin):
                 lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR], 
                 optimizer: Type[torch.optim.Optimizer], 
                 vis_encoder: nn.Module,
-                projector: nn.Module,
+                vis_projector: nn.Module,
                 ppc_encoder: nn.Module,
                 ppc_projector: nn.Module,
                 ppc_key: str = "qpos",
@@ -545,7 +586,7 @@ class LitPPCVis_SimCLR_TT(_Lit_SimCLR_TT_Twin):
                 **kwargs):
                   
         super().__init__(loss=loss, lr_scheduler=lr_scheduler, optimizer=optimizer, detach_k_net=detach_k_net,
-                         vis_encoder=vis_encoder, projector=projector, dominant_eye=dominant_eye,
+                         vis_encoder=vis_encoder, vis_projector=vis_projector, dominant_eye=dominant_eye,
                          ppc_encoder=ppc_encoder, ppc_projector=ppc_projector, ppc_key=ppc_key,
                          **kwargs)
 
@@ -566,12 +607,19 @@ class LitPPCVis_SimCLR_TT(_Lit_SimCLR_TT_Twin):
     def _compute_loss(self, x: TensorDict) -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
 
         # TODO: check existing multimodal SimCLR implementations
+        # TODO: separate computation is inefficient, should use a MultiHeadSimCLR_TT_Loss instead
+        # but it is useful for logging individual losses for now
 
         _vis_loss = self.loss(x[("embedding", "zvq")], x[("embedding", "zvk")])
         _ppc_loss = self.loss(x[("embedding", "zpq")], x[("embedding", "zpk")])
         _vis_ppc_loss = self.loss(x[("embedding", "zvq")], x[("embedding", "zpq")]) 
+        _vis_ppc_loss_next = self.loss(x[("embedding", "zvk")], x[("embedding", "zpk")]) 
 
-        return _vis_loss + _ppc_loss + _vis_ppc_loss, {"vis_loss": _vis_loss, "ppc_loss": _ppc_loss, "vis_ppc_loss": _vis_ppc_loss}
+        return (_vis_loss + _ppc_loss + _vis_ppc_loss + _vis_ppc_loss_next) / 4, \
+            {"vis_loss": _vis_loss, "ppc_loss": _ppc_loss, "vis_ppc_loss": _vis_ppc_loss, "vis_ppc_loss_next": _vis_ppc_loss_next}
+
+
+    
 
 ########################################################
     
@@ -579,7 +627,7 @@ class LitVis_SimCLR_TT_EMA(_Lit_SimCLR_TT):
     def __init__(self, 
                  vis_encoder: nn.Module,
                  projector: nn.Module,
-                 loss: SimCLR_TT_Loss,
+                 loss: _LossModule,
                  optimizer: Type[torch.optim.Optimizer], 
                  lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR], 
                  ema_decay: float = 0.999,

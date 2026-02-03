@@ -5,8 +5,8 @@ select_transform:
   _args_:
     - ${tuple:"input","eye_left"}
     - ${tuple:"input","eye_right"}
-    - ${tuple:"input","qpos"}
+    - ${tuple:"input",${module.ppc_key}}
     
     - ${tuple:"target","eye_left"}
     - ${tuple:"target","eye_right"}
-    - ${tuple:"target","qpos"}
+    - ${tuple:"target",${module.ppc_key}}
