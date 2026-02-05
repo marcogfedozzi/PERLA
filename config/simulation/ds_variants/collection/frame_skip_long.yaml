@@ -1,6 +1,9 @@
 # @package _global_
 
 simulation:
-  frame_skip: 100
-  n_steps: 360 # 3 minutes
+  frame_skip: 100 # 500 ms "reaction time"
+  n_steps: 512 # slightly more than 4 minutes
   skip: 1
+
+collector:
+  frames_per_batch: 128
