@@ -1,0 +1,6 @@
+# @package _global_
+
+simulation:
+  frame_skip: 100
+  n_steps: 360 # 3 minutes
+  skip: 1

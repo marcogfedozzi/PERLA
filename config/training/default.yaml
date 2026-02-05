@@ -16,6 +16,7 @@ loglevel: info
 dominant_eye: null
 seed: 42
 compile_model: true
+device: gpu
 
 input_eyes_logpolar: true
 target_eyes_logpolar: true
@@ -35,7 +36,7 @@ logger:
 
 trainer:
   default_root_dir: ${hydra:runtime.cwd}/models/
-  accelerator: gpu
+  accelerator: ${device}
   devices: -1
   num_nodes: 1
   #fast_dev_run: 100

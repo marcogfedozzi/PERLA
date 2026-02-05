@@ -30,11 +30,22 @@ class WrapperReplayBufferEnsemble(ReplayBufferEnsemble):
 	"""
 	Wrapper for the ReplayBufferEnsemble to use it as a dataloader
 	"""
-	def __init__(self, *args, steps_per_epoch=None, **kwargs):
+	def __init__(self, *args, steps_per_epoch=None, squeeze_ensemble: bool = False, randomize_ensemble: bool = False, **kwargs):
 		super().__init__(*args, **kwargs)
 
 		self.steps_per_epoch = steps_per_epoch if (steps_per_epoch is not None and steps_per_epoch > 0) else floor(len(self.storage._storages[0])*len(self.storage._storages)/self._batch_size)
+		
+		self.operate_on_batch = lambda x: x
+		if squeeze_ensemble:
+			if randomize_ensemble:
+				self.operate_on_batch = self.squeeze_and_shuffle_batch
+			else:
+				self.operate_on_batch = self.squeeze_batch
+		else:
+			if randomize_ensemble:
+				raise NotImplementedError("Randomizing batch order without squeezing not implemented yet.")
 	
+
 	def batch_sampler(self):
 		# Return the batch sampler
 		return self.sampler
@@ -54,6 +65,29 @@ class WrapperReplayBufferEnsemble(ReplayBufferEnsemble):
 	def __len__(self) -> int:
 		# Return the size of the dataset
 		return self.steps_per_epoch
+
+	def sample(self, batch_size = None, return_info = False):
+		out = super().sample(batch_size, return_info)
+		return self.operate_on_batch(out)
+	
+	def squeeze_and_shuffle_batch(self, batch: TensorDict) -> Any:
+		"""This function reshapes the batch to avoid the split of the batch size by the number of buffers.
+
+		It also randomizes the order of the samples in the batch to reduce correlation between samples (making them "more IID")
+		"""
+
+		batch = batch.reshape(-1)
+		perm = torch.randperm(batch.shape[0])
+		batch = batch[perm]
+
+		return batch
+
+	def squeeze_batch(self, batch: TensorDict) -> Any:
+		"""This function reshapes the batch to avoid the split of the batch size by the number of buffers.
+		"""
+
+		batch = batch.reshape(-1)
+		return batch
 	
 class LitDataModule(pl.LightningDataModule):
 	"""
@@ -69,6 +103,9 @@ class LitDataModule(pl.LightningDataModule):
 				use_temp_local_datapath: bool = False,
 				steps_per_epoch: int = None,
 				transforms: T.Transform = None,
+				shuffle_scenes: bool = True,
+				squeeze_batch: bool = True,
+				randomize_batch_order: bool = True,
 				val_scene_params: Dict | None = None,
 				train_size: int | None = None,
 				val_size: int | None = None,
@@ -96,6 +133,9 @@ class LitDataModule(pl.LightningDataModule):
 		self.use_temp_local_datapath = use_temp_local_datapath
 		self.steps_per_epoch = steps_per_epoch
 		self.prefetch = prefetch
+		self.randomize_batch_order = randomize_batch_order
+		self.squeeze_batch = squeeze_batch
+		self.shuffle_scenes = shuffle_scenes
 
 		self.scene_names, scene_pattern = bbr.utils.get_scene_name(**scene_params, datadir=self.datapath)
 		self.val_scene_names, val_pattern = bbr.utils.get_scene_name(**val_scene_params, datadir=self.datapath) if val_scene_params is not None else [None, None]
@@ -173,6 +213,7 @@ class LitDataModule(pl.LightningDataModule):
 		# while data_dst points to the temporary local directory where the data will be recreated,
 		# needed if the memmap'd version is compressed (e.g. flat) and we do not want to modify the
 		# original data.
+		self.operate_on_batch = self._init_norm_transform_func
 
 	def _check_batch_size(self) -> None:
 
@@ -181,7 +222,6 @@ class LitDataModule(pl.LightningDataModule):
 		
 		if self.val_scene_names is not None:
 			assert  self._batch_size % len(self.val_scene_names) == 0, f"Batch size must be divisible by the number of validation scenes; got {self._batch_size} and {len(self.val_scene_names)}"
-
 
 	def prepare_data(self) -> None:
 		# NOTE: while some values are set in this function, that is called only on rank 0,
@@ -274,7 +314,7 @@ class LitDataModule(pl.LightningDataModule):
 
 		_global_rank = self.trainer.global_rank if self.trainer else 0
 		_world_size = self.trainer.world_size if self.trainer else 1
-		shuffle = {"train": True, "val": True, "test": True} # Always true to handle the SimCLR scenario
+		shuffle = {"train": self.shuffle_scenes, "val": self.shuffle_scenes, "test": self.shuffle_scenes} # Always true to handle the SimCLR scenario
 		if stage in ("fit", "validate"):
 
 			self.replay_buffers["train"] = []
@@ -319,10 +359,13 @@ class LitDataModule(pl.LightningDataModule):
 
 				self.replay_buffers["test"].append(self._get_replay_buffer(os.path.join(self.data_src, scene_name), os.path.join(self.data_dst, scene_name), shuffle=shuffle[stage]))
 
-		self.on_before_batch_transfer = self._init_norm_transform_func
+		
 
 
-	def _init_norm_transform_func(self, batch: TensorDict, dataloader_idx: int):
+
+	# WARN: currently not implemented, need to rethink this
+	def _init_norm_transform_func(self, batch: TensorDict):
+		raise NotImplementedError("Normalization transform initialization not implemented yet.")
 		logging.debug("Initializing transforms with batch data")
 
 		for trsf in self.transforms:
@@ -356,26 +399,29 @@ class LitDataModule(pl.LightningDataModule):
 					batch[trsf.in_keys[0]] = trsf(batch[trsf.in_keys[0]])
 
 		# Reset to avoid repeated calls
-		self.on_before_batch_transfer = super().on_before_batch_transfer
+		self.operate_on_batch = self.squeeze_and_shuffle_batch if self.randomize_batch_order else self.squeeze_batch
 
-		return batch
+		return self.operate_on_batch(batch)
 
 	def train_dataloader(self) -> TRAIN_DATALOADERS:
 		# Note: with torch.cat as collate_fn we lose iormation on which scene the data comes from
 		# which is preferred for training
 		return WrapperReplayBufferEnsemble(*self.replay_buffers["train"], 
 									 batch_size=self._batch_size, steps_per_epoch=self.steps_per_epoch,
-									 sample_from_all=True, transform=self.transforms)
+									 sample_from_all=True, transform=self.transforms,
+									 squeeze_ensemble=self.squeeze_batch, randomize_ensemble=self.randomize_batch_order)
 	
 	def val_dataloader(self) -> TRAIN_DATALOADERS:
 		return WrapperReplayBufferEnsemble(*self.replay_buffers["val"], 
 									 batch_size=self._batch_size, steps_per_epoch=self.steps_per_epoch,
-									 sample_from_all=True, transform=self.transforms)
+									 sample_from_all=True, transform=self.transforms,
+									 squeeze_ensemble=self.squeeze_batch, randomize_ensemble=self.randomize_batch_order)
 	
 	def test_dataloader(self) -> TRAIN_DATALOADERS:
 		return WrapperReplayBufferEnsemble(*self.replay_buffers["test"], 
 									 batch_size=self._batch_size, steps_per_epoch=self.steps_per_epoch,
-									 sample_from_all=True, transform=self.transforms)
+									 sample_from_all=True, transform=self.transforms,
+									 squeeze_ensemble=self.squeeze_batch, randomize_ensemble=self.randomize_batch_order)
 
 
 	def __del__(self):
@@ -383,7 +429,10 @@ class LitDataModule(pl.LightningDataModule):
 
 	@property
 	def batch_size(self) -> int:
-		return torch.Size([self.scene_names, self._batch_size // self.scene_names])
+		if self.squeeze_batch:
+			return self._batch_size
+		else:
+			return torch.Size([len(self.scene_names), self._batch_size // len(self.scene_names)])
 	
 	@batch_size.setter
 	def batch_size(self, value: int) -> None:

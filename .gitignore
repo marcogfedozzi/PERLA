@@ -36,7 +36,7 @@ build
 *.pkl
 *.csv
 output.mp4
-data*
+data*/
 videos
 video*_local
 plots

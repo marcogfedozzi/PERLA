@@ -16,11 +16,15 @@ from typing import Dict, Optional, List, Tuple
 
 #from torchrl.envs.transforms import RenameTransform
 
-from typing import Type
+from typing import Type, OrderedDict
 import copy
 from babybotreprise.training.utils import _LightningModule
 import logging
 
+# DEBUGGING
+
+import matplotlib.pyplot as plt
+import PIL
 
 """
 Look here https://pytorch.org/docs/stable/optim.html#weight-averaging-swa-and-ema
@@ -160,6 +164,7 @@ class MultiHeadSimCLR_TT_Loss(_LossModule):
 
         z = torch.cat((args), dim=0)
 
+        z = F.normalize(z, dim=1)
         sim = self.sim_func(z) / self.T
 
         positive_samples = self._get_positive_samples(sim)
@@ -372,7 +377,6 @@ class _Lit_SimCLR_TT(_LightningModule):
         
     def _compute_loss(self, x: TensorDict) -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
         """Debug
-        """
         z = torch.cat((x[("embedding", "zq")], x[("embedding", "zk")]), dim=0).detach()
         sim = F.cosine_similarity(z[:, None], z[None, :], dim=-1)
         positive_samples = self.loss._get_positive_samples(sim)
@@ -383,14 +387,16 @@ class _Lit_SimCLR_TT(_LightningModule):
             "neg_cs_mean": torch.mean(negative_samples).item(),
             "neg_cs_std": torch.std(negative_samples).item(),
         }
+        """
 
-        return self.loss(x[("embedding", "zq")], x[("embedding", "zk")]), _d
+        return self.loss(x[("embedding", "zq")], x[("embedding", "zk")]), {}
 
     
     def _step_return(self, loss, batch):
         # Generic version for any number of modalities
 
-        out = {f"features_{key[1:]}": batch[("embedding", key)].detach() for key in batch[("embedding",)].keys() if key[0] == "h"}
+        out = {f"features_{key[1:]}": batch[("embedding", key)].detach().cpu() for key in batch[("embedding",)].keys() if key[0] == "h"}
+        out.update({f"projection_{key[1:]}": batch[("embedding", key)].detach().cpu() for key in batch[("embedding",)].keys() if key[0] == "z"})
         out.update({"loss": loss})
         
         return out
@@ -415,19 +421,21 @@ def get_eye_encoder(vis_encoder: nn.Module, projector: nn.Module, module_wrapper
     if module_wrapper is None:
         module_wrapper = lambda x: x
 
+    eyes_encoder = OrderedDict()
+
     if dominant_eye not in ["left", "right"]:
-        eyes_encoder = [
-            CatTensors(in_keys=[("input", "eye_left"), ("input", "eye_right")], out_key=("input", "eyes"), del_keys=False),
-            TensorDictModule(module_wrapper(vis_encoder), in_keys=[("input", "eyes")], out_keys=[("embedding", H)]),
-        ]
+        eyes_encoder.update({
+            "cat_eyes": CatTensors(in_keys=[("input", "eye_left"), ("input", "eye_right")], out_key=("input", "eyes"), del_keys=False),
+            "vis_encoder": TensorDictModule(module_wrapper(vis_encoder), in_keys=[("input", "eyes")], out_keys=[("embedding", H)]),
+        })
     else:
-        eyes_encoder = [
-            TensorDictModule(module_wrapper(vis_encoder), in_keys=[("input", "eye_"+dominant_eye)], out_keys=[("embedding", H)]),
-        ]
+        eyes_encoder.update({
+            "vis_encoder": TensorDictModule(module_wrapper(vis_encoder), in_keys=[("input", "eye_"+dominant_eye)], out_keys=[("embedding", H)]),
+        })
     
-    eyes_encoder.append(
-            TensorDictModule(projector, in_keys=[("embedding", H)], out_keys=[("embedding", Z)])
-        )
+    eyes_encoder.update({
+            "vis_projector": TensorDictModule(projector, in_keys=[("embedding", H)], out_keys=[("embedding", Z)])
+        })
     
     return eyes_encoder
 
@@ -443,10 +451,10 @@ def get_ppc_encoder(ppc_encoder: nn.Module, projector: nn.Module, module_wrapper
     if module_wrapper is None:
         module_wrapper = lambda x: x
 
-    ppc_encoder_modules = [
-            TensorDictModule(module_wrapper(ppc_encoder), in_keys=[("input", ppc_key)], out_keys=[("embedding", H)]),
-            TensorDictModule(projector, in_keys=[("embedding", H)], out_keys=[("embedding", Z)])
-        ]
+    ppc_encoder_modules = OrderedDict({
+        "ppc_encoder": TensorDictModule(module_wrapper(ppc_encoder), in_keys=[("input", ppc_key)], out_keys=[("embedding", H)]),
+        "ppc_projector": TensorDictModule(projector, in_keys=[("embedding", H)], out_keys=[("embedding", Z)])
+    })
     
     return ppc_encoder_modules
 
@@ -505,7 +513,6 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
     
     def forward(self, x: TensorDict):
 
-        x = x.reshape(-1)
         x_k = TensorDict(batch_size=x.batch_size, device=x.device)
         x_k["input"] = x["target"]
         x_k, idx_unshuffle = self._shuffle_batch(x_k) # shuffle for making use of BN
@@ -565,7 +572,7 @@ class LitPPC_SimCLR_TT(_Lit_SimCLR_TT_Twin):
     
     def _make_qnet(self, ppc_encoder, projector, ppc_key="qpos", **kwargs) -> TensorDictModule:
         return TensorDictSequential(
-            *get_ppc_encoder(ppc_encoder, projector, module_wrapper=None, ppc_key=ppc_key, suffix="q"),
+            get_ppc_encoder(ppc_encoder, projector, module_wrapper=None, ppc_key=ppc_key, suffix="q"),
         )
 
 
@@ -609,19 +616,27 @@ class LitVisPPC_SimCLR_TT(_Lit_SimCLR_TT_Twin):
                    module_wrapper=None, **kwargs):
         
         # Since each branch has a different input key, a sequential module will manage routing inputs automatically.
-
-        return TensorDictSequential(
-            # Vision branch + intra modality projector
-            *get_eye_encoder(vis_encoder, vis_projector,
-                                 module_wrapper=module_wrapper, dominant_eye=dominant_eye, h_suffix="vq", z_suffix="vvq"),
-            # Vsion-to-proprio inter-modality projector
-            TensorDictModule(visppc_projector, in_keys=[("embedding", "hvq")], out_keys=[("embedding", "zvpq")]),
-            # Proprioception branch + intra modality projector
-            *get_ppc_encoder(ppc_encoder, ppc_projector,
-                                 module_wrapper=module_wrapper, ppc_key=ppc_key, h_suffix="pq", z_suffix="ppq"),
-            # Proprio-to-vision inter-modality projector
-            TensorDictModule(ppcvis_projector, in_keys=[("embedding", "hpq")], out_keys=[("embedding", "zpvq")]),
-        )   
+        _modules = OrderedDict()
+        # Vision branch + intra modality projector
+        _modules.update(
+            get_eye_encoder(vis_encoder, vis_projector,
+                module_wrapper=module_wrapper, dominant_eye=dominant_eye, h_suffix="vq", z_suffix="vvq"),
+        )
+        # Vsion-to-proprio inter-modality projector
+        _modules.update({
+            "vis2ppc_projector": TensorDictModule(visppc_projector, in_keys=[("embedding", "hvq")], out_keys=[("embedding", "zvpq")]),
+        })
+        # Proprioception branch + intra modality projector
+        _modules.update(
+            get_ppc_encoder(ppc_encoder, ppc_projector,
+                module_wrapper=module_wrapper, ppc_key=ppc_key, h_suffix="pq", z_suffix="ppq")
+        )
+        # Proprio-to-vision inter-modality projector
+        _modules.update({
+            "ppc2vis_projector": TensorDictModule(ppcvis_projector, in_keys=[("embedding", "hpq")], out_keys=[("embedding", "zpvq")]),
+        })   
+        return TensorDictSequential(_modules)
+            
     
 
     def _compute_loss(self, x: TensorDict) -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
@@ -637,15 +652,36 @@ class LitVisPPC_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 
         # diagnostics: compute pos/neg cosine-similarity stats per component
         def _cs_stats(a_q: torch.Tensor, a_k: torch.Tensor):
+            """Lightweight per-component stats.
+
+            To avoid expensive global reductions every validation step we keep only
+            simple aggregated statistics and the fraction of "weak" anchors.
+            """
             z = torch.cat((a_q.detach(), a_k.detach()), dim=0)
             sim = F.cosine_similarity(z[:, None], z[None, :], dim=-1)
-            pos = self.loss._get_positive_samples(sim)
-            neg = self.loss._get_negative_samples(sim[self.loss.mask].reshape(self.loss.N, -1)) if hasattr(self.loss, 'mask') else self.loss._get_negative_samples(sim)
+
+            # positives/negatives as used by the loss; reshape to per-anchor rows
+            pos = self.loss._get_positive_samples(sim).reshape(self.loss.N, -1)
+            neg = self.loss._get_negative_samples(sim).reshape(self.loss.N, -1)
+
+            # flattened aggregates (cheap)
+            pos_flat = pos.reshape(-1)
+            neg_flat = neg.reshape(-1)
+
+            # per-anchor median (used to detect anchors with consistently weak positives)
+            pos_per_median = pos.median(dim=1).values
+
+            # fraction of anchors whose median positive similarity is below threshold
+            weak_thresh = 0.1
+            pos_weak_frac = float((pos_per_median < weak_thresh).float().mean().item())
+
             return {
-                "pos_cs_mean": float(torch.mean(pos).item()),
-                "pos_cs_std": float(torch.std(pos).item()),
-                "neg_cs_mean": float(torch.mean(neg).item()),
-                "neg_cs_std": float(torch.std(neg).item()),
+                "pos_cs_mean": float(pos_flat.mean().item()),
+                "neg_cs_mean": float(neg_flat.mean().item()),
+                "pos_cs_std": float(pos_flat.std().item()),
+                "neg_cs_std": float(neg_flat.std().item()),
+                # fraction of anchors with weak positives (new lightweight metric)
+                "pos_weak_frac": pos_weak_frac,
             }
 
         stats_vis = _cs_stats(x[("embedding", "zvvq")], x[("embedding", "zvvk")])
@@ -662,6 +698,31 @@ class LitVisPPC_SimCLR_TT(_Lit_SimCLR_TT_Twin):
         metrics.update({f"ppc_{k}": v for k, v in stats_ppc.items()})
         metrics.update({f"visppc_{k}": v for k, v in stats_visppc.items()})
         metrics.update({f"visppc_next_{k}": v for k, v in stats_visppc_next.items()})
+        # Validation-only: richer distribution diagnostics (quantiles, per-row medians, proportions)
+        # Validation-only: keep only a very small set of lightweight distro indicators
+        """
+        if not self.is_training:
+            def _light_distro(a_q: torch.Tensor, a_k: torch.Tensor):
+                z = torch.cat((a_q.detach(), a_k.detach()), dim=0)
+                sim = F.cosine_similarity(z[:, None], z[None, :], dim=-1)
+
+                pos = self.loss._get_positive_samples(sim).reshape(self.loss.N, -1)
+                pos_per_median = pos.median(dim=1).values
+
+                return {
+                    "pos_per_median_mean": float(pos_per_median.mean().item()),
+                    "pos_per_median_median": float(torch.median(pos_per_median).item()),
+                    "pos_per_median_min": float(pos_per_median.min().item()),
+                    "pos_per_median_max": float(pos_per_median.max().item()),
+                    "pos_weak_frac": float((pos_per_median < 0.1).float().mean().item()),
+                }
+
+            ds_visppc = _light_distro(x[("embedding", "zvpq")], x[("embedding", "zpvq")])
+            ds_visppc_next = _light_distro(x[("embedding", "zvpk")], x[("embedding", "zpvk")])
+
+            metrics.update({f"visppc_{k}_d": v for k, v in ds_visppc.items()})
+            metrics.update({f"visppc_next_{k}_d": v for k, v in ds_visppc_next.items()})
+        """
 
         return (_vis_loss + _ppc_loss + _vis_ppc_loss + _vis_ppc_loss_next) / 4, metrics
 
@@ -710,7 +771,6 @@ class LitVis_SimCLR_TT_EMA(_Lit_SimCLR_TT):
             param.requires_grad = False
 
     def forward(self, x: TensorDict):
-        x = x.reshape(-1)
 
         x = self.q_net(x)
 

@@ -84,6 +84,7 @@ def register_resolvers():
 	OmegaConf.register_new_resolver("flatten", lambda: lambda x: x.reshape(-1))
 	OmegaConf.register_new_resolver("eval", eval)
 	OmegaConf.register_new_resolver("eyes_logpolar", lambda eyes_lp: "_lp" if eyes_lp else "")
+	OmegaConf.register_new_resolver("device_type", lambda device: "cuda" if device == "gpu" else device)
 
 def get_scene_name(is_rand: bool = False, 
 				   seed:  Tuple[int, int] | List[int] | int | None = None, 

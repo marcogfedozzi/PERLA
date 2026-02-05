@@ -7,7 +7,7 @@ import numpy as np
 import cv2 as cv
 from functools import partial
 import matplotlib.pyplot as plt
-from typing import Dict, Tuple, List
+from typing import Dict, Tuple, List, Optional
 from lightning.pytorch.utilities import rank_zero_only
 import PIL
 from babybotreprise.training.utils import _LightningModule
@@ -229,7 +229,7 @@ class LogPacMap(pl.Callback):
 	https://pypi.org/project/pacmap/
 	"""
 	
-	def __init__(self, every_n_epochs: int = 1, pacmap_kwargs={}):
+	def __init__(self, every_n_epochs: int = 1, pacmap_kwargs={}, fit_first_only=False):
 		super().__init__()
 		import pacmap # delay import until needed
 
@@ -240,6 +240,7 @@ class LogPacMap(pl.Callback):
 		self.features_q = {}
 		self.features_k = {}
 		self._last_logged_epoch = 0
+		self.fit_first_only = fit_first_only
 
 	@rank_zero_only
 	def on_validation_batch_end(self, trainer, pl_module, outputs, batch, batch_idx, dataloader_idx = 0):
@@ -276,17 +277,28 @@ class LogPacMap(pl.Callback):
 		# would "average out" these differences in the representation.
 		# So we fit only one modality and transform the others.
 		# Here we pick the first modality available.
-		fitting_q = next(iter(self.features_q.values()))
-
-		embedding = self.pacmap()
-		embedding.fit(fitting_q)
 
 		repr_q = {}
 		repr_k = {}
-		for k, v in self.features_q.items():
-			repr_q[k] = embedding.transform(v)
-		for k, v in self.features_k.items():
-			repr_k[k] = embedding.transform(v)
+
+		if self.fit_first_only:
+			fitting_q = next(iter(self.features_q.values()))
+
+			embedding = self.pacmap()
+			embedding.fit(fitting_q)
+			for k, v in self.features_q.items():
+				repr_q[k] = embedding.transform(v)
+			for k, v in self.features_k.items():
+				repr_k[k] = embedding.transform(v)
+
+		else:
+			for q, v in self.features_q.items():
+				k = q[:-1] + "k"
+				embedding = self.pacmap()
+				embedding.fit(v)
+				repr_q[q] = embedding.transform(v)	
+				repr_k[k] = embedding.transform(self.features_k[k])
+				
 
 		for k, rq in repr_q.items():
 			self._log_pacmap(trainer, rq, repr_k[k[:-1]+"k"], key=k)
@@ -315,3 +327,69 @@ class LogPacMap(pl.Callback):
 		self.features_q = {}
 		self.features_k = {}
 
+class LogSimilarityMatrixCallback(pl.Callback):
+	"""
+	Logs similarity matrices between features of different modalities.
+	"""
+	
+	def __init__(self, every_n_epochs: int = 1, keys_to_compare: List[Tuple[str]] = [], max_display: Optional[int] = None):
+		super().__init__()
+		import pacmap # delay import until needed
+
+		self.every_n_epochs = every_n_epochs
+
+		self.features = {}
+		self._last_logged_epoch = 0
+		self.keys_to_compare = keys_to_compare
+		self.M = max_display
+
+		self._all_keys = set()
+		for pair in keys_to_compare:
+			self._all_keys.update(pair)
+
+
+	@rank_zero_only
+	def on_validation_batch_end(self, trainer, pl_module, outputs, batch, batch_idx, dataloader_idx = 0):
+		if batch_idx != 1:
+			return  # only log from the first batch to avoid OOM
+		
+		for key in outputs.keys():
+
+			if not key.startswith("projection_"):
+				continue
+
+			clean_key = key.split("projection_")[1]
+
+			if not clean_key in self._all_keys:
+				continue
+
+			self.features[clean_key] = outputs[key].detach().cpu()
+
+	@rank_zero_only
+	def on_validation_epoch_end(self, trainer, pl_module):
+		
+		if trainer.current_epoch - self._last_logged_epoch < self.every_n_epochs:
+			return
+
+		self._last_logged_epoch = trainer.current_epoch
+
+		for pair in self.keys_to_compare:
+
+			feat_1 = self.features[pair[0]]
+			feat_2 = self.features[pair[1]]
+
+			z = torch.cat([feat_1, feat_2], dim=0)
+			if self.M is not None and z.shape[0] > 2*self.M:
+				sim = torch.nn.functional.cosine_similarity(z[:self.M, None], z[None, :self.M], dim=-1).numpy()
+			else:
+				sim = torch.nn.functional.cosine_similarity(z[:, None], z[None, :], dim=-1).numpy()
+
+			fig, ax = plt.subplots(figsize=(4, 4))
+			im = ax.imshow(sim, vmin=-1, vmax=1, cmap="RdBu")
+			ax.set_title(f"{pair[0]} v {pair[1]}")
+			fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+			fig.canvas.draw()
+
+			trainer.logger.log_image(f"sim/{pair[0]}_{pair[1]}",[PIL.Image.frombytes('RGBA', fig.canvas.get_width_height(),
+				fig.canvas.buffer_rgba()),], step=trainer.global_step)
+		
