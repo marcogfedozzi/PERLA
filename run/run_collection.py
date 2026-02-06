@@ -65,6 +65,7 @@ for i, _prms in enumerate(sampled):
         "--config-name","dataset_cnlzd_lpc",
     ]
 
+    print(f"=== {i} ===")
     print(cmd)
 
     # Add any extra command-line arguments passed to this script

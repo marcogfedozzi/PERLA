@@ -230,3 +230,8 @@ class MIMoToysEnv(MIMoCustomEnv):
 				split_keys.append(tuple(s))
 
 		return orig_keys, split_keys
+
+	def close(self):
+		"""Perform cleanup of temporary files if necessary."""
+		self.scene_composer.close()
+		super().close()
