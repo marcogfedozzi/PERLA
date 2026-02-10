@@ -158,7 +158,7 @@ def get_scene_name(is_rand: bool = False,
 		if _p is None:
 			flag = False
 		else:
-			param_val = re.search(rf"_{param}({expr})_", x).group(1)
+			param_val = _p.group(1)
 			if param_val.isnumeric():
 				if param_val[0] == "0":
 					param_val = "0." + param_val[1:]
@@ -173,7 +173,7 @@ def get_scene_name(is_rand: bool = False,
 				flag &= param_val in range
 
 			else:
-				flag = False
+				flag = param_val==range
 
 		return flag
 
@@ -221,6 +221,9 @@ def get_scene_name(is_rand: bool = False,
 			if pval is not None:
 				if isinstance(pval, str):
 					expr = pval
+
+				elif isinstance(pval, int):
+					expr = str(pval)
 
 				elif isinstance(pval, float):
 					expr = str(pval).replace('.', '')

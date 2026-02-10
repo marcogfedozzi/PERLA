@@ -30,7 +30,6 @@ def main(cfg: DictConfig):
 	datamodule.setup("fit")
 
 	batch_size = torch.prod(torch.tensor(datamodule.batch_size)).item()
-	tot_len = len(datamodule.train_dataloader())*batch_size
 	"""
 	for idx, batch in enumerate(datamodule.train_dataloader(), 0):
 		print(idx)
@@ -85,7 +84,10 @@ def main(cfg: DictConfig):
 	
 	def _print_td(td: tensordict.TensorDict, name: str):
 		print(f"{name} - { {k: v for k, v in td.items()} }")
+
 	def analize_dataset(dataloader, stage: str):
+		
+		tot_len = len(dataloader)*batch_size
 		
 		unwrapped = tensordict.TensorDict(
 			{k: tensordict.MemoryMappedTensor.empty(tot_len, torch.prod(torch.tensor(input_td[("input", k)].shape[1:]))) \
@@ -123,12 +125,7 @@ def main(cfg: DictConfig):
 		_print_td(diff.std(), "Std")
 		_print_td(diff.max(), "Max")
 		_print_td(diff.min(), "Min")
-	"""
-	analize_dataset(datamodule.train_dataloader(), "train")
-	print("##############")
-	analize_dataset(datamodule.val_dataloader(), "val")
-	"""
-
+		
 	def _diff_N_timesteps(dataloader, stage: str, num_scenes: int, skip: int):
 		# Assume that items are ordered by buffer and scene in a batch
 		print(f"\n=== Statistics for {stage} dataset ===")
@@ -170,17 +167,25 @@ def main(cfg: DictConfig):
 		_print_td(diff.min(), "Min")
 		print("Median:", {k: v.median() for k, v in diff.items()})
 		del diff
-	
-	_diff_N_timesteps(datamodule.train_dataloader(), "train", len(datamodule.scene_names), skip=1)
-	_diff_N_timesteps(datamodule.train_dataloader(), "train", len(datamodule.scene_names), skip=10)
-	_diff_N_timesteps(datamodule.train_dataloader(), "train", len(datamodule.scene_names), skip=20)
-	_diff_N_timesteps(datamodule.train_dataloader(), "train", len(datamodule.scene_names), skip=100)
 
 	
-	_diff_N_timesteps(datamodule.val_dataloader(), "val", len(datamodule.scene_names), skip=1)
-	_diff_N_timesteps(datamodule.val_dataloader(), "val", len(datamodule.scene_names), skip=10)
-	_diff_N_timesteps(datamodule.val_dataloader(), "val", len(datamodule.scene_names), skip=20)
-	_diff_N_timesteps(datamodule.val_dataloader(), "val", len(datamodule.scene_names), skip=100)
+	analize_dataset(datamodule.train_dataloader(), "train")
+
+	analize_dataset(datamodule.val_dataloader(), "val")
+
+	print("============")
+
+	
+	#_diff_N_timesteps(datamodule.train_dataloader(), "train", len(datamodule.scene_names), skip=1)
+	#_diff_N_timesteps(datamodule.train_dataloader(), "train", len(datamodule.scene_names), skip=10)
+	#_diff_N_timesteps(datamodule.train_dataloader(), "train", len(datamodule.scene_names), skip=20)
+	#_diff_N_timesteps(datamodule.train_dataloader(), "train", len(datamodule.scene_names), skip=100)
+
+	print("============")
+	#_diff_N_timesteps(datamodule.val_dataloader(), "val", len(datamodule.scene_names), skip=1)
+	#_diff_N_timesteps(datamodule.val_dataloader(), "val", len(datamodule.scene_names), skip=10)
+	#_diff_N_timesteps(datamodule.val_dataloader(), "val", len(datamodule.scene_names), skip=20)
+	#_diff_N_timesteps(datamodule.val_dataloader(), "val", len(datamodule.scene_names), skip=100)
 
 if __name__ == "__main__":
 

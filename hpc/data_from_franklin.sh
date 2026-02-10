@@ -11,21 +11,37 @@ fi
 
 DATADIR_ID=0
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null 2>&1 && pwd )"
-SAVE_DIR=$SCRIPT_DIR/../data
+# default subdirectory name under script_dir/.. (can be overridden via CLI)
+SAVE_SUBDIR="data"
 
-set_data_id () {
-    for arg in "$@"
-    do
-        # check if int, if so, set DATADIR_ID to that value
-        if [[ $arg =~ ^[0-9]+$ ]]
-        then
-            DATADIR_ID=$arg
-            break
-        fi
+parse_args() {
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            -s|--save-dir)
+                if [ -n "$2" ] && [[ ! "$2" =~ ^- ]]; then
+                    SAVE_SUBDIR="$2"
+                    shift 2
+                else
+                    echo "Error: $1 requires a directory name argument."
+                    exit 1
+                fi
+                ;;
+            -h|--help)
+                echo "Usage: $0 [--save-dir DIR] [DATA_ID]"
+                exit 0
+                ;;
+            *)
+                if [[ $1 =~ ^[0-9]+$ ]]; then
+                    DATADIR_ID=$1
+                fi
+                shift
+                ;;
+        esac
     done
 }
 
-set_data_id "$@"
+parse_args "$@"
 
+SAVE_DIR="$SCRIPT_DIR/../$SAVE_SUBDIR"
 
-rsync -avz franklin01:/fastwork/$FRANKLIN_USERNAME/bbr/data_$DATADIR_ID/* $SAVE_DIR/
+rsync -avz "$FRANKLIN_USERNAME@fe01.franklin.iit.local:/fastwork/$FRANKLIN_USERNAME/bbr/data_$DATADIR_ID/"* "$SAVE_DIR/"

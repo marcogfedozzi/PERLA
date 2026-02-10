@@ -50,15 +50,15 @@ datamodule:
   scene_params:
     prefix: scene
     is_rand: false
-    seed:  ${tuple:100,170}
+    seed:  ${tuple:100,160}
     fp: null #['w', 's']
     jp: null
     np: null
-    fs: 10
+    fs: 100
     tp: e
-    sp: #0.25
+    sp: null #0.25
   val_scene_params:
-    seed: ${tuple:170,185}
+    seed: ${tuple:160,185}
   test_scene_params:
     seed: ${tuple:185,200}
     jp: null

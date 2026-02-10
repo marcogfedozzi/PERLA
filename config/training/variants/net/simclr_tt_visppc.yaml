@@ -2,8 +2,11 @@
 
 defaults:
   - /module: simclr_tt_visppc
-  - /transforms: simclr_tt_visppc
+  - /transforms: simclr_tt_visppc #_aug
   - /callbacks: simclr_tt_visppc
 
 logger:
   project: simclr_tt_visppc
+
+datamodule:
+  batch_size: 256

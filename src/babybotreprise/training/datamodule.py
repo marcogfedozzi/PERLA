@@ -288,7 +288,11 @@ class LitDataModule(pl.LightningDataModule):
 				raise e
 		
 		# TO FIX: if use tmp local datapath, then make a new data_dst for each buffer
-		buffer: ReplayBuffer = hydra.utils.instantiate(cfg.buffer, storage=dict(scratch_dir=storage_path), prefetch=self.prefetch, batch_size=self._batch_size)
+		try:
+			buffer: ReplayBuffer = hydra.utils.instantiate(cfg.buffer, storage=dict(scratch_dir=storage_path), prefetch=self.prefetch, batch_size=self._batch_size)
+		except ConfigAttributeError as e:
+			logging.error(f"Error instantiating buffer for scene {scene_path}: {e}")
+			raise e
 		# WARN:
 		# if we use a LazyMemmapStorage and a FlatStorageCheckpointer, we *must* use a local scratch_dir, otherwise the
 		# unflattening procedure will not happen, as the memmapped data will not be modified.
@@ -344,11 +348,13 @@ class LitDataModule(pl.LightningDataModule):
 			if stage == "validate":
 				scenes.pop("train")
 
+
+
 			for  _stage, _scenes in scenes.items():
 				for scene_name in _scenes:
-					logging.debug(f"Loading {os.path.join(self.data_src, scene_name)}")
+					logging.debug(f"[{_stage.upper()}] Loading {os.path.join(self.data_src, scene_name)}")
 					self.replay_buffers[_stage].append(self._get_replay_buffer(os.path.join(self.data_src, scene_name), os.path.join(self.data_dst, scene_name), shuffle=shuffle[_stage]))
-					logging.debug("Load ok")
+					logging.debug(f"[{_stage.upper()}] Load ok")
 
 			logging.info(f"Loaded {len(self.replay_buffers['train'])} training scenes and {len(self.replay_buffers['val'])} validation scenes")
 

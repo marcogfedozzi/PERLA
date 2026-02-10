@@ -1,0 +1,20 @@
+defaults:
+  - todevice
+
+  - rename/tt_vistargets@_here_
+  - rename/visonly@_here_
+
+  - extract_proprio/v1_all@_here_
+  - extract_proprio/next_all@_here_
+  - rename/tt_ppctargets@_here_
+
+  - rename/ppconly@_here_
+
+  - select/simclr_tt_visppc@_here_
+
+  - imgaug/totensorimage@_here_
+  - imgaug/colorjitter_opt@_here_
+  - double2float/ppconly@_here_
+  - double2float/visonly@_here_
+
+  - _self_

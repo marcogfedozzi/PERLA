@@ -9,7 +9,6 @@ trainer:
   num_nodes: 1
 
 datamodule:
-  batch_size: 512
   train_size: 16
   val_size: 16
   test_size: 4
