@@ -12,13 +12,19 @@ parameters:
     max: 10
 
   activation_fn._target_:
-    values: [torch.nn.LeakyReLU, torch.nn.GELU, torch.nn.ReLU]
+    values: [torch.nn.GELU]
 
   embedding_size:
     values: [64,128,256]
+  
+  module.loss.temperature:
+    distribution: log_uniform_values
+    min: 0.01
+    max: 0.5
+  
 
-  module/cltt_loss_fn@module.loss:
-    values: [simclr_loss, moco_loss]
+  #module/cltt_loss_fn@module.loss:
+  #  values: [simclr_loss, moco_loss]
 
   # TODO: test separately from sweep once good params are found
   #datamodule/scene_params/weights:
@@ -37,5 +43,8 @@ command:
   - run
   - ${program}
   - ${args_no_hyphens}
+  - module.intramodal_weight=0
+  - variants/net=simclr_tt_visppc
+  - variants=lean
   - --config-name
   - simclr_tt

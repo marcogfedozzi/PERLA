@@ -10,7 +10,7 @@ import torch
 from tensordict import TensorDict
 from tensordict.nn import TensorDictModule
 import babybotreprise as bbr
-from typing import Type, Tuple
+from typing import Type, Tuple, Callable
 from functools import partial
 
 # See: https://github.com/ashleve/lightning-hydra-template/blob/main/src/utils/instantiators.py
@@ -163,12 +163,13 @@ class _LightningModule(pl.LightningModule):
 
 		self.module = torch.nn.Identity()
 		
-		self._optim = optimizer
+		# store optimizer class separately to avoid shadowing the `_optim` method
+		self._optimizer_class = optimizer
 		self._lr_scheduler = lr_scheduler
 
 		self.save_hyperparameters({"optimizer": optimizer, "lr_scheduler": lr_scheduler})
 
-		self.training_step 		= partial(self._step, stage="train")
+		self.training_step 		= partial(self._step, stage="train", _maybe_optim=self._optim)
 		self.validation_step 	= partial(self._step, stage="val")
 		self.test_step 			= partial(self._step, stage="test")
 		
@@ -197,14 +198,23 @@ class _LightningModule(pl.LightningModule):
 
 		return super().setup(stage)
 	
-	def _step(self, batch: TensorDict, batch_idx, stage: str):
+	def _step(self, batch: TensorDict, batch_idx, stage: str, 
+		   		_maybe_optim: Callable[[torch.Tensor], None] = lambda loss: None) -> Dict[str, torch.Tensor]:
+	#def _step(self, batch: TensorDict, batch_idx: int, stage: str) -> Dict[str, torch.Tensor]:
 		"""Generic step for training, validation and testing."""
 
+		#opts = self.optimizers() if stage == "train" else None
 		batch = self(batch)
 		loss, loss_dict = self._compute_loss(batch)
+		_maybe_optim(loss)
 		self._log_loss(loss, loss_dict, stage)
 
 		return self._step_return(loss, batch)
+	
+	def _optim(self, loss: torch.Tensor):
+
+		"""Not implemented unless the module is set to manual optimization."""
+		return
 
 	def _log_loss(self, loss, loss_dict, stage):
 
@@ -217,7 +227,7 @@ class _LightningModule(pl.LightningModule):
 
 
 	def configure_optimizers(self):
-		optimizer = self._optim(self.parameters())
+		optimizer = self._optimizer_class(self.parameters())
 		lr_scheduler = self._lr_scheduler(optimizer)
 
 		return {"optimizer": optimizer, 
@@ -231,7 +241,6 @@ class _LightningModule(pl.LightningModule):
 				}
 
 	def forward(self, x: TensorDict) -> TensorDict:
-		x = x.reshape(-1)
 		self.module(x)
 		return x
 

@@ -22,7 +22,9 @@ module load apptainer-1.4.1 # the "new singularity"
 
 apptainer exec  -c --nv -H /home --bind $BIND bbr-phase0-train.sif \
  fabric run --devices=4  /home/scripts/train.py -m +hpc=default trainer.devices=4 \
- variants=lp2c logger.project=hpc-visonly-big datamodule.scene_params.sp=null --config-name visonly
+ logger.project=hpc-simclr_tt \
+ variants=large variants/net=simclr_tt_visppc \
+ --config-name simclr_tt
 
 # notice that the container will read/write from files that, from the point of view of the container, are in $DATADIR
 # but that for the host are located in $FASTWORK

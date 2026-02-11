@@ -258,16 +258,23 @@ class _Lit_SimCLR_TT(_LightningModule):
                  loss: _LossModule,
                  lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR],
                  optimizer: Type[torch.optim.Optimizer],
+                 projector_optimizer: Type[torch.optim.Optimizer] = None,
                  **kwargs):
 
         super().__init__(optimizer=optimizer,
                          lr_scheduler=lr_scheduler)
-
+        # Switch to manual optimization to allow for separate optimizers for encoder and projector
+        self.automatic_optimization = False
         self.save_hyperparameters(
-            {"optimizer": optimizer, "lr_scheduler": lr_scheduler}, 
+            {"optimizer": optimizer, "projector_optimizer": projector_optimizer, "lr_scheduler": lr_scheduler}, 
             ignore=["loss"])
 
+        # store loss
         self.loss = loss
+
+        # optimizer classes and kwargs for later optimizer construction
+        self._optimizer_class = optimizer
+        self._projector_optimizer_class = projector_optimizer if projector_optimizer is not None else optimizer
     
     def setup(self, stage):
 
@@ -374,6 +381,50 @@ class _Lit_SimCLR_TT(_LightningModule):
             return self.trainer.training
         except RuntimeError:
             return False
+
+    def configure_optimizers(self):
+        """Create separate optimizers for encoder-like and projector-like modules.
+
+        Heuristic: module name containing 'projector' is treated as projector; module
+        name containing 'encoder' treated as encoder. If no projector params found,
+        fall back to a single optimizer for all trainable parameters.
+        """
+        enc_params = []
+        proj_params = []
+
+
+        # inspect all submodules once, removing duplicate modules from traversal
+        for name, param in self.named_parameters():
+            if not param.requires_grad:
+                continue
+
+            if "projector" in name:
+                proj_params.append(param)
+            
+            else: # put everything that does not match the "projector" in the same param group of the encoder
+                enc_params.append(param)
+           
+
+        opt_enc = self._optimizer_class(params=enc_params)
+
+        # fallback: single optimizer if no projector params found
+        if len(proj_params) == 0:
+            return [opt_enc,]
+        
+        opt_proj = self._projector_optimizer_class(params=proj_params)
+
+        # TODO: add support for separate lr schedulers for encoder and projector
+        opts = [opt_enc, opt_proj]
+        lr_scheduler_configs = [{
+					"scheduler": opt,
+					"interval": "epoch",
+					"frequency": 1,
+					"monitor": "val_loss/loss",
+					"strict": False # wait for val_loss to be available without stopping training
+					} for opt in opts]
+        #
+
+        return opts #, lr_scheduler_configs
         
     def _compute_loss(self, x: TensorDict) -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
         """Debug
@@ -391,8 +442,17 @@ class _Lit_SimCLR_TT(_LightningModule):
 
         return self.loss(x[("embedding", "zq")], x[("embedding", "zk")]), {}
 
-    
-    def _step_return(self, loss, batch):
+    def _optim(self, loss: torch.Tensor):
+        opts = self.optimizers()
+        for opt in opts:
+            opt.zero_grad()
+        
+        self.manual_backward(loss)
+
+        for opt in opts:
+            opt.step()
+
+    def _step_return(self, loss: torch.Tensor, batch: TensorDict) -> Dict[str, torch.Tensor]:
         # Generic version for any number of modalities
 
         out = {f"features_{key[1:]}": batch[("embedding", key)].detach().cpu() for key in batch[("embedding",)].keys() if key[0] == "h"}
@@ -601,13 +661,20 @@ class LitVisPPC_SimCLR_TT(_Lit_SimCLR_TT_Twin):
                 ppc_key: str = "qpos",
                 dominant_eye: str = "left",
                 detach_k_net = False,
+                intramodal_weight: float = 1.0,
+                intermodal_weight: float = 1.0,
                 **kwargs):
                   
         super().__init__(loss=loss, lr_scheduler=lr_scheduler, optimizer=optimizer, detach_k_net=detach_k_net,
                          vis_encoder=vis_encoder, vis_projector=vis_projector, dominant_eye=dominant_eye,
                          ppc_encoder=ppc_encoder, ppc_projector=ppc_projector, ppc_key=ppc_key,
                          visppc_projector=visppc_projector, ppcvis_projector=ppcvis_projector,
+                         intermodal_weight=intermodal_weight, intramodal_weight=intramodal_weight,
                          **kwargs)
+
+        self.intra_w = intramodal_weight
+        self.inter_w = intermodal_weight
+    
 
     def _make_qnet(self, 
                    vis_encoder, vis_projector, dominant_eye,
@@ -724,7 +791,7 @@ class LitVisPPC_SimCLR_TT(_Lit_SimCLR_TT_Twin):
             metrics.update({f"visppc_next_{k}_d": v for k, v in ds_visppc_next.items()})
         """
 
-        return (_vis_loss + _ppc_loss + _vis_ppc_loss + _vis_ppc_loss_next) / 4, metrics
+        return (self.intra_w*(_vis_loss + _ppc_loss) + self.inter_w*(_vis_ppc_loss + _vis_ppc_loss_next)) / 4, metrics
 
 
     

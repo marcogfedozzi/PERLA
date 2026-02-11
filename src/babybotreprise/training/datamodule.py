@@ -109,7 +109,8 @@ class LitDataModule(pl.LightningDataModule):
 				val_scene_params: Dict | None = None,
 				train_size: int | None = None,
 				val_size: int | None = None,
-				test_size: int | None = None,):
+				test_size: int | None = None,
+				permute_scenes: bool = True,):
 		"""
 		Args:
 			scene_params (Dict): Parameters for the scene names.
@@ -137,9 +138,14 @@ class LitDataModule(pl.LightningDataModule):
 		self.squeeze_batch = squeeze_batch
 		self.shuffle_scenes = shuffle_scenes
 
+
 		self.scene_names, scene_pattern = bbr.utils.get_scene_name(**scene_params, datadir=self.datapath)
 		self.val_scene_names, val_pattern = bbr.utils.get_scene_name(**val_scene_params, datadir=self.datapath) if val_scene_params is not None else [None, None]
 		self.test_scene_names, test_pattern = bbr.utils.get_scene_name(**test_scene_params, datadir=self.datapath)
+		
+		# Q: are there cons to shuffling the training and validation scenes?
+		self._rng = np.random.default_rng()
+		_maybe_shuffle = lambda x: self._rng.permutation(x) if (permute_scenes and x is not None) else x
 
 		assert len(self.scene_names) > 0, f"No scene names found for pattern {scene_pattern} in path {self.datapath}"
 		assert self.val_scene_names is None or len(self.val_scene_names) > 0, f"No validation scene names found for pattern {val_pattern} in path {self.datapath}"
@@ -161,7 +167,7 @@ class LitDataModule(pl.LightningDataModule):
 			assert test_size > 0, "max_test_sizes must be positive"
 			assert len(self.test_scene_names) > test_size, f"Not enough test scenes available; got {len(self.test_scene_names)}, requested {test_size}"
 
-			self.test_scene_names = self.test_scene_names[:test_size]
+			self.test_scene_names = _maybe_shuffle(self.test_scene_names[:test_size])
 			logging.debug(f"Using only the first {test_size} test scenes")
 
 		if self.val_scene_names is not None and val_size is not None:
@@ -169,7 +175,7 @@ class LitDataModule(pl.LightningDataModule):
 			assert len(self.val_scene_names) > 0, "No validation scenes available to limit"
 			assert len(self.val_scene_names) > val_size, f"Not enough validation scenes available; got {len(self.val_scene_names)}, requested {val_size}"
 
-			self.val_scene_names = self.val_scene_names[:val_size]
+			self.val_scene_names = _maybe_shuffle(self.val_scene_names[:val_size])
 			logging.debug(f"Using only the first {val_size} validation scenes")
 
 		if train_size is not None:
@@ -179,19 +185,20 @@ class LitDataModule(pl.LightningDataModule):
 				# Val is not specified and will be split from train each epoch
 				#
 				assert len(self.scene_names) > (train_size + val_size), f"Not enough training scenes to limit both training and validation sets; got {len(self.scene_names)}, requested {train_size + val_size}"
-				self.scene_names = self.scene_names[:train_size + val_size]
+				self.val_scene_names = _maybe_shuffle(self.scene_names[train_size:train_size + val_size])
+				self.scene_names = _maybe_shuffle(self.scene_names[:train_size])
+
 				logging.debug(f"Using only the first {train_size} training scenes and {val_size} validation scenes")
 
 			else:
 				assert len(self.scene_names) > train_size, f"Not enough training scenes available; got {len(self.scene_names)}, requested {train_size}"
-				self.scene_names = self.scene_names[:train_size]
+				self.scene_names = _maybe_shuffle(self.scene_names[:train_size])
 				logging.debug(f"Using only the first {train_size} training scenes")
 
 		logging.debug(f"Train scene pattern {scene_pattern}, Val scene pattern {val_pattern}, Test scene pattern {test_pattern}")
 
 		self._check_batch_size()
 
-		self._rng = np.random.default_rng()
 
 
 		self.replay_buffers: Dict[str, List[ReplayBuffer]] = {"train": [], "val": [], "test": []}
@@ -331,19 +338,19 @@ class LitDataModule(pl.LightningDataModule):
 			_to 	= int((_global_rank+1)*num_scenes)				
 			logging.debug(f"Rank {_global_rank} loading scenes from {_from} to {_to}")
 
-			if self.val_scene_names is None:
-				rng_scenes	 	= self._rng.permutation(self.scene_names)
-				scenes["train"] = rng_scenes[_from:_from+int(num_scenes * self.train_val_split)]
-				scenes["val"]	= rng_scenes[_from+int(num_scenes * self.train_val_split):_to]
-			else:
-				vnum_scenes = len(self.val_scene_names) // _world_size
-				_vfrom 	= int(_global_rank*vnum_scenes)
-				_vto 	= int((_global_rank+1)*vnum_scenes)		
+			#if self.val_scene_names is None: # unreachable
+			#	rng_scenes	 	= self._rng.permutation(self.scene_names)
+			#	scenes["train"] = rng_scenes[_from:_from+int(num_scenes * self.train_val_split)]
+			#	scenes["val"]	= rng_scenes[_from+int(num_scenes * self.train_val_split):_to]
 
-				scenes["train"] = self.scene_names[_from:_to]
-				scenes["val"] 	= self.val_scene_names[_vfrom:_vto]
+			vnum_scenes = len(self.val_scene_names) // _world_size
+			_vfrom 	= int(_global_rank*vnum_scenes)
+			_vto 	= int((_global_rank+1)*vnum_scenes)		
 
-				logging.debug(f"Rank {_global_rank} loading val scenes from {_vfrom} to {_vto} for training and {_vfrom} to {_vto} for validation")
+			scenes["train"] = self.scene_names[_from:_to]
+			scenes["val"] 	= self.val_scene_names[_vfrom:_vto]
+
+			logging.debug(f"Rank {_global_rank} loading val scenes from {_vfrom} to {_vto} for training and {_vfrom} to {_vto} for validation")
 			
 			if stage == "validate":
 				scenes.pop("train")

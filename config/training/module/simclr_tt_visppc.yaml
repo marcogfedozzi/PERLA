@@ -2,6 +2,7 @@ defaults:
   - vis_encoder: default
   - ppc_encoder: default
   - optimizer: adam
+  - optimizer@projector_optimizer: adam
   - lr_scheduler: none
   - cltt_loss_fn@loss: simclr_loss
   - _self_
@@ -10,6 +11,16 @@ _target_: babybotreprise.training.simclr_tt.LitVisPPC_SimCLR_TT
 
 dominant_eye: left
 ppc_key: qpos
+
+# optimizer choices
+optimizer:
+  lr: 1e-4
+
+projector_optimizer:
+  lr: 1e-3
+
+intramodal_weight: 1.0
+intermodal_weight: 1.0
 
 vis_projector:
   _target_: torchrl.modules.MLP
@@ -48,7 +59,7 @@ ppc_projector:
 ppcvis_projector:
   _target_: torchrl.modules.MLP
   in_features: ${embedding_size}
-  out_features: 2048 # suggested to be larger for inter-modality projection in paper by Yuan et al.
+  out_features: ${module.visppc_projector.out_features} # suggested to be larger for inter-modality projection in paper by Yuan et al.
   num_cells: [64, 256, 512]
   activation_class: ${activation_fn}
   norm_class:

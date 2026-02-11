@@ -8,6 +8,9 @@ defaults:
 _target_: babybotreprise.training.simclr_tt.LitPPC_SimCLR_TT
 ppc_key: qpos
 
+# optimizer choices
+projector_optimizer: ${optimizer}
+
 projector:
   _target_: torchrl.modules.MLP
   in_features: ${embedding_size}
