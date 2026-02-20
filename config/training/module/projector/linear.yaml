@@ -1,0 +1,4 @@
+_target_: torchrl.modules.MLP
+in_features: ${embedding_size}
+out_features: 128
+depth: 0

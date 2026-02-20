@@ -3,6 +3,10 @@ defaults:
   - ppc_encoder: default
   - optimizer: adam
   - optimizer@projector_optimizer: adam
+  - projector@vis_projector: small
+  - projector@visppc_projector: medium
+  - projector@ppc_projector: small
+  - projector@ppcvis_projector: medium
   - lr_scheduler: none
   - cltt_loss_fn@loss: simclr_loss
   - _self_
@@ -23,46 +27,13 @@ intramodal_weight: 1.0
 intermodal_weight: 1.0
 
 vis_projector:
-  _target_: torchrl.modules.MLP
-  in_features: ${embedding_size}
   out_features: 128
-  num_cells: [64, 128]
-  activation_class: ${activation_fn}
-  norm_class:
-    _target_: torch.nn.LayerNorm #BatchNorm1d
-    _partial_: True
-  norm_kwargs:  [{"normalized_shape": 64}, {"normalized_shape": 128}] # [{"num_features": 64}, {"num_features": 128}]
-
 
 visppc_projector:
-  _target_: torchrl.modules.MLP
-  in_features: ${embedding_size}
   out_features: 2048 # suggested to be larger for inter-modality projection in paper by Yuan et al.
-  num_cells: [64, 256, 512]
-  activation_class: ${activation_fn}
-  norm_class:
-    _target_: torch.nn.LayerNorm #BatchNorm1d
-    _partial_: True
-  norm_kwargs:  [{"normalized_shape": 64}, {"normalized_shape": 256}, {"normalized_shape": 512}] # [{"num_features": 64}, {"num_features": 256}]
 
 ppc_projector:
-  _target_: torchrl.modules.MLP
-  in_features: ${embedding_size}
   out_features: ${module.vis_projector.out_features}
-  num_cells: [64, 128]
-  activation_class: ${activation_fn}
-  norm_class:
-    _target_: torch.nn.LayerNorm #BatchNorm1d
-    _partial_: True
-  norm_kwargs:  [{"normalized_shape": 64}, {"normalized_shape": 128}] # [{"num_features": 64}, {"num_features": 128}]
 
 ppcvis_projector:
-  _target_: torchrl.modules.MLP
-  in_features: ${embedding_size}
   out_features: ${module.visppc_projector.out_features} # suggested to be larger for inter-modality projection in paper by Yuan et al.
-  num_cells: [64, 256, 512]
-  activation_class: ${activation_fn}
-  norm_class:
-    _target_: torch.nn.LayerNorm #BatchNorm1d
-    _partial_: True
-  norm_kwargs:  [{"normalized_shape": 64}, {"normalized_shape": 256}, {"normalized_shape": 512}]

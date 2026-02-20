@@ -1,0 +1,50 @@
+program: scripts/train.py
+method: random #bayes
+
+metric:
+  goal: minimize
+  name: val_loss/loss
+
+parameters:
+  seed:
+    distribution: int_uniform
+    min: 0
+    max: 10
+
+  embedding_size:
+    values: [64,128,256]
+  
+  module.loss.temperature:
+    distribution: log_uniform_values
+    min: 0.01
+    max: 0.5
+  
+  #module/cltt_loss_fn@module.loss:
+  #  values: [simclr_loss, moco_loss]
+
+  # TODO: test separately from sweep once good params are found
+  #datamodule/scene_params/weights:
+  #  values: [attn,rand_multi]
+  
+early_terminate:
+  type: hyperband
+  min_iter: 3
+  eta: 3
+
+run_cap: 100
+
+command:
+  - ${env}
+  - python
+  - ${program}
+  - ${args_no_hyphens}
+  - +hpc=quick
+  - trainer.num_nodes=1
+  - trainer.devices=1
+  - logger.project=hpc-smiclr_tt
+  - datamodule.batch_size=128
+  - module.intramodal_weight=0
+  - variants/net=simclr_tt_visppc_aug
+  - variants=lean
+  - --config-name
+  - simclr_tt

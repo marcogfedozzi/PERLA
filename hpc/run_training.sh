@@ -1,28 +1,31 @@
 #!/bin/sh
 
 #SBATCH  --job-name=bbr-training
-#SBATCH  --ntasks=1
-#SBATCH  --cpus-per-task=16
-#SBATCH  --mem=8G
-#SBATCH  --partition=gpuv
+#SBATCH	 --nodes=2
 #SBATCH  --gres=gpu:4
+#SBATCH  --ntasks-per-node=4
+#SBATCH  --partition=gpuv
 #SBATCH  --time=12:00:00
+#SBATCH  --mem=16G
 
 WORKDIR=/work/$USER/bbr
-FASTWORK=/fastwork/$USER # highly volatile memory, data is copied there
+FASTWORK=/fastwork/$USER/bbr # highly volatile memory, data is copied there
 DATADIR=/scratch # location of the data from *within* the container
-
-BIND="$WORKDIR/:/home,$FASTWORK:$DATADIR,$FASTWORK/tmp:/tmp,$FASTWORK/var/tmp:/var/tmp" # bind scratchdir to container
 
 mkdir -p $FASTWORK/tmp
 mkdir -p $FASTWORK/var/tmp
 
+BIND="$WORKDIR/:/home,$FASTWORK:$DATADIR,$FASTWORK/tmp:/tmp,$FASTWORK/var/tmp:/var/tmp" # bind scratchdir to container
+
 cd $WORKDIR
 module load apptainer-1.4.1 # the "new singularity"
 
-apptainer exec  -c --nv -H /home --bind $BIND bbr-phase0-train.sif \
- fabric run --devices=4  /home/scripts/train.py -m +hpc=default trainer.devices=4 \
+srun apptainer exec  -c --nv -H /home --bind $BIND bbr-phase0-train.sif \
+ python /home/scripts/train.py +hpc=default \
+ trainer.num_nodes=2 trainer.devices=4 \
  logger.project=hpc-simclr_tt \
+ loglevel=info \
+ datamodule.batch_size=128 \
  variants=large variants/net=simclr_tt_visppc \
  --config-name simclr_tt
 

@@ -98,30 +98,23 @@ def instantiate_callbacks(callbacks_cfg: DictConfig) -> List[pl.Callback]:
 def instantiate_logger(cfg: DictConfig, module: pl.LightningModule = None):
 	from omegaconf import OmegaConf
 
-	_, run_name = bbr.utils.get_scene_name(**dict(cfg.datamodule.scene_params), datadir=cfg.datamodule.datapath)
 	if cfg.logger._target_.split('.')[-1] == "WandbLogger":
 		import wandb
 		wandb.finish()
 		logging.info("Closing existing WandB instance")
-		get_run_name = lambda logger: logger.name + "_" + logger.experiment.id
-	else:
-		get_run_name = lambda logger: run_name
 	
-	if cfg.logger.get("name") is not None:
-		cfg_hash = cfg_fingerprint(cfg)
-		with open_dict(cfg.logger):
-			cfg.logger.name = f"{cfg_hash}_{cfg.logger.name}"
-		
+	cfg_hash = cfg_fingerprint(cfg)
+	
+	with open_dict(cfg.logger):
+		cfg.logger.name = cfg.logger.get("name") or "run_"+cfg_hash
+		cfg.logger.id = cfg.logger.get("id") or cfg_hash
 
-	#logger = hydra.utils.instantiate(cfg.logger, name=run_name, _partial_=True)
 	logger = hydra.utils.instantiate(cfg.logger, _partial_=True)
 
 	logger = logger(config=OmegaConf.to_container(cfg, resolve=True))
-
-	logging.info(f"Logging {get_run_name(logger)} run")
 	
 	# TODO: add module to watch only after its initialization
-	if module is not None:
+	if module is not None and cfg.logger.get("log_model", False):
 		logger.watch(module, log_freq=500)
 
 	return logger
@@ -135,6 +128,12 @@ def cfg_fingerprint(cfg: DictConfig, length: int = 8) -> str:
 	Length is number of hex chars (default 8)."""
 
 	cont = OmegaConf.to_container(cfg, resolve=True)
+
+	# Remove logger from the config
+	# in multi-process settings, instantiate_logger will be called multiple times and the logger config
+	# would change from the first instance (where run_id and name might not be set) and the following ones.
+	cont.pop("logger", None)
+
 	# canonical JSON representation (sorted keys) for deterministic hashing
 	j = json.dumps(cont, sort_keys=True, separators=(",", ":"), default=str)
 	h = hashlib.blake2b(j.encode("utf-8"), digest_size=max(1, (length + 1) // 2))
@@ -195,6 +194,7 @@ class _LightningModule(pl.LightningModule):
 
 		self.forward(batch) # init lazy modules
 		logging.debug(f"\tForward pass executed")
+		logging.debug(self)
 
 		return super().setup(stage)
 	
@@ -219,7 +219,7 @@ class _LightningModule(pl.LightningModule):
 	def _log_loss(self, loss, loss_dict, stage):
 
 		# sync_dist = (stage in ("val", "test"))
-		sync_dist = False
+		sync_dist = True
 		
 		self.log(f'{stage}_loss/loss', loss, sync_dist=sync_dist)
 		for out_k, l in loss_dict.items():

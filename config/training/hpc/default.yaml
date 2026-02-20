@@ -1,25 +1,21 @@
 # @package _global_
 
-compile_model: true
-
 logger:
   log_model: false # avoid issues with model compilation
   anonymous: true
 
 trainer:
   default_root_dir: /scratch/models/
-  accelerator: gpu
   devices: -1
   num_nodes: 1
-  min_epochs: 300
+  min_epochs: 100
   max_epochs: 300
   enable_checkpointing: true
-  check_val_every_n_epoch: 10
+  check_val_every_n_epoch: 25
   strategy: ddp
 
 datamodule:
   datapath:  /scratch/data
-  batch_size: 1024
 
 hydra:
   sweeper:

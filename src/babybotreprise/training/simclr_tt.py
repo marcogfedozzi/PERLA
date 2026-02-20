@@ -291,9 +291,10 @@ class _Lit_SimCLR_TT(_LightningModule):
 
     @classmethod
     @torch.no_grad()
-    def set_batch_size(cls, x: TensorDict, batch_size: int):
-        x.batch_size = batch_size
-        x["input"].batch_size = batch_size
+    def _set_batch_size_gathered(cls, x: TensorDict, world_size: int, single_bath_size: int):
+
+        x.batch_size = [world_size, single_bath_size]
+        return x.reshape(-1)
 
     @torch.no_grad()
     def _batch_shuffle_local(self, x):
@@ -330,10 +331,11 @@ class _Lit_SimCLR_TT(_LightningModule):
         """
         # gather from all gpus
         batch_size_this = x.shape[0]
-        x_gather = self.all_gather(x, sync_grads=False)
-        self.set_batch_size(x_gather, [batch_size_this*self.trainer.world_size,])
-        batch_size_all = x_gather.shape[0]
+        batch_size_all = batch_size_this*self.trainer.world_size
+
+        x_gather = self.all_gather(x, sync_grads=False) # [world_size, batch_size_this, ...]
         
+        x_gather = self._set_batch_size_gathered(x_gather, self.trainer.world_size, batch_size_this)
 
         num_acc = batch_size_all // batch_size_this
 
@@ -363,7 +365,7 @@ class _Lit_SimCLR_TT(_LightningModule):
         # gather from all gpus
         batch_size_this = x.shape[0]
         x_gather = self.all_gather(x, sync_grads=False)
-        self.set_batch_size(x_gather, [batch_size_this*self.trainer.world_size,])
+        x_gather = self._set_batch_size_gathered(x_gather, self.trainer.world_size, batch_size_this)
 
         batch_size_all = x_gather.shape[0]
 
@@ -492,7 +494,7 @@ def get_eye_encoder(vis_encoder: nn.Module, projector: nn.Module, module_wrapper
         eyes_encoder.update({
             "vis_encoder": TensorDictModule(module_wrapper(vis_encoder), in_keys=[("input", "eye_"+dominant_eye)], out_keys=[("embedding", H)]),
         })
-    
+
     eyes_encoder.update({
             "vis_projector": TensorDictModule(projector, in_keys=[("embedding", H)], out_keys=[("embedding", Z)])
         })

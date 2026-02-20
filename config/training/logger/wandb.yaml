@@ -5,3 +5,10 @@ project: bbr-ae
 save_dir: models
 log_model: true
 reinit: True
+id: null
+
+settings:
+  _target_: wandb.Settings
+  mode: shared
+  x_stats_gpu_device_ids: ${local_rank:}
+#  x_label: ${global_rank:}

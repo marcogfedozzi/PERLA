@@ -1,0 +1,17 @@
+# @package _global_
+
+defaults:
+  - /module: simclr_tt_visppc
+  - /transforms: simclr_tt_visppc_aug
+  - /callbacks: simclr_tt_visppc
+  
+  - override /module/projector@module.vis_projector: linear
+  - override /module/projector@module.visppc_projector: linear
+  - override /module/projector@module.ppc_projector: linear
+  - override /module/projector@module.ppcvis_projector: linear
+
+logger:
+  project: simclr_tt_visppc
+
+datamodule:
+  batch_size: 256

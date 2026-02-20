@@ -1,0 +1,9 @@
+_target_: torchrl.modules.MLP
+in_features: ${embedding_size}
+out_features: 2048 # suggested to be larger for inter-modality projection in paper by Yuan et al.
+num_cells: [64, 256, 512]
+activation_class: ${activation_fn}
+norm_class:
+  _target_: torch.nn.LayerNorm #BatchNorm1d
+  _partial_: True
+norm_kwargs:  [{"normalized_shape": 64}, {"normalized_shape": 256}, {"normalized_shape": 512}] # [{"num_features": 64}, {"num_features": 256}]

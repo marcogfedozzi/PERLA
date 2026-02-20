@@ -11,9 +11,6 @@ parameters:
     min: 0
     max: 10
 
-  activation_fn._target_:
-    values: [torch.nn.GELU]
-
   embedding_size:
     values: [64,128,256]
   
@@ -22,7 +19,6 @@ parameters:
     min: 0.01
     max: 0.5
   
-
   #module/cltt_loss_fn@module.loss:
   #  values: [simclr_loss, moco_loss]
 
@@ -43,8 +39,12 @@ command:
   - run
   - ${program}
   - ${args_no_hyphens}
+  - trainer.num_nodes=1
+  - trainer.devices=1
+  - logger.project=smiclr_tt
+  - datamodule.batch_size=128
   - module.intramodal_weight=0
-  - variants/net=simclr_tt_visppc
+  - variants/net=simclr_tt_visppc_aug
   - variants=lean
   - --config-name
   - simclr_tt

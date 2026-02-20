@@ -10,47 +10,46 @@ From: python:3.11-bullseye
     export MUJOCO_GL=egl
     export PYOPENGL_PLATFORM=egl
 
-
 %files
     ./src ./home
     #./scripts ./scripts
-    ./setup.py ./home
+    ./pyproject.toml ./home
     ./README.md ./home
     ./MIMo ./home
 
 %post
     # Install necessary packages and dependencies
-    
-    apt-get update
+
+    apt-get update && apt-get install -y libglfw3 libglew-dev libgl1-mesa-glx libosmesa6
 
     # Install Python packages
-    pip3 --no-cache-dir install \
-        numpy==2.2.6 \
-        scipy==1.16.3 \
-        rtree==1.4.1 \
-        networkx==3.6.1 \
-        wandb==0.23.1 \
-        wandb[media]==0.23.1 \
-        swig==4.4.0 \
-        cachetoolsutils==11.0 \
-        trimesh==4.10.1 \
-        opencv-python-headless==4.12.0.88 \
-        matplotlib==3.10.8 \
-        av==12.0.0
-    
-    pip3 --no-cache-dir install \
-        torch==2.5.1 \
-        torchvision==0.20.1 \
-        tensordict==0.10 \
-        torchrl==0.10.1 \
-        mujoco==2.3.7 \
-        gymnasium[box2d,mujoco]==0.28.1 \
-        hydra-core==1.3.2 \
-        hydra-joblib-launcher \
-        lightning==2.6.0 \
-        jax-jumpy==1.0.0 \
-        pacmap==0.8.0 \
-        scikit-image==0.25.2
+    #pip3 --no-cache-dir install \
+    #    numpy==2.2.6 \
+    #    scipy==1.16.3 \
+    #    rtree==1.4.1 \
+    #    networkx==3.6.1 \
+    #    wandb==0.23.1 \
+    #    wandb[media]==0.23.1 \
+    #    swig==4.4.0 \
+    #    cachetoolsutils==11.0 \
+    #    trimesh==4.10.1 \
+    #    opencv-python-headless==4.12.0.88 \
+    #    matplotlib==3.10.8 \
+    #    av==12.0.0
+    #
+    #pip3 --no-cache-dir install \
+    #    torch==2.5.1 \
+    #    torchvision==0.20.1 \
+    #    tensordict==0.10 \
+    #    torchrl==0.10.1 \
+    #    mujoco==2.3.7 \
+    #    gymnasium[box2d,mujoco]==0.28.1 \
+    #    hydra-core==1.3.2 \
+    #    hydra-joblib-launcher \
+    #    lightning==2.6.0 \
+    #    jax-jumpy==1.0.0 \
+    #    pacmap==0.8.0 \
+    #    scikit-image==0.25.2
 
     pip3 install --no-deps --no-cache-dir -e /home/MIMo
     pip3 install --no-cache-dir -e /home

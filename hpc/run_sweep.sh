@@ -1,16 +1,15 @@
 #!/bin/sh
 
 #SBATCH  --job-name=bbr-sweep
-#SBATCH  --ntasks=1
-#SBATCH  --cpus-per-task=16
-#SBATCH  --mem=8G
+#SBATCH	 --nodes=1
+#SBATCH  --gres=gpu:1
+#SBATCH  --ntasks-per-node=1
 #SBATCH  --partition=gpuv
-#SBATCH  --gres=gpu:4
-#SBATCH  --time=1:00:00
-# DEBUG low time
+#SBATCH  --time=01:00:00
+#SBATCH  --mem=16G
 
 WORKDIR=/work/$USER/bbr
-FASTWORK=/fastwork/$USER # highly volatile memory, data is copied there
+FASTWORK=/fastwork/$USER/bbr # highly volatile memory, data is copied there
 DATADIR=/scratch # location of the data from *within* the container
 SWEEP_ID="${1}"
 
@@ -22,8 +21,7 @@ mkdir -p $FASTWORK/var/tmp
 cd $WORKDIR
 module load apptainer-1.4.1 # the "new singularity"
 
-
-apptainer exec -c --nv -H /home --bind $BIND bbr-phase0-train.sif wandb agent $SWEEP_ID
+srun apptainer exec -c --nv -H /home --bind $BIND bbr-phase0-train.sif wandb agent $SWEEP_ID
 
 # notice that the container will read/write from files that, from the point of view of the container, are in $DATADIR
 # but that for the host are located in $FASTWORK

@@ -3,23 +3,18 @@
 logger:
   anonymous: true
 
+seed: 42
+
 trainer:
   default_root_dir: /scratch/models/
-  accelerator: gpu
   devices: -1
   num_nodes: 1
-  fast_dev_run: 100
+  fast_dev_run: 1000
   enable_checkpointing: true
   check_val_every_n_epoch: 10
 
 datamodule:
   datapath:  /scratch/data
-  batch_size: 1024
-  scene_params:
-    seed: 42
-  fp: l
-  np: d
-  tp: e
 
 hydra:
   output_subdir: /home/outputs

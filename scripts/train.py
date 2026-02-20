@@ -30,24 +30,22 @@ def main(cfg: DictConfig):
 	# Init model lazy modules
 	if cfg.compile_model:
 		module.compile()
-
-	logger_kwargs = {}
-	if cfg.logger.get("log_model", False):
-		logger_kwargs = dict(module=module)
 	
-	logger = bbr.training.utils.instantiate_logger(cfg,**logger_kwargs)
+	logger = bbr.training.utils.instantiate_logger(cfg, module)
 
 	trainer: pl.Trainer = hydra.utils.instantiate(cfg.trainer, callbacks=callbacks, logger=logger)
 
 	trainer.fit(module, datamodule=datamodule)
 
-	trainer.test(module, datamodule=datamodule, ckpt_path="best")
+	try:
+		trainer.test(module, datamodule=datamodule, ckpt_path="best")
+	except Exception as e:
+		logging.error(f"Testing failed with error: {e}")
 
 	if isinstance(logger, WandbLogger):
 		# Close the logger to avoid overwriting existing config
 		import wandb
 		wandb.finish()
-
 
 
 if __name__ == "__main__":

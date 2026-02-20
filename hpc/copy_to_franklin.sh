@@ -7,7 +7,7 @@ then
 		exit 1
 fi
 
-FILES_TO_COPY="config src scripts hpc run"
+FILES_TO_COPY="config src scripts hpc run rm_incomplete_trajectories.sh"
 
 # check the command line arguments:
 # if -d is passed, then add "data" to FILES_TO_COPY

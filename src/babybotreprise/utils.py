@@ -21,6 +21,8 @@ from typing import List, Tuple, Union
 import os
 import re
 from functools import partial
+import torch.distributed as dist
+
 
 def set_logging(loglevel: str = "INFO"):
 	log_c = ["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"]
@@ -71,6 +73,7 @@ def register_resolvers():
 			return str(v).replace('.', '')
 		else:
 			return "_".join(map(lambda x: str(x).replace('.', ''), v))
+		
 
 	OmegaConf.register_new_resolver("deg2rad", 	lambda x: float(np.deg2rad(x)))
 	OmegaConf.register_new_resolver("type", 	lambda x: hydra.utils.get_object(x))
@@ -85,6 +88,9 @@ def register_resolvers():
 	OmegaConf.register_new_resolver("eval", eval)
 	OmegaConf.register_new_resolver("eyes_logpolar", lambda eyes_lp: "_lp" if eyes_lp else "")
 	OmegaConf.register_new_resolver("device_type", lambda device: "cuda" if device == "gpu" else device)
+	OmegaConf.register_new_resolver("local_rank", lambda : [int(os.environ.get("LOCAL_RANK", 0))])
+	OmegaConf.register_new_resolver("global_rank", lambda : f"rank-{dist.get_rank()}")
+
 
 def get_scene_name(is_rand: bool = False, 
 				   seed:  Tuple[int, int] | List[int] | int | None = None, 

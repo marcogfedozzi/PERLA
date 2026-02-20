@@ -38,6 +38,30 @@ class ExtractProprioTransform(torchrl.envs.transforms.Transform):
 	
 		return tensordict
 	
+class ExtractJointsTransform(torchrl.envs.transforms.Transform):
+	def __init__(self, indexes: Dict[str, List[int]],
+				 in_keys = None, out_keys = None, 
+				 in_keys_inv = None, out_keys_inv = None,):
+		"""Keep only the joints corresponding to the provided indexes."""
+		self.indexes = indexes
+
+		super().__init__(in_keys=in_keys, out_keys=out_keys, in_keys_inv=in_keys_inv, out_keys_inv=out_keys_inv)
+
+	@dispatch(source="in_keys", dest="out_keys")
+	def forward(self, tensordict: TensorDictBase) -> TensorDictBase:
+		for in_key, out_key in zip(self.in_keys, self.out_keys):
+			obs = tensordict.get(in_key, None)
+
+			if obs is not None:
+				for sub_key, idx in self.indexes.items(): # this nested loop allows to specify both "key" and ("next", "key") as in_keys within the same tranform
+					if sub_key in in_key:
+						tensordict.set(out_key, obs[..., idx])
+						break
+				
+			elif not self.missing_tolerance:
+				raise KeyError(f"'{in_key}' not found in tensordict {tensordict}")
+	
+		return tensordict
 
 class ComputeDistanceTransform(torchrl.envs.transforms.Transform):
 	def __init__(self, norm = None,
@@ -81,7 +105,7 @@ class MultiColorJitter(torchrl.envs.transforms.Transform, ColorJitter):
 		in_keys = None, out_keys = None, 
 		in_keys_inv = None, out_keys_inv = None,
 	):
-
+		
 		torchrl.envs.transforms.Transform.__init__(
 			self, in_keys=in_keys, out_keys=out_keys, 
 			in_keys_inv=in_keys_inv, out_keys_inv=out_keys_inv
