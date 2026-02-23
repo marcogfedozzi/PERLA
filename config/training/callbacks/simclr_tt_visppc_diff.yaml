@@ -1,0 +1,8 @@
+defaults:
+  - early_stop
+  - lr_monitor
+  - checkpoint
+  - progressbar
+  - logpacmap
+  - logsimilarity_diff
+  - _self_
