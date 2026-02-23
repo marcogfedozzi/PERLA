@@ -57,6 +57,7 @@ datamodule:
     fs: 100
     tp: e
     sp: null #0.25
+    mp: null
   val_scene_params:
     seed: ${tuple:160,185}
   test_scene_params:

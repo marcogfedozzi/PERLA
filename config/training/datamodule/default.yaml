@@ -19,6 +19,7 @@ val_scene_params:
   tp: ${datamodule.scene_params.tp}
   sp: ${datamodule.scene_params.sp}
   fs: ${datamodule.scene_params.fs}
+  mp: ${datamodule.scene_params.mp}
 
 
 test_scene_params:
@@ -32,7 +33,8 @@ test_scene_params:
   tp: ${datamodule.scene_params.tp}
   sp: ${datamodule.scene_params.sp}
   fs: ${datamodule.scene_params.fs}
-
+  mp: ${datamodule.scene_params.mp}
+  
 datapath: ${hydra:runtime.cwd}/data_local
 batch_size: 64
 train_val_split: 0.8
