@@ -1,0 +1,38 @@
+defaults:
+  - vis_encoder@left_vis_encoder: default
+  - vis_encoder@right_vis_encoder: default
+  - optimizer: adam
+  - optimizer@projector_optimizer: adam
+  - projector@left_projector: small
+  - projector@right_projector: small
+  - projector@left2shared_projector: medium
+  - projector@right2shared_projector: medium
+  - lr_scheduler: none
+  - cltt_loss_fn@loss: simclr_loss
+  - _self_
+
+_target_: babybotreprise.training.simclr_tt.LitVisBinocular_SimCLR_TT
+
+dominant_eye: both
+
+# optimizer choices
+optimizer:
+  lr: 1e-4
+
+projector_optimizer:
+  lr: 1e-3
+
+monocular_weight: 1.0
+binocular_weight: 1.0
+
+left_vis_projector:
+  out_features: 128
+
+left2shared_projector:
+  out_features: 2048 # suggested to be larger for inter-modality projection in paper by Yuan et al.
+
+right_vis_projector:
+  out_features: ${module.left_vis_projector.out_features}
+
+right2shared_projector:
+  out_features: ${module.left2shared_projector.out_features}
