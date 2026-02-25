@@ -11,6 +11,7 @@
         "bbr-phase0-train.sif": true,
         ".smbcredentials": true,
         ".venv": true,
+        "nohup.out": true
     },
     "files.watcherExclude": {
         "data": true,
@@ -32,6 +33,8 @@
         "bbr-phase0-train.sif": true,
         ".smbcredentials": true,
         ".venv": true,
+        "uv.lock": true,
+        "nohup.out": true
     },
     "python.analysis.exclude": [
         "**/__pycache__",
@@ -51,7 +54,10 @@
         "./outputs",
         "./toys4k",
         "./room_textures",
-        "./results"
+        "./results", 
+        "**/node_modules", "**/.*",
+        "uv.lock",
+        "nohup.out"
     ],
     "python.analysis.ignore": [
         "**/__pycache__",
@@ -71,12 +77,13 @@
         "./outputs",
         "./toys4k",
         "./room_textures",
-        "./results"
+        "./results",
+        "uv.lock",
+        "nohup.out"
     ],
     "python.analysis.diagnosticSeverityOverrides": {
         "reportShadowedImports": false
     },
     "python-envs.defaultEnvManager": "ms-python.python:venv",
-    "python-envs.defaultPackageManager": "ms-python.python:pip",
-    "python-envs.pythonProjects": []
+    "python-envs.defaultPackageManager": "ms-python.python:pip"
 }

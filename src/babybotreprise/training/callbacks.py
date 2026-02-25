@@ -46,7 +46,7 @@ class LogGeneratedVideoCallback(pl.Callback):
 			td[(ref,  key)].std().item()]
 
 	@rank_zero_only
-	def on_train_epoch_end(self, trainer, pl_module):
+	def on_validation_epoch_end(self, trainer, pl_module):
 		if trainer.current_epoch % self.every_n_epochs == 0:
 			# Reconstruct images
 			if self.input_td is None:
@@ -57,13 +57,16 @@ class LogGeneratedVideoCallback(pl.Callback):
 				self.loc = self._sanitize_loc_scale(0 if not loc else loc)
 				self.scale = self._sanitize_loc_scale(1 if not scale else scale)
 
-			input_td = self.input_td
+			input_td: TensorDict = self.input_td
 
 			with torch.no_grad():
 				pl_module.eval()
 				input_td = pl_module(input_td)
 				pl_module.train()
 
+			# if possible, take only the steps with a given buffer_ids (0) and sort by index
+
+			
 
 			for k in input_td["input"].keys():
 

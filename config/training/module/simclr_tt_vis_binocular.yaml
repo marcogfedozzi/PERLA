@@ -29,7 +29,7 @@ left_vis_projector:
   out_features: 128
 
 left2shared_projector:
-  out_features: 2048 # suggested to be larger for inter-modality projection in paper by Yuan et al.
+  out_features: 256 # suggested to be larger for inter-modality projection in paper by Yuan et al.
 
 right_vis_projector:
   out_features: ${module.left_vis_projector.out_features}

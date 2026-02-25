@@ -5,10 +5,10 @@ defaults:
   - /transforms: simclr_tt_vis_aug
   - /callbacks: simclr_tt_vis_binocular
 
-  - override /module/projector@module.left_projector: linear
-  - override /module/projector@module.left2shared_projector: linear
-  - override /module/projector@module.right_projector: linear
-  - override /module/projector@module.right2shared_projector: linear
+  - override /module/projector@module.left_projector: small #linear
+  - override /module/projector@module.left2shared_projector: small #linear
+  - override /module/projector@module.right_projector: small # linear
+  - override /module/projector@module.right2shared_projector: small #linear
 
 dominant_eye: both
 

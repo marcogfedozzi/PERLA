@@ -189,12 +189,16 @@ dependencies = [
     { name = "obj2mjcf" },
     { name = "pacmap" },
     { name = "scipy" },
-    { name = "seaborn" },
     { name = "tensordict" },
     { name = "torch" },
     { name = "torchrl" },
     { name = "torchvision" },
     { name = "wandb", extra = ["media"] },
+]
+
+[package.optional-dependencies]
+test = [
+    { name = "seaborn" },
 ]
 
 [package.metadata]
@@ -206,13 +210,14 @@ requires-dist = [
     { name = "obj2mjcf", specifier = ">=0.0.25" },
     { name = "pacmap", specifier = ">=0.8.0" },
     { name = "scipy", specifier = ">=1.16.3" },
-    { name = "seaborn", specifier = ">=0.13.2" },
+    { name = "seaborn", marker = "extra == 'test'", specifier = ">=0.13.2" },
     { name = "tensordict", specifier = "==0.10" },
     { name = "torch", specifier = "==2.5.1" },
     { name = "torchrl", specifier = "==0.10.1" },
     { name = "torchvision", specifier = "==0.20.1" },
     { name = "wandb", extras = ["media"], specifier = "==0.23.0" },
 ]
+provides-extras = ["test"]
 
 [[package]]
 name = "bokeh"
