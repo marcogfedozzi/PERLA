@@ -2,7 +2,7 @@
 
 defaults:
   - /module: simclr_tt_visppc_diff
-  - /transforms: simclr_tt_visppc_aug
+  - /transforms: simclr_tt_visppc_aug_diff
   - /callbacks: simclr_tt_visppc_diff
 
 logger:

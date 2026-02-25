@@ -28,6 +28,11 @@ dependencies = [
     "wandb[media]==0.23.0",
 ]
 
+[project.optional-dependencies]
+test = [    
+    "seaborn>=0.13.2",
+]
+
 [project.urls]
 Homepage = "https://gitlab.iit.it/cognitiveInteraction/babybot-reprise"
 

@@ -11,7 +11,7 @@ from typing import Dict, Tuple, List, Optional
 from lightning.pytorch.utilities import rank_zero_only
 import PIL
 from babybotreprise.training.utils import _LightningModule
-import random
+import logging
 
 
 class LogGeneratedVideoCallback(pl.Callback):
@@ -54,8 +54,8 @@ class LogGeneratedVideoCallback(pl.Callback):
 
 				loc, scale = trainer.datamodule.norm_loc_scale
 
-				self.loc = self._sanitize_loc_scale(loc)
-				self.scale = self._sanitize_loc_scale(scale)
+				self.loc = self._sanitize_loc_scale(0 if not loc else loc)
+				self.scale = self._sanitize_loc_scale(1 if not scale else scale)
 
 			input_td = self.input_td
 
@@ -63,6 +63,7 @@ class LogGeneratedVideoCallback(pl.Callback):
 				pl_module.eval()
 				input_td = pl_module(input_td)
 				pl_module.train()
+
 
 			for k in input_td["input"].keys():
 
@@ -80,7 +81,7 @@ class LogGeneratedVideoCallback(pl.Callback):
 							 columns=["reference", "img_min", "img_max", "img_mean", "img_std"],
 							 data=_data, step=trainer.global_step)
 					
-					print(f"Logged statistics for {k} at step {trainer.global_step}: {_data}")
+					#logging.debug(f"Logged statistics for {k} at step {trainer.global_step}: {_data}")
 					
 					_in = input_td[(self.ref,  k)] * self.scale[(self.ref,k)] + self.loc[(self.ref,k)]
 					_in = self._to_img(_in)
@@ -143,8 +144,8 @@ class LogGeneratedVideoCallback(pl.Callback):
 
 			if i >= 5:
 				break
-				
-		return torch.cat(input_td, dim=0)
+		
+		return torch.stack(input_td, dim=0)
 	
 class LogStatsCallback(pl.Callback):
 	"""
