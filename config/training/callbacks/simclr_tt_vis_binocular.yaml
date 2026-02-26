@@ -1,5 +1,6 @@
 defaults:
   - early_stop
+  - loginputvideo
   - lr_monitor
   - checkpoint
   - progressbar

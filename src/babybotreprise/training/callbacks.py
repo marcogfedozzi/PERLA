@@ -1,4 +1,5 @@
 import torch
+from torch import Tensor
 from tensordict import TensorDict
 from tensordict.nn import TensorDictModule
 import lightning.pytorch as pl
@@ -12,15 +13,18 @@ from lightning.pytorch.utilities import rank_zero_only
 import PIL
 from babybotreprise.training.utils import _LightningModule
 import logging
+from PIL import Image, ImageDraw, ImageFont
+
 
 
 class LogGeneratedVideoCallback(pl.Callback):
 	def __init__(self, every_n_epochs=1, unwrap_images=True, use_target=False, log_input_only=False):
 		super().__init__()
 
-		self.input_td = None  # Images to reconstruct during training
+		self.input_td_list = None  # Images to reconstruct during training
 		# Only save those images every N epochs (otherwise tensorboard gets quite large)
 		self.every_n_epochs = every_n_epochs
+		self._last_logged_epoch = 0
 
 		self.unwrap_images = unwrap_images
 		self._process_img = self.unwrap_lp if unwrap_images else self._to_img
@@ -32,9 +36,11 @@ class LogGeneratedVideoCallback(pl.Callback):
 		self._log_target = use_target
 
 
-	def _sanitize_loc_scale(self, val):
+
+
+	def _sanitize_loc_scale(self, td: TensorDict, val):
 		if not isinstance(val, Dict):
-			val = {(self.ref,k): val for k in self.input_td[self.ref].keys()}
+			val = {(self.ref,k): val for k in td[self.ref].keys()}
 		return val
 	
 	@classmethod
@@ -44,72 +50,163 @@ class LogGeneratedVideoCallback(pl.Callback):
 			td[(ref,  key)].max().item(),
 			td[(ref,  key)].mean().item(),
 			td[(ref,  key)].std().item()]
+	
+
+	
+	@rank_zero_only
+	def on_validation_batch_end(self, trainer, pl_module, outputs, batch: TensorDict, batch_idx, dataloader_idx = 0):
+		"""Fill input td with this batch IIF batch_idx is 1
+		
+		Only keep the elements of the tensor from a specific buffer (e.g. 0).
+		"""
+
+		assert  ("index", "buffer_ids") in batch.keys(include_nested=True) and \
+						("index", "index") in batch.keys(include_nested=True) ,\
+						"Expected to receive trajectory and time indexes of batch under key 'index'"
+
+		# TODO: handle case in which ("index", "buffer_ids") is not present
+		self.input_td_list.append((batch[batch[("index", "buffer_ids")] == 0]).detach())
+	
+	@rank_zero_only
+	def on_validation_epoch_start(self, trainer, pl_module):
+		self.input_td_list = []
 
 	@rank_zero_only
 	def on_validation_epoch_end(self, trainer, pl_module):
-		if trainer.current_epoch % self.every_n_epochs == 0:
-			# Reconstruct images
-			if self.input_td is None:
-				self.input_td = self._get_input_td(trainer.datamodule).to(pl_module.device)
+		
+		if trainer.current_epoch - self._last_logged_epoch < self.every_n_epochs:
+			return
 
-				loc, scale = trainer.datamodule.norm_loc_scale
+		self._last_logged_epoch = trainer.current_epoch
+		
+		# Reconstruct images
+		_unsorted_input_td: TensorDict = torch.cat(self.input_td_list)
+		_, indexes = torch.sort(_unsorted_input_td[("index", "index")])
 
-				self.loc = self._sanitize_loc_scale(0 if not loc else loc)
-				self.scale = self._sanitize_loc_scale(1 if not scale else scale)
+		input_td = _unsorted_input_td[indexes]
 
-			input_td: TensorDict = self.input_td
+		loc, scale = trainer.datamodule.norm_loc_scale
+		self.loc = self._sanitize_loc_scale(input_td, 0 if not loc else loc)
+		self.scale = self._sanitize_loc_scale(input_td, 1 if not scale else scale)
+		image_sets = {"input": {}, "output": {}, "uw_input": {}, "uw_output": {}}
 
-			with torch.no_grad():
-				pl_module.eval()
-				input_td = pl_module(input_td)
-				pl_module.train()
+		with torch.no_grad():
+			input_td = pl_module(input_td)
 
-			# if possible, take only the steps with a given buffer_ids (0) and sort by index
+		for k in input_td["input"].keys():
 
-			
+			if input_td[("input",  k)].ndim == 4:
+				# This is an image given the number of dimensions
+				#_data = []
+				#_data.append(self._data_stats(input_td, "input", k))
+				#
+				#if self._log_target:
+				#	_data.append(self._data_stats(input_td, "target", k))
+				#
+				#if self._log_output:
+				#	_data.append(self._data_stats(input_td, "output", k))
+				#
+				#trainer.logger.log_table(key=f"Statistics {k}",
+				#			columns=["reference", "img_min", "img_max", "img_mean", "img_std"],
+				#			data=_data, step=trainer.global_step)
+				
+				# if possible, take only the steps with a given buffer_ids (0) and sort by index
+				_input_images = input_td[(self.ref,  k)]
+				if self._log_output:
+					_output_images = input_td[("output",  k)]
+				
+				_in = _input_images * self.scale[(self.ref,k)] + self.loc[(self.ref,k)]
+				_in = self._to_img(_in)
+				image_sets["input"][k] = _in
 
-			for k in input_td["input"].keys():
+				if self.unwrap_images:
+						image_sets["uw_input"][k] = self.unwrap_lp(_in)
 
-				if input_td[("input",  k)].ndim == 4:
-					_data = []
-					_data.append(self._data_stats(input_td, "input", k))
+				#_videos = [_in]
 
-					if self._log_target:
-						_data.append(self._data_stats(input_td, "target", k))
+				if self._log_output:
+					_out = _output_images * self.scale[(self.ref,k)] + self.loc[(self.ref,k)]
+					_out = self._to_img(_out)
+					image_sets["output"][k] = _out
 
-					if self._log_output:
-						_data.append(self._data_stats(input_td, "output", k))
-
-					trainer.logger.log_table(key=f"Statistics {k}",
-							 columns=["reference", "img_min", "img_max", "img_mean", "img_std"],
-							 data=_data, step=trainer.global_step)
-					
-					#logging.debug(f"Logged statistics for {k} at step {trainer.global_step}: {_data}")
-					
-					_in = input_td[(self.ref,  k)] * self.scale[(self.ref,k)] + self.loc[(self.ref,k)]
-					_in = self._to_img(_in)
-					_videos = [_in]
-
-					if self._log_output:
-						_out = input_td[("output",  k)] * self.scale[(self.ref,k)] + self.loc[(self.ref,k)]
-						_out = self._to_img(_out)
-						_videos.append(_out)
-
-					trainer.logger.log_video(f"Reconstructions {k}", 
-								videos=_videos, 
-								step=trainer.global_step, fps=[10,]*len(_videos),
-								format=["gif"]*len(_videos))
-					
 					if self.unwrap_images:
-						_uw_videos = [self.unwrap_lp(_in)]
+							image_sets["uw_output"][k] = self.unwrap_lp(_out)
 
-						if self._log_output:
-							_uw_videos.append(self.unwrap_lp(_out))
+					#_videos.append(_out)
 
-						trainer.logger.log_video(f"Unwrapped Reconstructions {k}", 
-									videos=_uw_videos, 
-									step=trainer.global_step, fps=[10,]*len(_uw_videos),
-									format=["gif"]*len(_uw_videos))
+		# input_images contains now a list of ordered frames for each key 'k'
+		# where 'k' is something like 'eye_left', 'eye_right', etc.
+		# Now instead of logging them separately we create a new sequence of
+		# images that combines them side by side, so that in a single frame
+		# we have the same image as seen by each key 'k'
+
+		# Combine images side by side
+		
+		for is_name, i_set in image_sets.items():
+			if not i_set:
+				continue
+
+			# Normalize images to (T, H, W, 3)
+			def _normalize(imgs: np.ndarray) -> np.ndarray:
+				arr = imgs
+				if arr.ndim == 3:
+					# (T, H, W) -> (T, 1, H, W)
+					arr = arr[:,None]
+				if arr.shape[1] == 1:
+					arr = np.repeat(arr, 3, axis=-1)
+				return arr
+
+			# Inspect first image to get sizes
+			sample = next(iter(i_set.values()))
+			sample = _normalize(sample)
+			num_frames, _, h, w = sample.shape
+
+			num_modalities = len(i_set)
+
+			# Create label strip using PIL
+			label_h = max(18, int(0.06 * h))
+			canvas_w = num_modalities * w
+			label_img = Image.new("RGB", (canvas_w, label_h), color=(255, 255, 255))
+			draw = ImageDraw.Draw(label_img)
+			try:
+				font = ImageFont.load_default()
+			except Exception:
+				font = None
+
+			# Draw each key label centered above its column
+			for idx, key in enumerate(i_set.keys()):
+				x0 = idx * w
+				xc = x0 + w // 2
+				yc = label_h // 2
+				text = str(key)
+				# compute text size
+
+				draw.text([xc,yc], text, fill=(0, 0, 0), font=font, anchor='ms')
+
+
+			label_arr = np.array(label_img, dtype=np.uint8).transpose(2,0,1)
+
+			# Prepare combined frames with space for label strip
+			combined_frames = np.ones((num_frames, 3, label_h + h, canvas_w), dtype=np.uint8) * 255
+
+			# Fill label strip for every frame
+			combined_frames[:, :, :label_h, :] = label_arr[None]
+
+			# Paste each modality into the combined frames
+			for idx, (key, imgs) in enumerate(i_set.items()):
+				imgs = _normalize(imgs)
+				x0 = idx * w
+				combined_frames[:, :, label_h:label_h + h, x0:x0 + w] = imgs
+
+			videos = [combined_frames.transpose(0,1,3,2)] # expected T, C W, H
+
+			trainer.logger.log_video(
+				is_name,
+				videos=videos,
+				step=trainer.global_step, fps=[10,],
+				format=["gif"],
+			)
+				
 					
 	def _to_img(self, imgs):
 		imgs = imgs.detach().cpu().numpy()
@@ -136,19 +233,6 @@ class LogGeneratedVideoCallback(pl.Callback):
 		
 		return out_imgs.transpose(0, 3, 1, 2)  # (b, c, h, w)
 
-	
-	def _get_input_td(self, datamodule):
-		dl = datamodule.val_dataloader()
-		
-		input_td =[]
-
-		for i, td in enumerate(dl):
-			input_td.append(td[0])
-
-			if i >= 5:
-				break
-		
-		return torch.stack(input_td, dim=0)
 	
 class LogStatsCallback(pl.Callback):
 	"""
