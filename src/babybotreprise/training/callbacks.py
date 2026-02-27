@@ -198,13 +198,13 @@ class LogGeneratedVideoCallback(pl.Callback):
 				x0 = idx * w
 				combined_frames[:, :, label_h:label_h + h, x0:x0 + w] = imgs
 
-			videos = [combined_frames.transpose(0,1,3,2)] # expected T, C W, H
+			videos = [combined_frames] # expected T, C H, W
 
 			trainer.logger.log_video(
 				is_name,
 				videos=videos,
-				step=trainer.global_step, fps=[10,],
-				format=["gif"],
+				step=trainer.global_step, fps=[4,],
+				format=["mp4"],
 			)
 				
 					

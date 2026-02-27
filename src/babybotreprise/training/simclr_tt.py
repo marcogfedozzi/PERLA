@@ -576,9 +576,10 @@ def get_eye_encoder(vis_encoder: nn.Module, projector: nn.Module, module_wrapper
 			"vis_encoder": TensorDictModule(module_wrapper(vis_encoder), in_keys=[("input", "eye_"+dominant_eye)], out_keys=[("embedding", H)]),
 		})
 
-	eyes_encoder.update({
-			"vis_projector": TensorDictModule(projector, in_keys=[("embedding", H)], out_keys=[("embedding", Z)])
-		})
+	if projector is not None:
+		eyes_encoder.update({
+				"vis_projector": TensorDictModule(projector, in_keys=[("embedding", H)], out_keys=[("embedding", Z)])
+			})
 	
 	return eyes_encoder
 
@@ -872,6 +873,16 @@ class LitVisBinocular_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 	and the loss is computed by aligning both eyes across time and with each other.
 	"""
 
+	BRANCH_KEYS = {
+			"left": ("zlq","zlk"),
+			"right": ("zrq","zrk"),
+			"inter": ("zlsq","zrsq"),
+			"inter_next": ("zlsk","zrsk")
+	}
+
+	MONO_KEYS = ["left", "right"]
+	BINO_KEYS = ["inter", "inter_next"]
+
 	def __init__(self,
 			 loss: _LossModule,
 			 lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR],
@@ -887,15 +898,16 @@ class LitVisBinocular_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 			 binocular_weight: float = 1.0,
 			 **kwargs):
 
+		self.W = {}
+		self.W.update({b: monocular_weight for b in self.MONO_KEYS})
+		self.W.update({b: binocular_weight for b in self.BINO_KEYS})
+
 		super().__init__(loss=loss, lr_scheduler=lr_scheduler, optimizer=optimizer, detach_k_net=detach_k_net,
 				 left_vis_encoder=left_vis_encoder, left_projector=left_projector,
 				 right_vis_encoder=right_vis_encoder, right_projector=right_projector,
 				 left2shared_projector=left2shared_projector, right2shared_projector=right2shared_projector,
 				 intramodal_weight=monocular_weight, intermodal_weight=binocular_weight,
 				 **kwargs)
-
-		self.mono_w = monocular_weight
-		self.bino_w = binocular_weight
 
 	def _make_qnet(self,
 				 left_vis_encoder, left_projector,
@@ -909,20 +921,23 @@ class LitVisBinocular_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 		"""
 		_modules = OrderedDict()
 
-		_left = get_eye_encoder(left_vis_encoder, left_projector, module_wrapper=module_wrapper, dominant_eye="left", h_suffix="lq", z_suffix="lq")
-		_right = get_eye_encoder(right_vis_encoder, right_projector, module_wrapper=module_wrapper, dominant_eye="right", h_suffix="rq", z_suffix="rq")
+		_l_proj = left_projector if self.W["left"] != 0 else None
+		_r_proj = left_projector if self.W["right"] != 0 else None
+
+		_left = get_eye_encoder(left_vis_encoder, _l_proj, module_wrapper=module_wrapper, dominant_eye="left", h_suffix="lq", z_suffix="lq")
+		_right = get_eye_encoder(right_vis_encoder, _r_proj, module_wrapper=module_wrapper, dominant_eye="right", h_suffix="rq", z_suffix="rq")
 
 		_modules.update({f"left_{k}": v for k, v in _left.items()})
 		_modules.update({f"right_{k}": v for k, v in _right.items()})
 
 		# Inter-ocular projectors (map left->shared space and right->shared space)
 		# These are optional; if None they should not be used by the user, but keep the placeholders for composition
-		if left2shared_projector is not None:
+		if left2shared_projector is not None and self.W["inter"] != 0 and self.W["inter_next"] != 0:
 			_modules.update({
 				"left2shared_projector": TensorDictModule(left2shared_projector, in_keys=[("embedding","hlq")], out_keys=[("embedding","zlsq")]),
 			})
 
-		if right2shared_projector is not None:
+		if right2shared_projector is not None  and self.W["inter"] != 0 and self.W["inter_next"] != 0:
 			_modules.update({
 				"right2shared_projector": TensorDictModule(right2shared_projector, in_keys=[("embedding","hrq")], out_keys=[("embedding","zrsq")]),
 			})
@@ -931,30 +946,27 @@ class LitVisBinocular_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 
 
 	def _compute_loss(self, x: TensorDict) -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
-		# intramodal (left-left and right-right) losses
-		_left_loss = self.loss(x[("embedding","zlq")], x[("embedding","zlk")])
-		_right_loss = self.loss(x[("embedding","zrq")], x[("embedding","zrk")])
+		# intramodal (left-left and right-right) and "intermodal" binocular losses
+		metrics_keys = {}
+		metrics_losses = {}
 
-		# inter-ocular losses: compare left->shared and right->shared projectors (q vs q, and k vs k)
-		_inter_loss = self.loss(x[("embedding","zlsq")], x[("embedding","zrsq")])
-		_inter_loss_next = self.loss(x[("embedding","zlsk")], x[("embedding","zrsk")])
+		h = x["embedding"]
+
+		for branch, keys in self.BRANCH_KEYS.items():
+			if keys[0] in h.keys() and keys[1] in h.keys():
+				metrics_losses[branch] = self.loss(h[keys[0]], h[keys[1]])
+				metrics_keys[branch] = keys
 		
-		metrics = {}
+		metrics = self._compute_metrics(x, keys=metrics_keys)
 
-		metrics = self._compute_metrics(x, keys={
-			"left": ("zlq","zlk"),
-			"right": ("zrq","zrk"),
-			"inter": ("zlsq","zrsq"),
-			"inter_next": ("zlsk","zrsk"),
-		})
+		metrics.update(metrics_losses)
 
-		metrics.update({
-			"left_loss": _left_loss, "right_loss": _right_loss,
-			"inter_loss": _inter_loss, "inter_loss_next": _inter_loss_next,
-		})
+		loss = 0
+		for branch, _l in metrics_losses.items():
+			loss += self.W[branch] * _l / len(metrics_losses)
 
 		# combine with weights; mirror averaging used by LitVisPPC_SimCLR_TT
-		return (self.mono_w*(_left_loss + _right_loss) + self.bino_w*(_inter_loss + _inter_loss_next)) / 4, metrics
+		return loss, metrics
 	
 
 class LitVisPPC_Diff_SimCLR_TT(_Lit_SimCLR_TT_Twin):
