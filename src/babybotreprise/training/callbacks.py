@@ -462,6 +462,8 @@ class LogSimilarityMatrixCallback(pl.Callback):
 		self._last_logged_epoch = trainer.current_epoch
 
 		for pair in self.keys_to_compare:
+			if pair[0] not in self.features.keys() or pair[1] not in self.features.keys():
+				continue
 
 			feat_1 = self.features[pair[0]]
 			feat_2 = self.features[pair[1]]
