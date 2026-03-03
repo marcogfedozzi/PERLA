@@ -1,6 +1,6 @@
 log_generated_video_callback:
   _target_: babybotreprise.training.callbacks.LogGeneratedVideoCallback
-  every_n_epochs: 5
+  every_n_epochs: 25
   log_input_only: true
   unwrap_images: ${target_eyes_logpolar}
-  use_target: ${module.use_target}
+  use_target: false #${module.use_target}

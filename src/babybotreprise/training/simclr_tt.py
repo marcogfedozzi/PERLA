@@ -596,9 +596,13 @@ def get_ppc_encoder(ppc_encoder: nn.Module, projector: nn.Module, module_wrapper
 		module_wrapper = lambda x: x
 
 	ppc_encoder_modules = OrderedDict({
-		"ppc_encoder": TensorDictModule(module_wrapper(ppc_encoder), in_keys=[("input", ppc_key)], out_keys=[("embedding", H)]),
-		"ppc_projector": TensorDictModule(projector, in_keys=[("embedding", H)], out_keys=[("embedding", Z)])
+		"ppc_encoder": TensorDictModule(module_wrapper(ppc_encoder), in_keys=[("input", ppc_key)], out_keys=[("embedding", H)])
 	})
+
+	if projector is not None:
+		ppc_encoder_modules.update({
+			"ppc_projector": TensorDictModule(projector, in_keys=[("embedding", H)], out_keys=[("embedding", Z)])
+		})
 	
 	return ppc_encoder_modules
 
@@ -782,6 +786,17 @@ class LitVisPPC_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 	modal comparison.
 	"""
 
+	
+	BRANCH_KEYS = {
+			"vis": ("zvq","zvk"),
+			"ppc": ("zpq","zpk"),
+			"inter": ("zvsq","zpsq"),
+			"inter_next": ("zvsk","zpsk")
+	}
+
+	UNI_KEYS = ["vis", "ppc"]
+	MUL_KEYS = ["inter", "inter_next"]
+
 	def __init__(self, 
 				loss: _LossModule, 
 				lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR], 
@@ -790,8 +805,8 @@ class LitVisPPC_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 				vis_projector: nn.Module,
 				ppc_encoder: nn.Module,
 				ppc_projector: nn.Module,
-				visppc_projector: nn.Module,
-				ppcvis_projector: nn.Module,
+				vis2shared_projector: nn.Module,
+				ppc2shared_projector: nn.Module,
 				ppc_key: str = "qpos",
 				dominant_eye: str = "left",
 				detach_k_net = False,
@@ -799,73 +814,77 @@ class LitVisPPC_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 				intermodal_weight: float = 1.0,
 				**kwargs):
 				  
+		self.W = {}
+		self.W.update({b: intramodal_weight for b in self.UNI_KEYS})
+		self.W.update({b: intermodal_weight for b in self.MUL_KEYS})
+
 		super().__init__(loss=loss, lr_scheduler=lr_scheduler, optimizer=optimizer, detach_k_net=detach_k_net,
 						 vis_encoder=vis_encoder, vis_projector=vis_projector, dominant_eye=dominant_eye,
 						 ppc_encoder=ppc_encoder, ppc_projector=ppc_projector, ppc_key=ppc_key,
-						 visppc_projector=visppc_projector, ppcvis_projector=ppcvis_projector,
+						 vis2shared_projector=vis2shared_projector, ppc2shared_projector=ppc2shared_projector,
 						 intermodal_weight=intermodal_weight, intramodal_weight=intramodal_weight,
 						 **kwargs)
-
-		self.intra_w = intramodal_weight
-		self.inter_w = intermodal_weight
+		
 	
 
 	def _make_qnet(self, 
 				   vis_encoder, vis_projector, dominant_eye,
 				   ppc_encoder, ppc_projector, ppc_key,
-				   visppc_projector, ppcvis_projector,
+				   vis2shared_projector, ppc2shared_projector,
 				   module_wrapper=None, **kwargs):
 		
 		# Since each branch has a different input key, a sequential module will manage routing inputs automatically.
 		_modules = OrderedDict()
 		# Vision branch + intra modality projector
+		_vis_proj = vis_projector if self.W["vis"] != 0 else None
 		_modules.update(
-			get_eye_encoder(vis_encoder, vis_projector,
-				module_wrapper=module_wrapper, dominant_eye=dominant_eye, h_suffix="vq", z_suffix="vvq"),
+			get_eye_encoder(vis_encoder, _vis_proj,
+				module_wrapper=module_wrapper, dominant_eye=dominant_eye, h_suffix="vq", z_suffix="vq"),
 		)
-		# Vsion-to-proprio inter-modality projector
-		_modules.update({
-			"vis2ppc_projector": TensorDictModule(visppc_projector, in_keys=[("embedding", "hvq")], out_keys=[("embedding", "zvpq")]),
-		})
 		# Proprioception branch + intra modality projector
+		_ppc_proj = ppc_projector if self.W["ppc"] != 0 else None
 		_modules.update(
-			get_ppc_encoder(ppc_encoder, ppc_projector,
-				module_wrapper=module_wrapper, ppc_key=ppc_key, h_suffix="pq", z_suffix="ppq")
+			get_ppc_encoder(ppc_encoder, _ppc_proj,
+				module_wrapper=module_wrapper, ppc_key=ppc_key, h_suffix="pq", z_suffix="pq")
 		)
+		
+		# Vsion-to-proprio inter-modality projector
+		if vis2shared_projector is not None and self.W["inter"] != 0 and self.W["inter_next"] != 0:
+			_modules.update({
+				"vis2shared_projector": TensorDictModule(vis2shared_projector, in_keys=[("embedding", "hvq")], out_keys=[("embedding", "zvsq")]),
+			})
+
 		# Proprio-to-vision inter-modality projector
-		_modules.update({
-			"ppc2vis_projector": TensorDictModule(ppcvis_projector, in_keys=[("embedding", "hpq")], out_keys=[("embedding", "zpvq")]),
-		})   
+		
+		if ppc2shared_projector is not None and self.W["inter"] != 0 and self.W["inter_next"] != 0:
+			_modules.update({
+				"ppc2shared_projector": TensorDictModule(ppc2shared_projector, in_keys=[("embedding", "hpq")], out_keys=[("embedding", "zpsq")]),
+			})   
+
 		return TensorDictSequential(_modules)
 	
 	def _compute_loss(self, x: TensorDict) -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
+		# intramodal (left-left and right-right) and "intermodal" binocular losses
+		metrics_keys = {}
+		metrics_losses = {}
 
-		# TODO: check existing multimodal SimCLR implementations
-		# TODO: separate computation is inefficient, should use a MultiHeadSimCLR_TT_Loss instead
-		# but it is useful for logging individual losses for now
-		# compute each loss component
-		_vis_loss = self.loss(x[("embedding", "zvvq")], x[("embedding", "zvvk")])
-		_ppc_loss = self.loss(x[("embedding", "zppq")], x[("embedding", "zppk")])
-		_vis_ppc_loss = self.loss(x[("embedding", "zvpq")], x[("embedding", "zpvq")])
-		_vis_ppc_loss_next = self.loss(x[("embedding", "zvpk")], x[("embedding", "zpvk")])
+		h = x["embedding"]
 
-		metrics = self._compute_metrics(x, keys={
-			"vis": ("zvvq", "zvvk"),
-			"ppc": ("zppq", "zppk"),
-			"vis_ppc": ("zvpq", "zpvq"),
-			"vis_ppc_next": ("zvpk", "zpvk"),
-		})
+		for branch, keys in self.BRANCH_KEYS.items():
+			if keys[0] in h.keys() and keys[1] in h.keys():
+				metrics_losses[branch] = self.loss(h[keys[0]], h[keys[1]])
+				metrics_keys[branch] = keys
+		
+		metrics = self._compute_metrics(x, keys=metrics_keys)
 
-		metrics.update({
-			"vis_loss": _vis_loss, "ppc_loss": _ppc_loss,
-			"vis_ppc_loss": _vis_ppc_loss, "vis_ppc_loss_next": _vis_ppc_loss_next,
-		})
+		metrics.update(metrics_losses)
 
-		# diagnostics: compute pos/neg cosine-similarity stats per component
-	   
-		# Validation-only: richer distribution diagnostics (quantiles, per-row medians, proportions)
-		# Validation-only: keep only a very small set of lightweight distro indicators
-		return (self.intra_w*(_vis_loss + _ppc_loss) + self.inter_w*(_vis_ppc_loss + _vis_ppc_loss_next)) / 4, metrics
+		loss = 0
+		for branch, _l in metrics_losses.items():
+			loss += self.W[branch] * _l / len(metrics_losses)
+
+		# combine with weights; mirror averaging used by LitVisPPC_SimCLR_TT
+		return loss, metrics
 
 class LitVisBinocular_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 	"""
@@ -922,7 +941,7 @@ class LitVisBinocular_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 		_modules = OrderedDict()
 
 		_l_proj = left_projector if self.W["left"] != 0 else None
-		_r_proj = left_projector if self.W["right"] != 0 else None
+		_r_proj = right_projector if self.W["right"] != 0 else None
 
 		_left = get_eye_encoder(left_vis_encoder, _l_proj, module_wrapper=module_wrapper, dominant_eye="left", h_suffix="lq", z_suffix="lq")
 		_right = get_eye_encoder(right_vis_encoder, _r_proj, module_wrapper=module_wrapper, dominant_eye="right", h_suffix="rq", z_suffix="rq")

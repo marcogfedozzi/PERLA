@@ -10,3 +10,5 @@ select_transform:
     - ${tuple:"target","eye_left"}
     - ${tuple:"target","eye_right"}
     - ${tuple:"target",${module.ppc_key}}
+
+    - index

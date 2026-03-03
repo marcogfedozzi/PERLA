@@ -4,9 +4,9 @@ defaults:
   - optimizer: adam
   - optimizer@projector_optimizer: adam
   - projector@vis_projector: small
-  - projector@visppc_projector: medium
+  - projector@vis2shared_projector: medium
   - projector@ppc_projector: small
-  - projector@ppcvis_projector: medium
+  - projector@ppc2shared_projector: medium
   - lr_scheduler: none
   - cltt_loss_fn@loss: simclr_loss
   - _self_
@@ -29,11 +29,11 @@ intermodal_weight: 1.0
 vis_projector:
   out_features: 128
 
-visppc_projector:
+vis2shared_projector:
   out_features: 2048 # suggested to be larger for inter-modality projection in paper by Yuan et al.
 
 ppc_projector:
   out_features: ${module.vis_projector.out_features}
 
-ppcvis_projector:
-  out_features: ${module.visppc_projector.out_features} # suggested to be larger for inter-modality projection in paper by Yuan et al.
+ppc2shared_projector:
+  out_features: ${module.vis2shared_projector.out_features} # suggested to be larger for inter-modality projection in paper by Yuan et al.

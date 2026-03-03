@@ -35,9 +35,6 @@ class LogGeneratedVideoCallback(pl.Callback):
 		self._log_output = not log_input_only
 		self._log_target = use_target
 
-
-
-
 	def _sanitize_loc_scale(self, td: TensorDict, val):
 		if not isinstance(val, Dict):
 			val = {(self.ref,k): val for k in td[self.ref].keys()}
@@ -142,19 +139,19 @@ class LogGeneratedVideoCallback(pl.Callback):
 
 		# Combine images side by side
 		
+		# Normalize images to (T, H, W, 3)
+		def _normalize(imgs: np.ndarray) -> np.ndarray:
+			arr = imgs
+			if arr.ndim == 3:
+				# (T, H, W) -> (T, 1, H, W)
+				arr = arr[:,None]
+			if arr.shape[1] == 1:
+				arr = np.repeat(arr, 3, axis=-1)
+			return arr
+		
 		for is_name, i_set in image_sets.items():
 			if not i_set:
 				continue
-
-			# Normalize images to (T, H, W, 3)
-			def _normalize(imgs: np.ndarray) -> np.ndarray:
-				arr = imgs
-				if arr.ndim == 3:
-					# (T, H, W) -> (T, 1, H, W)
-					arr = arr[:,None]
-				if arr.shape[1] == 1:
-					arr = np.repeat(arr, 3, axis=-1)
-				return arr
 
 			# Inspect first image to get sizes
 			sample = next(iter(i_set.values()))

@@ -31,20 +31,20 @@ def instantiate_transforms(transform_cfg: DictConfig, input_td: Optional[TensorD
 		raise TypeError("Callbacks config must be a DictConfig!")
 
 	with bbr.utils.DuplicateFilter(logger=logging.getLogger()):
-		for _, cb_conf in transform_cfg.items():
-			if isinstance(cb_conf, DictConfig) and "_target_" in cb_conf:
+		for tr_name, tr_conf in transform_cfg.items():
+			if isinstance(tr_conf, DictConfig) and "_target_" in tr_conf:
 
-				logging.debug(f"Instantiating transform <{cb_conf._target_}>")
+				logging.debug(f"Instantiating transform <{tr_name}>")
 
-				if "ObservationNorm" in cb_conf._target_ and (cb_conf.get("loc") is None or cb_conf.get("scale") is None):
+				if "ObservationNorm" in tr_conf._target_ and (tr_conf.get("loc") is None or tr_conf.get("scale") is None):
 					
 					logging.warning("ObservationNorm with None loc and/or scale detected. Setting them to 0 and 1 for now, call 'init_transforms' to properly initialize them later")
 					
-					with open_dict(cb_conf):
-						cb_conf.loc = 0
-						cb_conf.scale = 1
+					with open_dict(tr_conf):
+						tr_conf.loc = 0
+						tr_conf.scale = 1
 				
-				transforms.append(hydra.utils.instantiate(cb_conf))
+				transforms.append(hydra.utils.instantiate(tr_conf))
 
 	return T.Compose(*transforms)
 

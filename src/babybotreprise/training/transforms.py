@@ -6,7 +6,7 @@ from tensordict import TensorDictBase
 from tensordict.nn import dispatch
 from functools import partial
 import torchvision.transforms.functional as F
-from torchvision.transforms import ColorJitter
+from torchvision.transforms import ColorJitter, GaussianBlur
 
 class ExtractProprioTransform(torchrl.envs.transforms.Transform):
 	def __init__(self, out_keys_lengths: List[int],
@@ -171,3 +171,40 @@ class MultiColorJitter(torchrl.envs.transforms.Transform, ColorJitter):
 
 		return tensordict
 	
+
+class MultiGaussianBlur(torchrl.envs.transforms.Transform):
+	def __init__(
+		self, 
+		kernel_size: int = 5,
+		sigma: float | Tuple[float, float] = (0.1, 2.0), 
+		in_keys = None, out_keys = None, 
+		in_keys_inv = None, out_keys_inv = None,
+	):
+		torchrl.envs.transforms.Transform.__init__(
+			self, in_keys=in_keys, out_keys=out_keys, 
+			in_keys_inv=in_keys_inv, out_keys_inv=out_keys_inv
+		)
+
+		self.kernel_size = kernel_size
+		self.sigma = sigma
+
+	def get_params(self, sigma_min, sigma_max):
+		return torch.empty(1).uniform_(sigma_min, sigma_max).item()
+	
+	@dispatch(source="in_keys", dest="out_keys")
+	def forward(self, tensordict: TensorDictBase) -> TensorDictBase:
+		sigma = self.get_params(self.sigma[0], self.sigma[1])
+
+		td_shape = tensordict.batch_size
+
+		tensordict = tensordict.reshape(-1) # if batch_size is 2D (e.g. multiple replay buffers) gaussian_blur complains
+
+		for in_key, out_key in zip(self.in_keys, self.out_keys):
+			out = tensordict.get(in_key, None)
+			out = F.gaussian_blur(out, self.kernel_size, [sigma, sigma])
+
+			tensordict.set(out_key, out)
+
+		tensordict = tensordict.reshape(td_shape)
+		
+		return tensordict

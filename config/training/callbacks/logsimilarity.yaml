@@ -2,6 +2,6 @@ log_similarity_callback:
   _target_: babybotreprise.training.callbacks.LogSimilarityMatrixCallback
   every_n_epochs: 1
   keys_to_compare: 
-  - ["vpq", "pvq"]
-  - ["vvq", "vvk"]
-  - ["ppq", "ppk"]
+  - ["vq", "vk"]
+  - ["pq", "pk"]
+  - ["vsq", "psq"]

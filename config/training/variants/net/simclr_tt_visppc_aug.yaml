@@ -6,9 +6,9 @@ defaults:
   - /callbacks: simclr_tt_visppc
   
   - override /module/projector@module.vis_projector: linear
-  - override /module/projector@module.visppc_projector: linear
+  - override /module/projector@module.vis2shared_projector: linear
   - override /module/projector@module.ppc_projector: linear
-  - override /module/projector@module.ppcvis_projector: linear
+  - override /module/projector@module.ppc2shared_projector: linear
 
 logger:
   project: simclr_tt_visppc
