@@ -1,0 +1,17 @@
+blur:
+  _target_:  babybotreprise.training.transforms.MultiGaussianBlur
+  _convert_: partial
+
+  kernel_size: 11
+  sigma: [0.1, 2.0]
+
+  in_keys: 
+    - ${tuple:"input","eye_left"}
+    - ${tuple:"input","eye_right"}
+#    - ${tuple:"target","eye_left"}
+#    - ${tuple:"target","eye_right"}
+  out_keys:
+    - ${tuple:"input","eye_left"}
+    - ${tuple:"input","eye_right"}
+#    - ${tuple:"target","eye_left"}
+#    - ${tuple:"target","eye_right"}
