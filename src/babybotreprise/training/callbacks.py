@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 
 class LogGeneratedVideoCallback(pl.Callback):
-	def __init__(self, every_n_epochs=1, unwrap_images=True, use_target=False, log_input_only=False):
+	def __init__(self, every_n_epochs=1, unwrap_images=True, log_input=True, log_target=False,  log_output=False):
 		super().__init__()
 
 		self.input_td_list = None  # Images to reconstruct during training
@@ -29,15 +29,18 @@ class LogGeneratedVideoCallback(pl.Callback):
 		self.unwrap_images = unwrap_images
 		self._process_img = self.unwrap_lp if unwrap_images else self._to_img
 
-		self.ref = "target" if use_target else "input"
 		self.loc = 0
 		self.scale = 1
-		self._log_output = not log_input_only
-		self._log_target = use_target
+		self._to_log = []
+
+		for (ref, to_log) in zip(["input", "target", "output"], [log_input, log_target, log_output]):
+			if to_log:
+				self._to_log.append(ref)
+
 
 	def _sanitize_loc_scale(self, td: TensorDict, val):
 		if not isinstance(val, Dict):
-			val = {(self.ref,k): val for k in td[self.ref].keys()}
+			val = {(ref,k): val for ref in self._to_log for k in td[ref].keys()}
 		return val
 	
 	@classmethod
@@ -47,8 +50,6 @@ class LogGeneratedVideoCallback(pl.Callback):
 			td[(ref,  key)].max().item(),
 			td[(ref,  key)].mean().item(),
 			td[(ref,  key)].std().item()]
-	
-
 	
 	@rank_zero_only
 	def on_validation_batch_end(self, trainer, pl_module, outputs, batch: TensorDict, batch_idx, dataloader_idx = 0):
@@ -85,51 +86,28 @@ class LogGeneratedVideoCallback(pl.Callback):
 		loc, scale = trainer.datamodule.norm_loc_scale
 		self.loc = self._sanitize_loc_scale(input_td, 0 if not loc else loc)
 		self.scale = self._sanitize_loc_scale(input_td, 1 if not scale else scale)
-		image_sets = {"input": {}, "output": {}, "uw_input": {}, "uw_output": {}}
+		image_sets = {ref: {} for ref in self._to_log}
+		image_sets.update({"uw_"+ref: {} for ref in self._to_log})
 
 		with torch.no_grad():
 			input_td = pl_module(input_td)
 
-		for k in input_td["input"].keys():
+		for ref in self._to_log:
+			if ref not in input_td:
+				continue
 
-			if input_td[("input",  k)].ndim == 4:
-				# This is an image given the number of dimensions
-				#_data = []
-				#_data.append(self._data_stats(input_td, "input", k))
-				#
-				#if self._log_target:
-				#	_data.append(self._data_stats(input_td, "target", k))
-				#
-				#if self._log_output:
-				#	_data.append(self._data_stats(input_td, "output", k))
-				#
-				#trainer.logger.log_table(key=f"Statistics {k}",
-				#			columns=["reference", "img_min", "img_max", "img_mean", "img_std"],
-				#			data=_data, step=trainer.global_step)
-				
-				# if possible, take only the steps with a given buffer_ids (0) and sort by index
-				_input_images = input_td[(self.ref,  k)]
-				if self._log_output:
-					_output_images = input_td[("output",  k)]
-				
-				_in = _input_images * self.scale[(self.ref,k)] + self.loc[(self.ref,k)]
-				_in = self._to_img(_in)
-				image_sets["input"][k] = _in
+			for k in input_td[ref].keys():
 
-				if self.unwrap_images:
-						image_sets["uw_input"][k] = self.unwrap_lp(_in)
-
-				#_videos = [_in]
-
-				if self._log_output:
-					_out = _output_images * self.scale[(self.ref,k)] + self.loc[(self.ref,k)]
-					_out = self._to_img(_out)
-					image_sets["output"][k] = _out
+				if input_td[(ref,  k)].ndim == 4:				
+					# if possible, take only the steps with a given buffer_ids (0) and sort by index
+					_images = input_td[(ref,  k)]
+					
+					_img = _images * self.scale[(ref,k)] + self.loc[(ref,k)]
+					_img = self._to_img(_img)
+					image_sets[ref][k] = _img
 
 					if self.unwrap_images:
-							image_sets["uw_output"][k] = self.unwrap_lp(_out)
-
-					#_videos.append(_out)
+							image_sets["uw_"+ref][k] = self.unwrap_lp(_img)
 
 		# input_images contains now a list of ordered frames for each key 'k'
 		# where 'k' is something like 'eye_left', 'eye_right', etc.

@@ -5,4 +5,5 @@ defaults:
   - progressbar
   - logpacmap
   - loginputvideo
+  - logsimilarity
   - _self_

@@ -617,18 +617,24 @@ def set_td_batchsize(td: TensorDict, batch_size: int):
 
 
 class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
+
+	BRANCH_KEYS = {}
 	
 	def __init__(self, 
-				 loss: _LossModule,
-				 lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR],
-				 optimizer: Type[torch.optim.Optimizer],
-				 detach_k_net: bool = False,
-				 **kwargs):
+			loss: _LossModule,
+			lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR],
+			optimizer: Type[torch.optim.Optimizer],
+			detach_k_net: bool = False,
+			W: Optional[Dict] = None,
+			**kwargs):
+		
 		super().__init__(loss=loss, lr_scheduler=lr_scheduler, optimizer=optimizer, **kwargs)
 
 		self.save_hyperparameters({
 			"lr_scheduler": lr_scheduler,
 			"detach_k_net": detach_k_net})
+		# initialize weight dict for branches
+		self._init_W(W)
 
 		self.q_net = self._make_qnet(**kwargs)
 
@@ -640,6 +646,31 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
 		
 		else:
 			self.k_net = self.q_net
+
+	def _init_W(self, W: Optional[Dict]):
+		"""Initialize `self.W`.
+
+		Priority:
+		- explicit `W` argument
+		- existing `self.W` attribute (possibly set at class level by subclass)
+		- default to ones for each key in `BRANCH_KEYS` if available
+		- otherwise empty dict
+		"""
+		if W is not None:
+			if isinstance(W, dict):
+				self.W = W
+			else:
+				if isinstance(W, (list, tuple)):
+					raise ValueError("Unexpected loss weight W received as tuple or list. Accepted values are either numerical or dict")
+				else:
+					self.W = {b: W for b in self.BRANCH_KEYS}
+		elif getattr(self, "W", None):
+			# keep pre-set value (e.g., set at class-level by subclass)
+			return
+		elif self.BRANCH_KEYS:
+			self.W = {b: 1 for b in self.BRANCH_KEYS}
+		else:
+			self.W = {}
 
 	def _make_qnet(self, **kwargs) -> TensorDictModule:
 		raise NotImplementedError("_make_qnet not implemented for _Lit_SimCLR_TT_Twin")
@@ -674,8 +705,30 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
 				new_k = k[:-1] + "k"
 				x[("embedding", new_k)] = x_k[("embedding", k)]
 
-
 		return x
+	
+	def _compute_loss(self, x: TensorDict) -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
+		# intramodal (left-left and right-right) and "intermodal" binocular losses
+		metrics_keys = {}
+		metrics_losses = {}
+
+		h = x["embedding"]
+
+		for branch, keys in self.BRANCH_KEYS.items():
+			if keys[0] in h.keys() and keys[1] in h.keys():
+				metrics_losses[branch] = self.loss(h[keys[0]], h[keys[1]])
+				metrics_keys[branch] = keys
+		
+		metrics = self._compute_metrics(x, keys=metrics_keys)
+
+		metrics.update(metrics_losses)
+
+		loss = 0
+		for branch, _l in metrics_losses.items():
+			loss += self.W[branch] * _l / len(metrics_losses)
+
+		# combine with weights; mirror averaging used by LitVisPPC_SimCLR_TT
+		return loss, metrics
 
 	
 	def _compute_metrics(self, x: TensorDict,
@@ -728,6 +781,8 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
 			
 	
 class LitVis_SimCLR_TT(_Lit_SimCLR_TT_Twin):
+	BRANCH_KEYS = {"vis": ("zq","zk")}
+
 	def __init__(self, 
 				 vis_encoder: nn.Module,
 				 projector: nn.Module,
@@ -745,9 +800,8 @@ class LitVis_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 		self.save_hyperparameters({"dominant_eye": dominant_eye})
 
 	def _make_qnet(self, vis_encoder, projector,module_wrapper=None, dominant_eye="left",  **kwargs) -> TensorDictModule:
-		return TensorDictSequential(
-			*get_eye_encoder(vis_encoder, projector,module_wrapper=None, dominant_eye=dominant_eye, suffix="q"),
-		)
+		_modules = get_eye_encoder(vis_encoder, projector,module_wrapper=module_wrapper, dominant_eye=dominant_eye, suffix="q")
+		return TensorDictSequential(_modules)
 
 class LitPPC_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 	"""
@@ -814,15 +868,16 @@ class LitVisPPC_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 				intermodal_weight: float = 1.0,
 				**kwargs):
 				  
-		self.W = {}
-		self.W.update({b: intramodal_weight for b in self.UNI_KEYS})
-		self.W.update({b: intermodal_weight for b in self.MUL_KEYS})
+		W = {}
+		W.update({b: intramodal_weight for b in self.UNI_KEYS})
+		W.update({b: intermodal_weight for b in self.MUL_KEYS})
 
 		super().__init__(loss=loss, lr_scheduler=lr_scheduler, optimizer=optimizer, detach_k_net=detach_k_net,
 						 vis_encoder=vis_encoder, vis_projector=vis_projector, dominant_eye=dominant_eye,
 						 ppc_encoder=ppc_encoder, ppc_projector=ppc_projector, ppc_key=ppc_key,
 						 vis2shared_projector=vis2shared_projector, ppc2shared_projector=ppc2shared_projector,
 						 intermodal_weight=intermodal_weight, intramodal_weight=intramodal_weight,
+						 W=W
 						 **kwargs)
 		
 	
@@ -862,29 +917,7 @@ class LitVisPPC_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 			})   
 
 		return TensorDictSequential(_modules)
-	
-	def _compute_loss(self, x: TensorDict) -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
-		# intramodal (left-left and right-right) and "intermodal" binocular losses
-		metrics_keys = {}
-		metrics_losses = {}
 
-		h = x["embedding"]
-
-		for branch, keys in self.BRANCH_KEYS.items():
-			if keys[0] in h.keys() and keys[1] in h.keys():
-				metrics_losses[branch] = self.loss(h[keys[0]], h[keys[1]])
-				metrics_keys[branch] = keys
-		
-		metrics = self._compute_metrics(x, keys=metrics_keys)
-
-		metrics.update(metrics_losses)
-
-		loss = 0
-		for branch, _l in metrics_losses.items():
-			loss += self.W[branch] * _l / len(metrics_losses)
-
-		# combine with weights; mirror averaging used by LitVisPPC_SimCLR_TT
-		return loss, metrics
 
 class LitVisBinocular_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 	"""
@@ -962,31 +995,6 @@ class LitVisBinocular_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 			})
 
 		return TensorDictSequential(_modules)
-
-
-	def _compute_loss(self, x: TensorDict) -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
-		# intramodal (left-left and right-right) and "intermodal" binocular losses
-		metrics_keys = {}
-		metrics_losses = {}
-
-		h = x["embedding"]
-
-		for branch, keys in self.BRANCH_KEYS.items():
-			if keys[0] in h.keys() and keys[1] in h.keys():
-				metrics_losses[branch] = self.loss(h[keys[0]], h[keys[1]])
-				metrics_keys[branch] = keys
-		
-		metrics = self._compute_metrics(x, keys=metrics_keys)
-
-		metrics.update(metrics_losses)
-
-		loss = 0
-		for branch, _l in metrics_losses.items():
-			loss += self.W[branch] * _l / len(metrics_losses)
-
-		# combine with weights; mirror averaging used by LitVisPPC_SimCLR_TT
-		return loss, metrics
-	
 
 class LitVisPPC_Diff_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 	"""
