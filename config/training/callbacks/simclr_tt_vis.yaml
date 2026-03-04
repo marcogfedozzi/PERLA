@@ -3,7 +3,8 @@ defaults:
   - lr_monitor
   - checkpoint
   - progressbar
-  - logpacmap
-  - loginputvideo
+#  - logpacmap
+#  - loginputvideo
+  - logcsmetrics
   - logsimilarity
   - _self_

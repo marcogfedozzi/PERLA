@@ -7,11 +7,13 @@ embedding_size: ${embedding_size}
 hidden_channels: [16,32,64]
 
 activation_fn: null
+normalization: null
+dropout: null
 
 conv_block:
   - _target_: babybotreprise.training.nets.ResBlock
     _partial_: True
-    stride: 3
+    stride: 2
     padding_mode: reflect
     activation_fn: ${activation_fn}
     normalization:

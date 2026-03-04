@@ -1,0 +1,3 @@
+log_csmetrics_callback:
+  _target_: babybotreprise.training.callbacks.LogSimilarityMetricsCallback
+  every_n_epochs: 10

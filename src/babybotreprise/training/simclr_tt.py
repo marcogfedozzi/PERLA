@@ -558,6 +558,7 @@ class _Lit_SimCLR_TT(_LightningModule):
 
 		out = {f"features_{key[1:]}": batch[("embedding", key)].detach().cpu() for key in batch[("embedding",)].keys() if key[0] == "h"}
 		out.update({f"projection_{key[1:]}": batch[("embedding", key)].detach().cpu() for key in batch[("embedding",)].keys() if key[0] == "z"})
+		out.update({"trajectory": batch[("index","buffer_ids")].detach().cpu(), "index": batch[("index","index")].detach().cpu()})
 		out.update({"loss": loss})
 		
 		return out
@@ -737,66 +738,13 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
 				metrics_losses[branch] = self.loss(h[keys[0]], h[keys[1]])
 				metrics_keys[branch] = keys
 		
-		metrics = self._compute_metrics(x, keys=metrics_keys)
-
-		metrics.update(metrics_losses)
-
 		loss = 0
 		for branch, _l in metrics_losses.items():
 			loss += self.W[branch] * _l / len(metrics_losses)
 
 		# combine with weights; mirror averaging used by LitVisPPC_SimCLR_TT
-		return loss, metrics
+		return loss, metrics_losses
 
-	
-	def _compute_metrics(self, x: TensorDict,
-						 keys: Dict[str, Tuple[str, str]]) -> Dict[str, torch.Tensor]:
-		def _cs_stats(a_q: torch.Tensor, a_k: torch.Tensor):
-			"""Lightweight per-component stats.
-
-			To avoid expensive global reductions every validation step we keep only
-			simple aggregated statistics and the fraction of "weak" anchors.
-			"""
-			z = torch.cat((a_q.detach(), a_k.detach()), dim=0)
-			sim = F.cosine_similarity(z[:, None], z[None, :], dim=-1)
-
-			# positives/negatives as used by the loss; reshape to per-anchor rows
-			pos = self.loss._get_positive_samples(sim).reshape(self.loss.N, -1)
-			mask = self.loss._get_dynamic_negative_mask(traj_ids=x[("index", "buffer_ids")], time_indices=x[("index", "index")])
-			neg = self.loss._get_negative_samples(sim, mask).reshape(self.loss.N, -1)
-
-			neg = neg[torch.isfinite(neg)] # filter out -inf values corresponding to invalid negatives, which would mess up the stats
-
-			# flattened aggregates (cheap)
-			pos_flat = pos.reshape(-1)
-			neg_flat = neg.reshape(-1)
-
-			# per-anchor median (used to detect anchors with consistently weak positives)
-			pos_per_median = pos.median(dim=1).values
-
-			# fraction of anchors whose median positive similarity is below threshold
-			weak_thresh = 0.1
-			pos_weak_frac = float((pos_per_median < weak_thresh).float().mean().item())
-
-			return {
-				"pos_cs_mean": float(pos_flat.mean().item()),
-				"neg_cs_mean": float(neg_flat.mean().item()),
-				"pos_cs_std": float(pos_flat.std().item()),
-
-				"neg_cs_std": float(neg_flat.std().item()),
-				# fraction of anchors with weak positives (new lightweight metric)
-				"pos_weak_frac": pos_weak_frac,
-			}
-
-
-		metrics = {}
-		for key, t in keys.items():
-			_m = _cs_stats(x[("embedding", t[0])], x[("embedding", t[1])])
-			metrics.update({f"{key}_{k}": v for k, v in _m.items()})
-
-	
-		return metrics
-			
 	
 class LitVis_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 	BRANCH_KEYS = {"vis": ("zq","zk")}

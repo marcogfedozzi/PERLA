@@ -12,9 +12,6 @@ def _make_conv_blocks(channels: List[int], activation_fn: nn.Module,
         
         layers = []
 
-        normalization = normalization if normalization is not None else nn.Identity
-        dropout = dropout if dropout is not None else nn.Identity
-
         try: 
             len(conv_block)
         except:
@@ -142,7 +139,6 @@ class ResBlock(nn.Module):
         self.final_act = activation_fn()
 
     def forward(self, x):
-        
         # Main Branch
         out = self.conv1(x)
         out = self.gn1(out)
@@ -159,7 +155,6 @@ class ResBlock(nn.Module):
         
         # Final Activation
         out = self.final_act(out)
-        
         return out
     
 

@@ -12,6 +12,7 @@ from typing import Dict, Tuple, List, Optional
 from lightning.pytorch.utilities import rank_zero_only
 import PIL
 from babybotreprise.training.utils import _LightningModule
+from babybotreprise.training.simclr_tt import _Lit_SimCLR_TT_Twin
 import logging
 from PIL import Image, ImageDraw, ImageFont
 import torch.nn.functional as F
@@ -459,4 +460,107 @@ class LogSimilarityMatrixCallback(pl.Callback):
 
 			trainer.logger.log_image(f"sim/{pair[0]}_{pair[1]}",[PIL.Image.frombytes('RGBA', fig.canvas.get_width_height(),
 				fig.canvas.buffer_rgba()),], step=trainer.global_step)
+
+class LogSimilarityMetricsCallback(pl.Callback):
+	def __init__(self, every_n_epochs: int = 1):
 		
+		self.every_n_epochs = every_n_epochs
+		self._last_logged_epoch = {k: 0 for k in ("train", "val")}
+
+		self.batch_to_log = {k: None for k in ("train", "val")}
+
+	@classmethod
+	def _cs_stats(cls, a_q: torch.Tensor, a_k: torch.Tensor, traj_ids: torch.Tensor, time_indices: torch.Tensor, module: _Lit_SimCLR_TT_Twin):
+			"""Lightweight per-component stats.
+
+			To avoid expensive global reductions every validation step we keep only
+			simple aggregated statistics and the fraction of "weak" anchors.
+			"""
+			z = torch.cat((a_q.detach(), a_k.detach()), dim=0)
+			sim = F.cosine_similarity(z[:, None], z[None, :], dim=-1)
+
+			# positives/negatives as used by the loss; reshape to per-anchor rows
+			pos = module.loss._get_positive_samples(sim).reshape(module.loss.N, -1)
+			mask = module.loss._get_dynamic_negative_mask(traj_ids, time_indices)
+			neg = module.loss._get_negative_samples(sim, mask).reshape(module.loss.N, -1)
+
+			neg = neg[torch.isfinite(neg)] # filter out -inf values corresponding to invalid negatives, which would mess up the stats
+
+			# flattened aggregates (cheap)
+			pos_flat = pos.reshape(-1)
+			neg_flat = neg.reshape(-1)
+
+			# per-anchor median (used to detect anchors with consistently weak positives)
+			pos_per_median = pos.median(dim=1).values
+
+			# fraction of anchors whose median positive similarity is below threshold
+			weak_thresh = 0.1
+			pos_weak_frac = float((pos_per_median < weak_thresh).float().mean().item())
+
+			return {
+				"pos_cs_mean": float(pos_flat.mean().item()),
+				"neg_cs_mean": float(neg_flat.mean().item()),
+				"pos_cs_std": float(pos_flat.std().item()),
+
+				"neg_cs_std": float(neg_flat.std().item()),
+				# fraction of anchors with weak positives (new lightweight metric)
+				"pos_weak_frac": pos_weak_frac,
+			}
+
+
+	def _compute_metrics(self, x, keys, module):
+		metrics = {}
+		for key, t in keys.items():
+			_m = self._cs_stats(x[("embedding", t[0])], x[("embedding", t[1])], x[("index","buffer_ids")], x[("index","index")],module)
+			metrics.update({f"{key}_{k}": v for k, v in _m.items()})
+
+		return metrics
+	
+
+	def on_x_batch_end(self, trainer, pl_module: _Lit_SimCLR_TT_Twin, outputs, batch: TensorDict, batch_idx, dataloader_idx = 0, stage: str = ""):
+		if batch_idx != 1:
+			return  # only log from the first batch to avoid OOM
+		
+		self.batch_to_log[stage] = batch.detach().cpu()
+
+	def on_x_epoch_start(self, trainer, pl_module, stage):
+		self.batch_to_log[stage] = None
+
+
+	def on_x_epoch_end(self, trainer, pl_module: _Lit_SimCLR_TT_Twin, stage: str):
+		
+		if trainer.current_epoch - self._last_logged_epoch[stage] < self.every_n_epochs or self.batch_to_log[stage] is None:
+			return
+
+		self._last_logged_epoch[stage] = trainer.current_epoch
+		metrics_keys = {}
+
+		h = self.batch_to_log[stage]["embedding"]
+		
+		for branch, keys in pl_module.BRANCH_KEYS.items():
+			if keys[0] in h.keys() and keys[1] in h.keys():
+				metrics_keys[branch] = keys
+		
+		metrics = self._compute_metrics(self.batch_to_log[stage], keys=metrics_keys, module=pl_module)
+		
+		trainer.logger.log_metrics({f'{stage}_loss/{out_k if isinstance(out_k, str) else "/".join(out_k)}': l for out_k ,l in metrics.items()}, trainer.global_step)
+
+	
+	def on_validation_epoch_end(self, trainer, pl_module):
+		return self.on_x_epoch_end(trainer, pl_module, "val")
+	
+	def on_validation_batch_end(self, trainer, pl_module, outputs, batch, batch_idx, dataloader_idx = 0):
+		return self.on_x_batch_end(trainer, pl_module, outputs, batch, batch_idx, dataloader_idx, "val")
+	
+	def on_validation_epoch_start(self, trainer, pl_module):
+		return self.on_x_epoch_start(trainer, pl_module, "val")
+	
+	
+	def on_train_epoch_end(self, trainer, pl_module):
+		return self.on_x_epoch_end(trainer, pl_module, "train")
+	
+	def on_train_batch_end(self, trainer, pl_module, outputs, batch, batch_idx, dataloader_idx = 0):
+		return self.on_x_batch_end(trainer, pl_module, outputs, batch, batch_idx, dataloader_idx, "train")
+	
+	def on_train_epoch_start(self, trainer, pl_module):
+		return self.on_x_epoch_start(trainer, pl_module, "train")

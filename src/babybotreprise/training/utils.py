@@ -203,7 +203,6 @@ class _LightningModule(pl.LightningModule):
 	#def _step(self, batch: TensorDict, batch_idx: int, stage: str) -> Dict[str, torch.Tensor]:
 		"""Generic step for training, validation and testing."""
 
-		#opts = self.optimizers() if stage == "train" else None
 		batch = self(batch)
 		loss, loss_dict = self._compute_loss(batch)
 		_maybe_optim(loss)
