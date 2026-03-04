@@ -5,6 +5,7 @@ defaults:
 
   - select/visonly@_here_
   - imgaug/totensorimage@_here_
+  - imgaug/norm@_here_
   - imgaug/colorjitter_opt@_here_
   - imgaug/blur@_here_
   - double2float/visonly@_here_

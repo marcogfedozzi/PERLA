@@ -51,13 +51,108 @@ def concat_all_gather(tensor):
 
 	return torch.cat(tensors_gather, dim=0)
 
-class _LossModule(nn.Module):
-	def __init__(self, temperature: float):
+class _Contrastive_Loss(nn.Module):
+	def __init__(self, temperature: float, batch_size: int, num_heads: int = 1, ignore_radius: int = 1):
 		super().__init__()
 
 		self.T = temperature
+		
+		self.batch_size = batch_size
+		self.num_heads = num_heads # How many heads we are expecting, allows computing the mask just once
+		self.ignore_radius = ignore_radius
 
-class MultiHeadSimCLR_TT_Loss(_LossModule):
+		
+		self._pick_negatives = lambda x: x
+		self.structural_negative_mask = self.mask_correlated_samples(batch_size)
+
+		self.N = 2 * self.num_heads * self.batch_size
+		self.positive_samples_mask = self.structural_negative_mask.logical_not().fill_diagonal_(0)
+
+		self.structural_negative_mask = self.mask_correlated_samples(batch_size)
+
+		
+	def mask_correlated_samples(self, batch_size):
+		"""
+		mask_correlated_samples takes the int batch_size
+		and returns an torch tensor of size [num_heads*2*batchsize, num_heads*2*batchsize]
+		which masks the entries that are the same image or
+		the corresponding positive contrast
+		"""
+		total_size = self.num_heads * 2 * batch_size
+		mask = torch.ones(total_size, total_size, dtype=torch.bool)
+		mask.fill_diagonal_(0)
+
+		# fill off-diagonals corresponding to positive samples
+		# This fills the diagonals of each block in the diagonal of the
+		# block matrix, with each block of size 2*batch_size x 2*batch_size 
+		for head_idx in range(self.num_heads):
+			head_offset = head_idx * 2 * batch_size
+			for i in range(batch_size):
+				mask[head_offset + i, head_offset + batch_size + i] = 0
+				mask[head_offset + batch_size + i, head_offset + i] = 0
+
+			# cross-head positives
+			for other_head_idx in range(head_idx, self.num_heads):
+				if other_head_idx == head_idx:
+					continue
+				other_head_offset = other_head_idx * 2 * batch_size
+				for i in range(batch_size):
+					# x^i with x^j for i!=j
+					mask[head_offset + i, other_head_offset + i] = 0
+					mask[other_head_offset + i, head_offset + i] = 0
+					# x^i_k with x^j_k for i!=j
+					mask[head_offset + batch_size + i, other_head_offset + batch_size + i] = 0
+					mask[other_head_offset + batch_size + i, head_offset + batch_size + i] = 0
+
+		return mask
+
+	def _get_positive_samples(self, sim):
+		return sim[self.positive_samples_mask].reshape(self.N, -1)
+	
+	def _get_negative_samples(self, sim, dynamic_valid_mask):
+		# 1. Start with a clone of the similarity matrix
+		sim_copy = sim.clone()
+		
+		# 2. Set "Invalid" negatives (Bad Neighbors) to -infinity
+		# dynamic_valid_mask is True for "Good Negatives". 
+		# So ~dynamic_valid_mask includes "Bad Neighbors" AND "Positives" AND "Self".
+		# We set all of them to -inf temporarily.
+		sim_copy[~dynamic_valid_mask] = -float('inf')
+
+		# 3. Extract based on Structural Mask ONLY
+		# This ensures every row has the same number of columns (N, Total-2).
+		# Some of these values will be real similarities, others will be -inf.
+		negative_samples = sim_copy[self.structural_negative_mask].reshape(self.N, -1)
+		
+		# 4. Pick N random samples
+		# _pick_negatives sorts and picks. Since -inf is the smallest possible number,
+		# the sorting will push the "Bad Neighbors" to the end of the list.
+		# As long as num_negatives <= (Total - Max_Neighbors), we will only pick valid ones.
+		return self._pick_negatives(negative_samples)
+	
+	def _get_dynamic_negative_mask(self, traj_ids, time_indices):
+		# --- Dynamic Mask --- #
+		traj_expanded = traj_ids.repeat(self.num_heads * 2)
+		time_expanded = time_indices.repeat(self.num_heads * 2)
+		
+		traj_diff = traj_expanded[:, None] != traj_expanded[None, :] 
+		time_diff = (time_expanded[:, None] - time_expanded[None, :]).abs()
+		
+		is_same_traj = ~traj_diff
+		
+		if self.ignore_radius < 0:
+			# Ignore ALL samples from same trajectory (infinite radius)
+			is_bad_neighbor = is_same_traj
+		else:
+			# Ignore samples from same trajectory within radius
+			is_close_time = time_diff <= self.ignore_radius
+			is_bad_neighbor = is_same_traj & is_close_time
+
+		negative_mask = self.structural_negative_mask.to(traj_ids.device) & (~is_bad_neighbor.to(traj_ids.device))
+		return negative_mask
+	
+
+class MultiHeadSimCLR_TT_Loss(_Contrastive_Loss):
 	"""A loss designed to function like a SimCLR loss, but adapted to multiple heads.
 	Notice that each head is expected to have two entries, x and x_k. 
 	By default, positive pairs are:
@@ -89,14 +184,10 @@ class MultiHeadSimCLR_TT_Loss(_LossModule):
 				- If < 0: ALL observations from the same trajectory (except the anchor itself)
 				  are IGNORED.
 		"""
-		super().__init__(temperature)
+		super().__init__(temperature, batch_size, num_heads, ignore_radius)
 
-
-		self.batch_size = batch_size
 		self.is_bidirectional = is_bidirectional
-		self.num_heads = num_heads # How many heads we are expecting, allows computing the mask just once
 		self.num_negatives = num_negatives
-		self.ignore_radius = ignore_radius
 
 		self.sim_func = lambda x: F.cosine_similarity(x[:, None], x[None, :], dim=-1)
 
@@ -144,86 +235,6 @@ class MultiHeadSimCLR_TT_Loss(_LossModule):
 		values, _ = torch.topk(negative_samples, k=num_negatives, dim=1, largest=True, sorted=False)
 		
 		return values
-
-	def mask_correlated_samples(self, batch_size):
-		"""
-		mask_correlated_samples takes the int batch_size
-		and returns an torch tensor of size [num_heads*2*batchsize, num_heads*2*batchsize]
-		which masks the entries that are the same image or
-		the corresponding positive contrast
-		"""
-		total_size = self.num_heads * 2 * batch_size
-		mask = torch.ones(total_size, total_size, dtype=torch.bool)
-		mask.fill_diagonal_(0)
-
-		# fill off-diagonals corresponding to positive samples
-		# This fills the diagonals of each block in the diagonal of the
-		# block matrix, with each block of size 2*batch_size x 2*batch_size 
-		for head_idx in range(self.num_heads):
-			head_offset = head_idx * 2 * batch_size
-			for i in range(batch_size):
-				mask[head_offset + i, head_offset + batch_size + i] = 0
-				mask[head_offset + batch_size + i, head_offset + i] = 0
-
-			# cross-head positives
-			for other_head_idx in range(head_idx, self.num_heads):
-				if other_head_idx == head_idx:
-					continue
-				other_head_offset = other_head_idx * 2 * batch_size
-				for i in range(batch_size):
-					# x^i with x^j for i!=j
-					mask[head_offset + i, other_head_offset + i] = 0
-					mask[other_head_offset + i, head_offset + i] = 0
-					# x^i_k with x^j_k for i!=j
-					mask[head_offset + batch_size + i, other_head_offset + batch_size + i] = 0
-					mask[other_head_offset + batch_size + i, head_offset + batch_size + i] = 0
-
-		return mask
-	
-	def _get_positive_samples(self, sim):
-		return sim[self.positive_samples_mask].reshape(self.N, -1)
-	
-	def _get_negative_samples(self, sim, dynamic_valid_mask):
-		# 1. Start with a clone of the similarity matrix
-		sim_copy = sim.clone()
-		
-		# 2. Set "Invalid" negatives (Bad Neighbors) to -infinity
-		# dynamic_valid_mask is True for "Good Negatives". 
-		# So ~dynamic_valid_mask includes "Bad Neighbors" AND "Positives" AND "Self".
-		# We set all of them to -inf temporarily.
-		sim_copy[~dynamic_valid_mask] = -float('inf')
-
-		# 3. Extract based on Structural Mask ONLY
-		# This ensures every row has the same number of columns (N, Total-2).
-		# Some of these values will be real similarities, others will be -inf.
-		negative_samples = sim_copy[self.structural_negative_mask].reshape(self.N, -1)
-		
-		# 4. Pick N random samples
-		# _pick_negatives sorts and picks. Since -inf is the smallest possible number,
-		# the sorting will push the "Bad Neighbors" to the end of the list.
-		# As long as num_negatives <= (Total - Max_Neighbors), we will only pick valid ones.
-		return self._pick_negatives(negative_samples)
-	
-	def _get_dynamic_negative_mask(self, traj_ids, time_indices):
-		# --- Dynamic Mask --- #
-		traj_expanded = traj_ids.repeat(self.num_heads * 2)
-		time_expanded = time_indices.repeat(self.num_heads * 2)
-		
-		traj_diff = traj_expanded[:, None] != traj_expanded[None, :] 
-		time_diff = (time_expanded[:, None] - time_expanded[None, :]).abs()
-		
-		is_same_traj = ~traj_diff
-		
-		if self.ignore_radius < 0:
-			# Ignore ALL samples from same trajectory (infinite radius)
-			is_bad_neighbor = is_same_traj
-		else:
-			# Ignore samples from same trajectory within radius
-			is_close_time = time_diff <= self.ignore_radius
-			is_bad_neighbor = is_same_traj & is_close_time
-
-		negative_mask = self.structural_negative_mask.to(traj_ids.device) & (~is_bad_neighbor.to(traj_ids.device))
-		return negative_mask
 	
 	def forward(self, *args: Tuple[torch.Tensor],
 				traj_ids: Optional[torch.Tensor] = None, 
@@ -267,12 +278,12 @@ class SimCLR_TT_Loss(MultiHeadSimCLR_TT_Loss):
 		super().__init__(batch_size=batch_size, temperature=temperature, num_negatives=num_negatives,
 						 is_bidirectional=is_bidirectional, num_heads=1, ignore_radius=ignore_radius)
 	
-class MoCo_TT_Loss(_LossModule):
+class MoCo_TT_Loss(_Contrastive_Loss):
 	"""https://github.com/facebookresearch/moco/blob/main/moco/builder.py"""
 
-	def __init__(self, embedding_size, temperature, queue_size: int = 65536):
+	def __init__(self, batch_size, embedding_size, temperature, queue_size: int = 65536):
 
-		super().__init__(temperature)
+		super().__init__(temperature, batch_size)
 
 		self.criterion = nn.CrossEntropyLoss(reduction="mean")
 
@@ -315,12 +326,19 @@ class MoCo_TT_Loss(_LossModule):
 		# compute logits
 		# Einstein sum is more intuitive
 		# positive logits: Nx1
+
+		x_q = F.normalize(x_q, dim=1)
+		x_k = F.normalize(x_k, dim=1)
+		buf = self.queue.detach().clone()
+
 		l_pos = torch.einsum("nc,nc->n", [x_q, x_k]).unsqueeze(-1)
 		# negative logits: NxK
-		l_neg = torch.einsum("nc,ck->nk", [x_q, self.queue.detach().clone()])
+		l_neg = torch.einsum("nc,ck->nk", [x_q, buf])
 
 		# logits: Nx(1+K)
 		logits = torch.cat([l_pos, l_neg], dim=1)
+
+		
 
 		# apply temperature
 		logits /= self.T
@@ -336,7 +354,7 @@ class MoCo_TT_Loss(_LossModule):
 
 class _Lit_SimCLR_TT(_LightningModule):
 	def __init__(self, 
-				 loss: _LossModule,
+				 loss: _Contrastive_Loss,
 				 lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR],
 				 optimizer: Type[torch.optim.Optimizer],
 				 projector_optimizer: Type[torch.optim.Optimizer] = None,
@@ -621,7 +639,7 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
 	BRANCH_KEYS = {}
 	
 	def __init__(self, 
-			loss: _LossModule,
+			loss: _Contrastive_Loss,
 			lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR],
 			optimizer: Type[torch.optim.Optimizer],
 			detach_k_net: bool = False,
@@ -786,7 +804,7 @@ class LitVis_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 	def __init__(self, 
 				 vis_encoder: nn.Module,
 				 projector: nn.Module,
-				 loss: _LossModule,
+				 loss: _Contrastive_Loss,
 				 lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR],
 				 optimizer: Type[torch.optim.Optimizer], 
 				 detach_k_net: bool = False,
@@ -811,7 +829,7 @@ class LitPPC_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 	def __init__(self,
 				 ppc_encoder: nn.Module,
 				 projector: nn.Module,
-				 loss: _LossModule,
+				 loss: _Contrastive_Loss,
 				 lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR],
 				 optimizer: Type[torch.optim.Optimizer], 
 				 detach_k_net: bool = False,
@@ -852,7 +870,7 @@ class LitVisPPC_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 	MUL_KEYS = ["inter", "inter_next"]
 
 	def __init__(self, 
-				loss: _LossModule, 
+				loss: _Contrastive_Loss, 
 				lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR], 
 				optimizer: Type[torch.optim.Optimizer], 
 				vis_encoder: nn.Module,
@@ -936,7 +954,7 @@ class LitVisBinocular_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 	BINO_KEYS = ["inter", "inter_next"]
 
 	def __init__(self,
-			 loss: _LossModule,
+			 loss: _Contrastive_Loss,
 			 lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR],
 			 optimizer: Type[torch.optim.Optimizer],
 			 left_vis_encoder: nn.Module,
@@ -1004,7 +1022,7 @@ class LitVisPPC_Diff_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 	"""
 	
 	def __init__(self, 
-				loss: _LossModule, 
+				loss: _Contrastive_Loss, 
 				lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR], 
 				optimizer: Type[torch.optim.Optimizer], 
 				vis_encoder: nn.Module,
@@ -1127,7 +1145,7 @@ class LitVis_SimCLR_TT_EMA(_Lit_SimCLR_TT):
 	def __init__(self, 
 				 vis_encoder: nn.Module,
 				 projector: nn.Module,
-				 loss: _LossModule,
+				 loss: _Contrastive_Loss,
 				 optimizer: Type[torch.optim.Optimizer], 
 				 lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR], 
 				 ema_decay: float = 0.999,

@@ -2,7 +2,7 @@
 
 defaults:
   - /module: simclr_tt_vis
-  - /transforms: simclr_tt_vis
+  - /transforms: simclr_tt_vis_aug
   - /callbacks: simclr_tt_vis
 
 dominant_eye: left

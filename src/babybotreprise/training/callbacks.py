@@ -14,6 +14,8 @@ import PIL
 from babybotreprise.training.utils import _LightningModule
 import logging
 from PIL import Image, ImageDraw, ImageFont
+import torch.nn.functional as F
+
 
 
 
@@ -443,7 +445,7 @@ class LogSimilarityMatrixCallback(pl.Callback):
 			feat_1 = self.features[pair[0]]
 			feat_2 = self.features[pair[1]]
 
-			z = torch.cat([feat_1, feat_2], dim=0)
+			z = F.normalize(torch.cat([feat_1, feat_2], dim=0), dim=1)
 			if self.M is not None and z.shape[0] > 2*self.M:
 				sim = torch.nn.functional.cosine_similarity(z[:self.M, None], z[None, :self.M], dim=-1).numpy()
 			else:
