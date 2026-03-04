@@ -23,19 +23,25 @@ def _make_conv_blocks(channels: List[int], activation_fn: nn.Module,
         for cin, cout in zip(channels[:-1], channels[1:]):
             c = cin
             for conv in conv_block:
-                try:
-                    _n = normalization(num_channels=cout)
-                except ValueError: # Handle the case with channels non divisible by num_groups
-                    _n = normalization(num_groups=cout, num_channels=cout)
-                
-                _d = dropout()
+                block = []
+                block.append(conv(c, cout))
 
-                layers += [
-                    conv(c, cout),
-                    _d,
-                    _n,
-                    activation_fn(),
-                ]
+                if normalization is not None:
+                    try:
+                        _n = normalization(num_channels=cout)
+                    except ValueError: # Handle the case with channels non divisible by num_groups
+                        _n = normalization(num_groups=cout, num_channels=cout)
+
+                    block.append(_n)
+                
+                if dropout is not None:
+                    block.append(dropout())
+                
+                if activation_fn is not None:
+                    block.append(activation_fn())
+
+                layers += block
+
                 c = cout # all conv layers except for the first one in this block have cin = cout
         if skip_last_norm:
             layers.pop(-2)
@@ -58,6 +64,8 @@ def _make_linear_blocks(channels: List[int], activation_fn: nn.Module,
         ]
 
     return layers
+
+
 
 class VisionEncoder(nn.Module):
     def __init__(self, 
@@ -86,9 +94,73 @@ class VisionEncoder(nn.Module):
         for layer in self.layers:
             x = layer(x)
             
-
         return x
         # return self.layers(x)
+        
+        
+class ResBlock(nn.Module):
+    def __init__(self, in_channels, out_channels, stride=1, padding_mode="zeros",
+                      normalization: Type[nn.Module] = nn.Identity,
+                      activation_fn: nn.Module = nn.ReLU):
+        super().__init__()
+        
+        # --- Main Branch ---
+        # 1. First Conv (handles the stride/downsampling if needed)
+        self.conv1 = nn.Conv2d(in_channels, out_channels, kernel_size=3, 
+                               stride=stride, padding=1, bias=False, padding_mode=padding_mode)
+        def _make_norm():
+            try:
+                norm = normalization(num_channels=out_channels)
+            except ValueError: # Handle the case with channels non divisible by num_groups
+                norm = normalization(num_groups=out_channels, num_channels=out_channels)
+            return norm
+
+        self.gn1 = _make_norm()
+       
+        self.act1 = activation_fn()
+        
+        # 2. Second Conv (always stride 1, refined processing)
+        self.conv2 = nn.Conv2d(out_channels, out_channels, kernel_size=3, 
+                               stride=1, padding=1, bias=False, padding_mode=padding_mode)
+        self.gn2 = _make_norm()
+        
+        # Note: No activation here yet! We add, THEN activate.
+        
+        # --- Skip Connection (The Downsampler) ---
+        self.downsample = lambda x: x
+        
+        # We need a projection if:
+        # 1. The spatial dimensions change (stride != 1)
+        # 2. The channel dimensions change (in != out)
+        if stride != 1 or in_channels != out_channels:
+            self.downsample = nn.Sequential(
+                nn.Conv2d(in_channels, out_channels, kernel_size=1, 
+                          stride=stride, bias=False, padding_mode=padding_mode),
+                _make_norm()
+            )
+
+        self.final_act = activation_fn()
+
+    def forward(self, x):
+        
+        # Main Branch
+        out = self.conv1(x)
+        out = self.gn1(out)
+        out = self.act1(out)
+        
+        out = self.conv2(out)
+        out = self.gn2(out)
+        
+        # Skip Connection
+        identity = self.downsample(x)
+            
+        # Element-wise Addition
+        out += identity
+        
+        # Final Activation
+        out = self.final_act(out)
+        
+        return out
     
 
 class VisionDecoder(nn.Module):
