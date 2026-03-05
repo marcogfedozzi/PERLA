@@ -5,6 +5,7 @@ from tensordict.nn import TensorDictModule
 import lightning.pytorch as pl
 
 import numpy as np
+from numpy.typing import NDArray
 import cv2 as cv
 from functools import partial
 import matplotlib.pyplot as plt
@@ -92,6 +93,19 @@ class LogGeneratedVideoCallback(pl.Callback):
 		image_sets = {ref: {} for ref in self._to_log}
 		image_sets.update({"uw_"+ref: {} for ref in self._to_log})
 
+		w_max = 0
+		h_max = 0
+		N_max = 0
+
+		def _check_max(img, N_max, h_max, w_max):
+			
+			N, C, H, W = img.shape
+			h_max = H if H > h_max else h_max
+			w_max = W if W > w_max else w_max
+			N_max = N if N > N_max else N_max
+
+			return N_max, h_max, w_max
+
 		with torch.no_grad():
 			input_td = pl_module(input_td)
 
@@ -108,10 +122,12 @@ class LogGeneratedVideoCallback(pl.Callback):
 					_img = _images * self.scale[(ref,k)] + self.loc[(ref,k)]
 					_img = self._to_img(_img)
 					image_sets[ref][k] = _img
+					N_max, h_max, w_max = _check_max(_img, N_max, h_max, w_max)
 
 					if self.unwrap_images:
-							image_sets["uw_"+ref][k] = self.unwrap_lp(_img)
-
+						_uw_img = self.unwrap_lp(_img)
+						image_sets["uw_"+ref][k] = _uw_img
+						N_max, h_max, w_max = _check_max(_uw_img, N_max, h_max, w_max)
 		# input_images contains now a list of ordered frames for each key 'k'
 		# where 'k' is something like 'eye_left', 'eye_right', etc.
 		# Now instead of logging them separately we create a new sequence of
@@ -121,7 +137,7 @@ class LogGeneratedVideoCallback(pl.Callback):
 		# Combine images side by side
 		
 		# Normalize images to (T, H, W, 3)
-		def _normalize(imgs: np.ndarray) -> np.ndarray:
+		def _normalize(imgs: NDArray) -> NDArray:
 			arr = imgs
 			if arr.ndim == 3:
 				# (T, H, W) -> (T, 1, H, W)
@@ -129,61 +145,87 @@ class LogGeneratedVideoCallback(pl.Callback):
 			if arr.shape[1] == 1:
 				arr = np.repeat(arr, 3, axis=-1)
 			return arr
+
+		def _pad(img: NDArray, h: int, w: int) -> NDArray:
+			H = h
+			W = w
+			N, C, _h, _w = img.shape
+			if _h == H and _w == W: return img
+			if H < _h or W < _w:
+				raise ValueError("_pad function can only pad images to larger size")
+
+			padded_image = np.ones((N, C, H, W), dtype=img.dtype)
+			if img.dtype == np.uint8:
+				padded_image *= 255
+
+			t = (H - _h) // 2
+			l = (W - w) // 2
+			
+			padded_image[:,:,t:t+_h, l:l+_w] = img
+
+			return padded_image
+
+
 		
+		num_modalities = 0
 		for is_name, i_set in image_sets.items():
 			if not i_set:
 				continue
+			num_modalities += len(i_set)
 
-			# Inspect first image to get sizes
-			sample = next(iter(i_set.values()))
-			sample = _normalize(sample)
-			num_frames, _, h, w = sample.shape
+		num_frames, h, w = N_max, h_max, w_max
 
-			num_modalities = len(i_set)
+		# Create label strip using PIL
+		label_h = max(18, int(0.06 * h))
+		canvas_w = num_modalities * w
+		label_img = Image.new("RGB", (canvas_w, label_h), color=(255, 255, 255))
+		draw = ImageDraw.Draw(label_img)
+		try:
+			font = ImageFont.load_default(size=8)
+		except Exception:
+			font = None
 
-			# Create label strip using PIL
-			label_h = max(18, int(0.06 * h))
-			canvas_w = num_modalities * w
-			label_img = Image.new("RGB", (canvas_w, label_h), color=(255, 255, 255))
-			draw = ImageDraw.Draw(label_img)
-			try:
-				font = ImageFont.load_default()
-			except Exception:
-				font = None
-
-			# Draw each key label centered above its column
-			for idx, key in enumerate(i_set.keys()):
+		# Draw each key label centered above its column
+		idx = 0
+		for is_name, i_set in image_sets.items():
+			for key in i_set.keys():
 				x0 = idx * w
 				xc = x0 + w // 2
 				yc = label_h // 2
-				text = str(key)
+				text = is_name + "_" + str(key)
 				# compute text size
 
 				draw.text([xc,yc], text, fill=(0, 0, 0), font=font, anchor='ms')
+				idx += 1
+			
+		label_arr = np.array(label_img, dtype=np.uint8).transpose(2,0,1)
 
+		# Prepare combined frames with space for label strip
+		combined_frames = np.ones((num_frames, 3, label_h + h, canvas_w), dtype=np.uint8) * 255
 
-			label_arr = np.array(label_img, dtype=np.uint8).transpose(2,0,1)
+		# Fill label strip for every frame
+		combined_frames[:, :, :label_h, :] = label_arr[None]
 
-			# Prepare combined frames with space for label strip
-			combined_frames = np.ones((num_frames, 3, label_h + h, canvas_w), dtype=np.uint8) * 255
-
-			# Fill label strip for every frame
-			combined_frames[:, :, :label_h, :] = label_arr[None]
-
-			# Paste each modality into the combined frames
-			for idx, (key, imgs) in enumerate(i_set.items()):
+		# Paste each modality into the combined frames
+		
+		idx = 0
+		for is_name, i_set in image_sets.items():
+			for key, imgs in i_set.items():
 				imgs = _normalize(imgs)
+				imgs = _pad(imgs, h, w)
 				x0 = idx * w
 				combined_frames[:, :, label_h:label_h + h, x0:x0 + w] = imgs
+				idx += 1
+					
 
-			videos = [combined_frames] # expected T, C H, W
+		videos = [combined_frames] # expected T, C H, W
 
-			trainer.logger.log_video(
-				is_name,
-				videos=videos,
-				step=trainer.global_step, fps=[4,],
-				format=["mp4"],
-			)
+		trainer.logger.log_video(
+			"observation",
+			videos=videos,
+			step=trainer.global_step, fps=[4,],
+			format=["mp4"],
+		)
 				
 					
 	def _to_img(self, imgs):
