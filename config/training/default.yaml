@@ -54,7 +54,7 @@ datamodule:
     fp: null #['w', 's']
     jp: null
     np: null
-    fs: 100
+    fs: null
     tp: e
     sp: null #0.25
     mp: null
@@ -69,6 +69,11 @@ datamodule:
   train_size: 32
   val_size: 16
   test_size: 4
+  seed: ${seed}
+  sample_weights_table:
+    fs:
+      10: 0.9
+      100: 0.1
 
 hydra:
   sweeper:

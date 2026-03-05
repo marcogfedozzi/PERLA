@@ -3,7 +3,8 @@ __all__ = [
 	"make_env",
 	"make_policy",
 	"register_resolvers",
-	"get_scene_name"
+	"get_scene_name",
+	"weight_scene_name"
 ]
 
 import logging
@@ -17,7 +18,7 @@ from babybotreprise.envs import MIMoToysEnv
 from babybotreprise.actors import ReflexivePolicy
 from torchrl.envs import RenameTransform, GymEnv
 
-from typing import List, Tuple, Union
+from typing import List, Tuple, Union, Dict
 import os
 import re
 from functools import partial
@@ -104,7 +105,7 @@ def get_scene_name(is_rand: bool = False,
 				   mc: float | List[float] | None = None, max_ctrl: float | None = None,
 				   mp: str | None = None, mimo_pos: str | None = None,
 				   prefix: str = "scene",
-				   datadir: str = "data"):
+				   datadir: str = "data") -> Tuple[List[str], str]:
 	
 	
 	if fp is None:
@@ -258,6 +259,24 @@ def get_scene_name(is_rand: bool = False,
 	_filt = partial(_multi_filt, filt_list=params_filt, pattern=pattern)
 
 	return sorted(filter(_filt, os.listdir(dirpath))), outname
+
+def weight_scene_name(scene_list: List[str], weights_table: Dict):
+	weights = np.ones(len(scene_list), dtype=np.float32)
+
+	for p_name, p_pairs in weights_table.items():
+		# look for param name and associated value across scene_list
+		for p_value, p_weight in p_pairs.items():
+			expr = re.compile(f".*_{p_name}{p_value}($|_)")
+			
+			for idx, scene_name in enumerate(scene_list):
+				if expr.match(scene_name) is not None:
+					weights[idx] *= p_weight
+
+	weights /= np.sum(weights)
+
+		# if param value is in pair, then multiply
+	return weights
+
 
 class DuplicateFilter:
     """

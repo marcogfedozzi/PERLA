@@ -110,7 +110,9 @@ class LitDataModule(pl.LightningDataModule):
 				train_size: int | None = None,
 				val_size: int | None = None,
 				test_size: int | None = None,
-				permute_scenes: bool = True,):
+				permute_scenes: bool = True,
+				sample_weights_table: Dict = {}, 
+				seed: int = 0):
 		"""
 		Args:
 			scene_params (Dict): Parameters for the scene names.
@@ -142,10 +144,19 @@ class LitDataModule(pl.LightningDataModule):
 		self.scene_names, scene_pattern = bbr.utils.get_scene_name(**scene_params, datadir=self.datapath)
 		self.val_scene_names, val_pattern = bbr.utils.get_scene_name(**val_scene_params, datadir=self.datapath) if val_scene_params is not None else [None, None]
 		self.test_scene_names, test_pattern = bbr.utils.get_scene_name(**test_scene_params, datadir=self.datapath)
+
+		self.scene_weights = bbr.utils.weight_scene_name(self.scene_names, sample_weights_table)
+		self.val_scene_weights = bbr.utils.weight_scene_name(self.val_scene_names, sample_weights_table) if self.val_scene_names is not None else None
+		self.test_scene_weights = bbr.utils.weight_scene_name(self.test_scene_names, sample_weights_table)
 		
 		# Q: are there cons to shuffling the training and validation scenes?
-		self._rng = np.random.default_rng()
+		self._rng = np.random.default_rng(seed)
 		_maybe_shuffle = lambda x: self._rng.permutation(x) if (permute_scenes and x is not None) else x
+
+		def _sample_N_names(scene_names, scene_weights, N):
+			return self._rng.choice(scene_names, N, p=scene_weights)
+		
+		_maybe_sample = _sample_N_names if sample_weights_table else lambda scene_names, _, N: scene_names[:N]
 
 		assert len(self.scene_names) > 0, f"No scene names found for pattern {scene_pattern} in path {self.datapath}"
 		assert self.val_scene_names is None or len(self.val_scene_names) > 0, f"No validation scene names found for pattern {val_pattern} in path {self.datapath}"
@@ -167,7 +178,7 @@ class LitDataModule(pl.LightningDataModule):
 			assert test_size > 0, "max_test_sizes must be positive"
 			assert len(self.test_scene_names) > test_size, f"Not enough test scenes available; got {len(self.test_scene_names)}, requested {test_size}"
 
-			self.test_scene_names = _maybe_shuffle(self.test_scene_names[:test_size])
+			self.test_scene_names = _maybe_shuffle(_maybe_sample(self.test_scene_names, self.test_scene_weights, test_size))
 			logging.debug(f"Using only the first {test_size} test scenes")
 
 		if self.val_scene_names is not None and val_size is not None:
@@ -175,7 +186,7 @@ class LitDataModule(pl.LightningDataModule):
 			assert len(self.val_scene_names) > 0, "No validation scenes available to limit"
 			assert len(self.val_scene_names) > val_size, f"Not enough validation scenes available; got {len(self.val_scene_names)}, requested {val_size}"
 
-			self.val_scene_names = _maybe_shuffle(self.val_scene_names[:val_size])
+			self.val_scene_names = _maybe_shuffle(_maybe_sample(self.val_scene_names, self.val_scene_weights, val_size))
 			logging.debug(f"Using only the first {val_size} validation scenes")
 
 		if train_size is not None:
@@ -185,14 +196,14 @@ class LitDataModule(pl.LightningDataModule):
 				# Val is not specified and will be split from train each epoch
 				#
 				assert len(self.scene_names) > (train_size + val_size), f"Not enough training scenes to limit both training and validation sets; got {len(self.scene_names)}, requested {train_size + val_size}"
-				self.val_scene_names = _maybe_shuffle(self.scene_names[train_size:train_size + val_size])
-				self.scene_names = _maybe_shuffle(self.scene_names[:train_size])
+				self.val_scene_names = _maybe_shuffle(_maybe_sample(self.scene_names[train_size:], self.scene_weights, val_size))
+				self.scene_names = _maybe_shuffle(_maybe_sample(self.scene_names, self.scene_weights, train_size))
 
 				logging.debug(f"Using only the first {train_size} training scenes and {val_size} validation scenes")
 
 			else:
 				assert len(self.scene_names) > train_size, f"Not enough training scenes available; got {len(self.scene_names)}, requested {train_size}"
-				self.scene_names = _maybe_shuffle(self.scene_names[:train_size])
+				self.scene_names = _maybe_shuffle(_maybe_sample(self.scene_names, self.scene_weights, train_size))
 				logging.debug(f"Using only the first {train_size} training scenes")
 
 		logging.debug(f"Train scene pattern {scene_pattern}, Val scene pattern {val_pattern}, Test scene pattern {test_pattern}")
