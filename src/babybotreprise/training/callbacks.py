@@ -22,7 +22,8 @@ import torch.nn.functional as F
 
 
 class LogGeneratedVideoCallback(pl.Callback):
-	def __init__(self, every_n_epochs=1, unwrap_images=True, log_input=True, log_target=False,  log_output=False):
+	def __init__(self, every_n_epochs=1, unwrap_images=True, log_input=True, log_target=False,  log_output=False, 
+							fps=4, max_video_len=500):
 		super().__init__()
 
 		self.input_td_list = None  # Images to reconstruct during training
@@ -32,10 +33,12 @@ class LogGeneratedVideoCallback(pl.Callback):
 
 		self.unwrap_images = unwrap_images
 		self._process_img = self.unwrap_lp if unwrap_images else self._to_img
+		self.max_video_len = max_video_len
 
 		self.loc = 0
 		self.scale = 1
 		self._to_log = []
+		self.fps = fps
 
 		for (ref, to_log) in zip(["input", "target", "output"], [log_input, log_target, log_output]):
 			if to_log:
@@ -85,7 +88,7 @@ class LogGeneratedVideoCallback(pl.Callback):
 		_unsorted_input_td: TensorDict = torch.cat(self.input_td_list)
 		_, indexes = torch.sort(_unsorted_input_td[("index", "index")])
 
-		input_td = _unsorted_input_td[indexes]
+		input_td = _unsorted_input_td[indexes[:self.max_video_len]]
 
 		loc, scale = trainer.datamodule.norm_loc_scale
 		self.loc = self._sanitize_loc_scale(input_td, 0 if not loc else loc)
@@ -223,7 +226,7 @@ class LogGeneratedVideoCallback(pl.Callback):
 		trainer.logger.log_video(
 			"observation",
 			videos=videos,
-			step=trainer.global_step, fps=[4,],
+			step=trainer.global_step, fps=[self.fps,],
 			format=["mp4"],
 		)
 				
