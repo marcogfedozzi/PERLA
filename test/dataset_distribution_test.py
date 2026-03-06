@@ -29,6 +29,10 @@ def main(cfg: DictConfig):
 	datamodule.prepare_data()
 	datamodule.setup("fit")
 
+	print(datamodule.scene_names)
+	
+	#print(datamodule.scene_weights)
+
 	batch_size = torch.prod(torch.tensor(datamodule.batch_size)).item()
 	"""
 	for idx, batch in enumerate(datamodule.train_dataloader(), 0):
@@ -40,7 +44,7 @@ def main(cfg: DictConfig):
 	return
 	"""
 	
-	input_td: tensordict.TensorDict = next(iter(datamodule.train_dataloader()))
+	#input_td: tensordict.TensorDict = next(iter(datamodule.train_dataloader()))
 	
 	#print(len(datamodule.train_dataloader())) # num_trajectories * 3600 (len of a trajectory) / batch_size
 	#print(len(datamodule.val_dataloader()))
@@ -48,15 +52,12 @@ def main(cfg: DictConfig):
 	#print(input_td)
 
 	#t_mean = torch.empty(len(datamodule.train_dataloader()*datamodule.batch_size), dtype=torch.float32)
-	"""
 	seen_instants = [set() for _ in range(len(datamodule.scene_names))]
 	found = False
-	C = 56
+	C = 0 #56
 	hits = np.zeros(((len(datamodule.train_dataloader())+C), len(datamodule.scene_names)), dtype=int)
 	non_hits = np.zeros(((len(datamodule.train_dataloader())+C), len(datamodule.scene_names)), dtype=int)
 	for idx, batch in enumerate(datamodule.train_dataloader(), 0):
-		print(batch[("index", "buffer_ids")])
-		print(batch[("index", "index")])
 		buffer_idxs = batch[("index", "buffer_ids")]
 		
 		if idx == len(datamodule.train_dataloader()) + C:
@@ -67,19 +68,26 @@ def main(cfg: DictConfig):
 			instant_idx = batch[("index", "index")][bidx].item()
 			if instant_idx in seen_instants[scene_idx]:
 				#logging.warning(f"Instant {instant_idx} from scene {datamodule.scene_names[scene_idx]} already seen!")
-				logging.info(f"{idx} - {buffer_idxs[bidx]} - {instant_idx}")
+				#logging.info(f"{idx} - {scene_idx} - {instant_idx}")
 				
 				#found = True
-				hits[idx, buffer_idxs[bidx].item()] += 1
+				hits[idx, scene_idx] += 1
 				
 			else:
-				non_hits[idx, buffer_idxs[bidx].item()] += 1
+				non_hits[idx, scene_idx] += 1
 				seen_instants[scene_idx].add(instant_idx)
+
+		print(f"--- {idx} ---")
+		for sid, sampler in enumerate(datamodule.train_dataloader().sampler):
+			print(f"{sid}-sampler run_out? [{sampler.ran_out}]")
+		
 
 
 	for idx, _s in enumerate(seen_instants):
 		logging.info(f"{idx} - {len(_s)} instants seen | hits: {hits[:, idx]} non-hits: {non_hits[:, idx]}")
 	return
+	"""
+
 	"""
 	
 	def _print_td(td: tensordict.TensorDict, name: str):
@@ -150,8 +158,8 @@ def main(cfg: DictConfig):
 					start_idx = i * (batch_size // num_scenes)
 					end_idx = (i + 1) * (batch_size // num_scenes)
 					_in_scene = _in[start_idx:end_idx]
-					#print(batch[("index", "buffer_ids")][start_idx:end_idx])
-					#print(batch[("index", "index")][start_idx:end_idx])
+					print(batch[("index", "buffer_ids")][start_idx:end_idx])
+					print(batch[("index", "index")][start_idx:end_idx])
 
 					# Here you can compute statistics per scene if needed
 

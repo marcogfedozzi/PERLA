@@ -50,14 +50,6 @@ class LogGeneratedVideoCallback(pl.Callback):
 			val = {(ref,k): val for ref in self._to_log for k in td[ref].keys()}
 		return val
 	
-	@classmethod
-	def _data_stats(cls, td:TensorDict, ref: str, key: str):
-		return [ref,
-			td[(ref,  key)].min().item(),
-			td[(ref,  key)].max().item(),
-			td[(ref,  key)].mean().item(),
-			td[(ref,  key)].std().item()]
-	
 	@rank_zero_only
 	def on_validation_batch_end(self, trainer, pl_module, outputs, batch: TensorDict, batch_idx, dataloader_idx = 0):
 		"""Fill input td with this batch IIF batch_idx is 1

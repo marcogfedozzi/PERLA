@@ -25,7 +25,6 @@ from omegaconf import DictConfig, OmegaConf
 from omegaconf.errors import ConfigAttributeError
 from torchrl.data import LazyMemmapStorage, FlatStorageCheckpointer
 
-
 class WrapperReplayBufferEnsemble(ReplayBufferEnsemble):
 	"""
 	Wrapper for the ReplayBufferEnsemble to use it as a dataloader
@@ -33,7 +32,7 @@ class WrapperReplayBufferEnsemble(ReplayBufferEnsemble):
 	def __init__(self, *args, steps_per_epoch=None, squeeze_ensemble: bool = False, randomize_ensemble: bool = False, **kwargs):
 		super().__init__(*args, **kwargs)
 
-		self.steps_per_epoch = steps_per_epoch if (steps_per_epoch is not None and steps_per_epoch > 0) else floor(len(self.storage._storages[0])*len(self.storage._storages)/self._batch_size)
+		self.steps_per_epoch = steps_per_epoch if (steps_per_epoch is not None and steps_per_epoch > 0) else floor(min([len(s) for s in self.storage._storages])*len(self.storage._storages)/self._batch_size)
 		
 		self.operate_on_batch = lambda x: x
 		if squeeze_ensemble:
@@ -154,7 +153,7 @@ class LitDataModule(pl.LightningDataModule):
 		_maybe_shuffle = lambda x: self._rng.permutation(x) if (permute_scenes and x is not None) else x
 
 		def _sample_N_names(scene_names, scene_weights, N):
-			return self._rng.choice(scene_names, N, p=scene_weights)
+			return self._rng.choice(scene_names, N, p=scene_weights, replace=False)
 		
 		_maybe_sample = _sample_N_names if sample_weights_table else lambda scene_names, _, N: scene_names[:N]
 

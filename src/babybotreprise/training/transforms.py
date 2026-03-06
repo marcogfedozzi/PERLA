@@ -102,6 +102,7 @@ class MultiColorJitter(torchrl.envs.transforms.Transform, ColorJitter):
 		contrast: Union[float, Tuple[float, float]] = 0, 
 		saturation: Union[float, Tuple[float, float]] = 0,
 		hue: Union[float, Tuple[float, float]] = 0,
+		per_key_std: float = 0.0,
 		in_keys = None, out_keys = None, 
 		in_keys_inv = None, out_keys_inv = None,
 	):
@@ -148,23 +149,34 @@ class MultiColorJitter(torchrl.envs.transforms.Transform, ColorJitter):
 
 		self._Nt = len(self.foos)
 
-	def sample_foos(self):
+		self.per_key_std = per_key_std # how much to vary the sampled values for each key
+
+	def sample_foos(self, num_keys=1):
 		ids = torch.randperm(self._Nt)
 		limits 	= self.limits[ids]
 		values 	= torch.empty(self._Nt).uniform_(0, 1).mul_(limits[:, 1] - limits[:, 0]).add_(limits[:, 0])
+		jit_values = torch.randn((num_keys, self._Nt)).mul_(self.per_key_std).add_(values[None, :]).clamp_(limits[None, :, 0], limits[None, :, 1])
+		return ids, jit_values
+	
+	def jitter_value(self, value, limits):
+		"""Add random variability to the sampled value
+		
+		Use to avoid too-strong color consistency across keys.
+		"""
 
-		return ids, values
+		return torch.randn(1).mul_(self.per_key_std).add_(value).clamp_(limits[0], limits[1])
 
 
 	@dispatch(source="in_keys", dest="out_keys")
 	def forward(self, tensordict: TensorDictBase) -> TensorDictBase:
 
-		ids, edit_values = self.sample_foos()
+		ids, edit_values = self.sample_foos(len(self.in_keys))
 		
-		for in_key, out_key in zip(self.in_keys, self.out_keys):
+		for in_key, out_key, values_key in zip(self.in_keys, self.out_keys, edit_values):
 			out = tensordict.get(in_key, None)
+			# randomly update value
 
-			for i, value in zip(ids, edit_values):
+			for i, value in zip(ids, values_key):
 				out = self.foos[i](out, value)
 
 			tensordict.set(out_key, out)
