@@ -59,9 +59,9 @@ datamodule:
     sp: null #0.25
     mp: null
   val_scene_params:
-    seed: ${tuple:160,185}
+    seed: ${tuple:161,185}
   test_scene_params:
-    seed: ${tuple:185,200}
+    seed: ${tuple:186,200}
     jp: null
   datapath:  ${hydra:runtime.cwd}/data
   use_temp_local_datapath: true
