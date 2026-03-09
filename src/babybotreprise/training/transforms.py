@@ -6,7 +6,7 @@ from tensordict import TensorDictBase
 from tensordict.nn import dispatch
 from functools import partial
 import torchvision.transforms.functional as F
-from torchvision.transforms import ColorJitter, GaussianBlur
+from torchvision.transforms import ColorJitter, GaussianBlur, RandomResizedCrop, InterpolationMode
 
 class ExtractProprioTransform(torchrl.envs.transforms.Transform):
 	def __init__(self, out_keys_lengths: List[int],
@@ -216,6 +216,55 @@ class MultiGaussianBlur(torchrl.envs.transforms.Transform):
 			out = F.gaussian_blur(out, self.kernel_size, [sigma, sigma])
 
 			tensordict.set(out_key, out)
+
+		tensordict = tensordict.reshape(td_shape)
+		
+		return tensordict
+
+class MultiRandomResizedCrop(torchrl.envs.transforms.Transform):
+	"""
+	An extension of the [RandomResizedCrop](!https://docs.pytorch.org/vision/main/generated/torchvision.transforms.RandomResizedCrop.html)
+	torchvision transform, that applies the same crop operation to all input keys.
+	"""
+	
+	def __init__(self, 
+		size = None,
+		scale=[0.8, 1.0], ratio=[3.0/4.0, 4.0/3.0], 
+		interpolation=InterpolationMode.BILINEAR, antialias=True,
+		in_keys = None, out_keys = None, 
+		in_keys_inv = None, out_keys_inv = None):
+
+		torchrl.envs.transforms.Transform.__init__(
+			self, in_keys=in_keys, out_keys=out_keys, 
+			in_keys_inv=in_keys_inv, out_keys_inv=out_keys_inv
+		)
+		_size = size if size is not None else 0
+		# Use the size of the input image if none is provided
+
+		# Use component logic instead of multiple inheritance
+		self._RRC = RandomResizedCrop(size=_size, scale=scale, ratio=ratio, 
+			interpolation=interpolation, antialias=antialias)
+		
+
+		self.maybe_get_size = (lambda x: self._RRC.size) if self._RRC.size[0] > 0 else (lambda x: x.shape[-2:]) # assume torch ordering (B,C,H,W)
+
+	
+	@dispatch(source="in_keys", dest="out_keys")
+	def forward(self, tensordict: TensorDictBase) -> TensorDictBase:
+		
+		params = None
+		
+		td_shape = tensordict.batch_size
+
+		tensordict = tensordict.reshape(-1) # if batch_size is 2D (e.g. multiple replay buffers) resized_crop complains
+
+		for in_key, out_key in zip(self.in_keys, self.out_keys):
+
+			out = tensordict.get(in_key, None)
+			if params is None:
+				params = self._RRC.get_params(out, self._RRC.scale, self._RRC.ratio)
+
+			tensordict.set(out_key, F.resized_crop(out, *params, self.maybe_get_size(out), self._RRC.interpolation, antialias=self._RRC.antialias))
 
 		tensordict = tensordict.reshape(td_shape)
 		

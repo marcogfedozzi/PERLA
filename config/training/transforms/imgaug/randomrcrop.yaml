@@ -1,0 +1,17 @@
+random_resized_crop:
+  _target_: babybotreprise.training.transforms.MultiRandomResizedCrop
+  _convert_: partial
+
+  size: null
+  scale: ${tuple:0.8,1.0}
+  ratio: ${tuple:0.9,1.1}
+  interpolation: ${type:torchvision.transforms.InterpolationMode.BILINEAR}
+  antialias: true
+
+  in_keys:
+    - ${tuple:"target","eye_left"}
+    - ${tuple:"target","eye_right"}
+  
+  out_keys:
+    - ${tuple:"target","eye_left"}
+    - ${tuple:"target","eye_right"}
