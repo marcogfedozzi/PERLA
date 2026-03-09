@@ -1,6 +1,6 @@
 # @package _global_
 
 simulation:
-  frame_skip: 10
-  n_steps: 3600 # 3 minutes
+  frame_skip: 10 # 50 ms observation
+  n_steps: 1800 # 90 seconds
   skip: 1

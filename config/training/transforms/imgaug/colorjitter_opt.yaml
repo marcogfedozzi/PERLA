@@ -5,8 +5,8 @@ color_jitter:
   brightness: 0.2
   contrast: [0.5, 1.2] # 0.1 #0.3
   saturation: [0, 1.1] # 0.1 #0.4
-  hue: 0.3 # 0.3 #0.5
-  per_key_std: 0.3
+  hue: 0.2 # 0.3 #0.5
+  per_key_std: 0.05
 
   in_keys:
     - ${tuple:"input","eye_left"}

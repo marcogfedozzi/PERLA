@@ -4,6 +4,7 @@ __all__ = [
 	"make_policy",
 	"register_resolvers",
 	"get_scene_name",
+	"sample_from_subsets",
 	"weight_scene_name"
 ]
 
@@ -18,7 +19,7 @@ from babybotreprise.envs import MIMoToysEnv
 from babybotreprise.actors import ReflexivePolicy
 from torchrl.envs import RenameTransform, GymEnv
 
-from typing import List, Tuple, Union, Dict
+from typing import List, Tuple, Union, Dict, Any
 import os
 import re
 from functools import partial
@@ -276,6 +277,47 @@ def weight_scene_name(scene_list: List[str], weights_table: Dict):
 
 		# if param value is in pair, then multiply
 	return weights
+
+def sample_from_subsets(scene_list: List[str], N: int, weights_table: Dict[Any, Dict ], rng_generator: np.random.Generator):
+	subsets: Dict[str, Dict[str, List[str]]] = {}
+	out = []
+	samples_for_set = {}
+
+	for p_name, p_pairs in weights_table.items():
+		# look for param name and associated value across scene_list
+		subsets[p_name] = {}
+		samples_for_set[p_name] = {}
+		for p_value in p_pairs.keys():
+			expr = re.compile(f".*_{p_name}{p_value}($|_)")
+			subsets[p_name][p_value] = []
+			
+			for scene_name in scene_list:
+				if expr.match(scene_name) is not None:
+					subsets[p_name][p_value].append(scene_name)
+
+	tot_sampled = 0
+	for p_name in subsets.keys():
+		tot_s = np.sum(list(weights_table[p_name].values()))
+		samples_for_set[p_name] = {p_value: int((p_weight * N) // tot_s) for p_value, p_weight in weights_table[p_name].items()}
+		tot_sampled += np.sum(list(samples_for_set[p_name].values()))
+
+	# distribute remaining samples
+	for p_name in subsets.keys():
+		for p_value in subsets[p_name].keys():
+			if tot_sampled >= N:
+				break
+
+			samples_for_set[p_name][p_value] += 1
+			tot_sampled += 1
+	
+	# random sample from each subset
+	for p_name in subsets.keys():
+		for p_value in subsets[p_name].keys():
+			assert len(subsets[p_name][p_value]) >= samples_for_set[p_name][p_value], \
+				f"Needed at least {samples_for_set[p_name][p_value]} for {p_name}_{p_value} but found only {len(subsets[p_name][p_value])}"
+			out += list(rng_generator.choice(subsets[p_name][p_value], samples_for_set[p_name][p_value], replace=False))
+
+	return out
 
 
 class DuplicateFilter:

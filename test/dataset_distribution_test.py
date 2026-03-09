@@ -27,6 +27,22 @@ def main(cfg: DictConfig):
 															   shuffle_scenes=False, randomize_batch_order=False)
 	
 	datamodule.prepare_data()
+
+	# Counts:
+	# Attn
+	
+	count50 = 0
+	count500 = 0
+	for scene_name in datamodule.scene_names:
+		if "_fs10_" in scene_name:
+			count50 += 1
+		elif "_fs100_" in scene_name:
+			count500 += 1
+	
+	print(f"10ms: {count50/len(datamodule.scene_names)} | 100ms: {count500/len(datamodule.scene_names)}")
+
+	return
+
 	datamodule.setup("fit")
 
 	print(datamodule.scene_names)
