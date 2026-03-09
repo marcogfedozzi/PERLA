@@ -43,6 +43,7 @@ plots
 plots_local
 results
 tmp-data
+*.out
 
 ## Visuals ##
 
