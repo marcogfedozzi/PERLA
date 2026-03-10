@@ -7,9 +7,9 @@ then
 		exit 1
 fi
 
-# list all 
-
-DATADIR_ID=0
+# list all
+# DATADIR is empty by default; if the user supplies a number it becomes _<number>
+DATADIR=""
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null 2>&1 && pwd )"
 # default subdirectory name under script_dir/.. (can be overridden via CLI)
 SAVE_SUBDIR="data"
@@ -27,12 +27,12 @@ parse_args() {
                 fi
                 ;;
             -h|--help)
-                echo "Usage: $0 [--save-dir DIR] [DATA_ID]"
+                echo "Usage: $0 [--save-dir DIR] [DATA_NUMBER]"
                 exit 0
                 ;;
             *)
                 if [[ $1 =~ ^[0-9]+$ ]]; then
-                    DATADIR_ID=$1
+                    DATADIR="_$1"
                 fi
                 shift
                 ;;
@@ -44,4 +44,5 @@ parse_args "$@"
 
 SAVE_DIR="$SCRIPT_DIR/../$SAVE_SUBDIR"
 
-rsync -avz "$FRANKLIN_USERNAME@fe01.franklin.iit.local:/fastwork/$FRANKLIN_USERNAME/bbr/data_$DATADIR_ID/"* "$SAVE_DIR/"
+# use either 'data/' or 'data_<N>/' depending on whether DATADIR is empty
+rsync -avz "$FRANKLIN_USERNAME@fe01.franklin.iit.local:/fastwork/$FRANKLIN_USERNAME/bbr/data${DATADIR}/"* "$SAVE_DIR/"

@@ -1,27 +1,13 @@
 defaults:
-  - trainer: default
-  - datamodule: default
-  - module: regression_eef
-  - transforms: eef
-  - callbacks: regression
-  - logger: wandb
+  - default
   - _self_
-  - variants/vision: cartesian # specified to be called in wandb sweep
-  - variants: default # specified to be called in wandb sweep
+  - override variants: default # specified to be called in wandb sweep
+  - override variants/vision: cartesian # specified to be called in wandb sweep
+  - override variants/net: regress_eef
   - override datamodule/scene_params/weights: attn
   - override module/optimizer: adamw
-  - override module/lr_scheduler: cosine_annealing
+  - override module/lr_scheduler: none
   - override hydra/launcher: joblib
-
-loglevel: info
-seed: 42
-compile_model: false
-
-input_eyes_logpolar: true
-target_eyes_logpolar: true
-
-input_eye_suffix:  ${eyes_logpolar:${input_eyes_logpolar}}
-target_eye_suffix: ${eyes_logpolar:${target_eyes_logpolar}}
 
 activation_fn:
   _target_: torch.nn.ReLU
@@ -37,42 +23,14 @@ module:
   project_name: simclr_tt_mono
   embedding_key: ${tuple:embedding,hq}
   load_path: ${hydra:runtime.cwd}/models/${module.project_name}/${module.run_id}/checkpoints/ 
+  ppc_key: qpos
 
 
 trainer:
-  default_root_dir: ${hydra:runtime.cwd}/models/
-  accelerator: gpu
-  devices: -1
-  num_nodes: 1
+  default_root_dir: ${hydra:runtime.cwd}/rgr_models/
   #fast_dev_run: 100
   min_epochs: 100
   max_epochs: 100
-  enable_checkpointing: true
-  check_val_every_n_epoch: 10
-  log_every_n_steps: 25
-
-datamodule:
-  scene_params:
-    prefix: scenelpc
-    is_rand: false
-    seed:  ${tuple:100,170}
-    fp: null #['w', 's']
-    jp: null
-    np: null
-    fs: 10
-    tp: e
-    sp: #0.25
-  val_scene_params:
-    seed: ${tuple:170,185}
-  test_scene_params:
-    seed: ${tuple:185,200}
-    jp: null
-  datapath:  ${hydra:runtime.cwd}/data
-  use_temp_local_datapath: true
-  batch_size: 1024
-  train_size: 32
-  val_size: 16
-  test_size: 4
   
 hydra:
   sweeper:

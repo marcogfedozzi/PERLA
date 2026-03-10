@@ -4,7 +4,7 @@ defaults:
   - rename/visonly@_here_
 
   - select/targets@_here_
-  - imgaug/default@_here_
+  - imgaug/totensorimage@_here_
   - double2float/targets@_here_
   - extract_proprio/v1_all@_here_
 

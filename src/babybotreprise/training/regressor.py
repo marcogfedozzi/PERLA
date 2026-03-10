@@ -10,7 +10,7 @@ from babybotreprise.training.nets import VisionEncoder, VisionDecoder, ProprioEn
 from babybotreprise.training.utils import get_wandb_config, _LightningModule
 from babybotreprise.training.autoencoder import _LitPVAutoencoder
 
-from typing import Type, List, Dict, Tuple
+from typing import Type, List, Dict, Tuple, OrderedDict
 import logging
 import os
 import hydra
@@ -87,31 +87,18 @@ class LitHandXposRegressor(_LightningModule):
             self.out_keys += out_keys
             self.target_keys += in_keys
 
-        layers = []
-
         # NOTE: while I could simply use the autoencoder as a module,
         # and just specify the correct in_keys for the head,
         # that would compute the output for the entire autoencoder,
         # which is not necessary and would be inefficient.
         # Instead here only the modules up until the hidden space are used.
 
-        # Tapullo: TODO, align SimCLR_TT backbone so that q_net is module
-        if backbone.get_submodule("q_net") is not None:
-            _module = backbone.q_net
-        else:
-            _module = backbone.module
+        partial_backbone: TensorDictSequential = backbone.module.select_subsequence(out_keys=[embedding_key,])
 
-        for m in _module:
-            m: TensorDictModule
-            layers.append(m)
-            if embedding_key in m.out_keys:
-                break
+        proj_heads = TensorDictSequential(OrderedDict(heads))
 
-        layers += heads.values()
+        self.module = TensorDictSequential({"backbone": partial_backbone, "head": proj_heads})
 
-        self.module = TensorDictSequential(*layers)
-
-    
     def _find_checkpoint(self, path):
         """Return the full path to the **last** (not the *best*) checkpoint in the given directory."""
 
