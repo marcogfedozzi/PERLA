@@ -309,6 +309,8 @@ def sample_from_subsets(scene_list: List[str], N: int, weights_table: Dict[Any, 
 
 			samples_for_set[p_name][p_value] += 1
 			tot_sampled += 1
+
+	logging.debug(f"Scenes to sample {samples_for_set}")
 	
 	# random sample from each subset
 	for p_name in subsets.keys():

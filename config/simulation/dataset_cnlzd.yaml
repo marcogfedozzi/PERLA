@@ -19,6 +19,7 @@ policy:
         period: 1
         attn_sched:
           dominant_eye: eye_left
+          max_distance: 10.0
 
 logging:
   prefix: scene

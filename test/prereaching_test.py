@@ -124,8 +124,13 @@ def main(cfg: DictConfig):
 	pbar = tqdm(total=cfg.simulation.n_steps, desc="Simulation Progress", unit="step")
 
 	for i in range(cfg.simulation.n_steps):
-
+		#print("---")
 		td_waction = policy(td)
+		#if len(policy.prereach_reflex._scheduler.attn.attn_win) > 0 and i > 10:
+		#	point = policy.prereach_reflex._scheduler.attn.attn_win[-1]
+		#	print("Attn win: ", point)
+		#	indexes = env.vision.get_2d_from_3d(point, 'eye_left')
+		#	print("Inverse: ", indexes)
 
 		stepped_td = env.step(td_waction)
 
@@ -175,6 +180,11 @@ def main(cfg: DictConfig):
 	if cfg.video.record:
 		out.release()
 		logging.info(f"Video recording {cfg.logging.name}_{_vr} saved.")
+
+	if cfg.output_scene_file:
+		with open(cfg.output_scene_file, 'w') as file:
+			file.write(env.scene_composer.scene)
+			file.flush()
 
 	pbar.close()
 

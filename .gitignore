@@ -61,6 +61,7 @@ lightning_logs
 
 rename.py
 main.py
+tmp_scene.xml
 
 ## Local Utils ##
 

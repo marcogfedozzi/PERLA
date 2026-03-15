@@ -176,7 +176,7 @@ class LitDataModule(pl.LightningDataModule):
 
 		if test_size is not None:
 			assert test_size > 0, "max_test_sizes must be positive"
-			assert len(self.test_scene_names) > test_size, f"Not enough test scenes available; got {len(self.test_scene_names)}, requested {test_size}"
+			assert len(self.test_scene_names) >= test_size, f"Not enough test scenes available; got {len(self.test_scene_names)}, requested {test_size}"
 
 			self.test_scene_names = _maybe_shuffle(_maybe_sample(self.test_scene_names, test_size))
 			logging.debug(f"Using only the first {test_size} test scenes")
@@ -184,7 +184,7 @@ class LitDataModule(pl.LightningDataModule):
 		if self.val_scene_names is not None and val_size is not None:
 			assert val_size > 0, "max_val_sizes must be positive"
 			assert len(self.val_scene_names) > 0, "No validation scenes available to limit"
-			assert len(self.val_scene_names) > val_size, f"Not enough validation scenes available; got {len(self.val_scene_names)}, requested {val_size}"
+			assert len(self.val_scene_names) >= val_size, f"Not enough validation scenes available; got {len(self.val_scene_names)}, requested {val_size}"
 
 			self.val_scene_names = _maybe_shuffle(_maybe_sample(self.val_scene_names, val_size))
 			logging.debug(f"Using only the first {val_size} validation scenes")
@@ -195,14 +195,14 @@ class LitDataModule(pl.LightningDataModule):
 			if self.val_scene_names is None and val_size is not None:
 				# Val is not specified and will be split from train each epoch
 				#
-				assert len(self.scene_names) > (train_size + val_size), f"Not enough training scenes to limit both training and validation sets; got {len(self.scene_names)}, requested {train_size + val_size}"
+				assert len(self.scene_names) >= (train_size + val_size), f"Not enough training scenes to limit both training and validation sets; got {len(self.scene_names)}, requested {train_size + val_size}"
 				self.val_scene_names = _maybe_shuffle(_maybe_sample(self.scene_names[train_size:], val_size))
 				self.scene_names = _maybe_shuffle(_maybe_sample(self.scene_names, train_size))
 
 				logging.debug(f"Using only the first {train_size} training scenes and {val_size} validation scenes")
 
 			else:
-				assert len(self.scene_names) > train_size, f"Not enough training scenes available; got {len(self.scene_names)}, requested {train_size}"
+				assert len(self.scene_names) >= train_size, f"Not enough training scenes available; got {len(self.scene_names)}, requested {train_size}"
 				self.scene_names = _maybe_shuffle(_maybe_sample(self.scene_names, train_size))
 				logging.debug(f"Using only the first {train_size} training scenes")
 

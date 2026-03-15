@@ -10,7 +10,7 @@ params = {
     "simulation.seed": list(range(100,200)),
     "policy.module.prereaching.target_scheduler.period": [1,5,10],
     "env/env/init_pose": ["supine","sitting","prone","prone_tucked"],
-    "policy/module/prereaching/target_scheduler/weights": ["attn","rand_multi"],
+    "policy/module/prereaching/target_scheduler/weights": ["attn"], #,"rand_multi"],
     #"policy/module/prereaching/target_scheduler/weights": ["mixed","attn","rand_multi"],
     "policy/module/prereaching/noise_params": ["consistent","default"],
     "policy/module/prereaching/field_params": ["weak","strong"],
