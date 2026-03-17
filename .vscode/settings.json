@@ -10,7 +10,6 @@
         "bbr-phase0-collect.sif": true,
         "bbr-phase0-train.sif": true,
         ".smbcredentials": true,
-        ".venv": true,
         "nohup.out": true
     },
     "files.watcherExclude": {
@@ -32,14 +31,12 @@
         "bbr-phase0-collect.sif": true,
         "bbr-phase0-train.sif": true,
         ".smbcredentials": true,
-        ".venv": true,
         "uv.lock": true,
         "nohup.out": true
     },
     "python.analysis.exclude": [
         "**/__pycache__",
         "./.git",
-        "./.venv",
         "./data",
         "./data_local",
         "./outputs",
@@ -57,12 +54,11 @@
         "./results", 
         "**/node_modules", "**/.*",
         "uv.lock",
-        "nohup.out"
+        "nohup.out", 
     ],
     "python.analysis.ignore": [
         "**/__pycache__",
         "./.git",
-        "./.venv",
         "./data",
         "./data_local",
         "./outputs",
@@ -84,6 +80,6 @@
     "python.analysis.diagnosticSeverityOverrides": {
         "reportShadowedImports": false
     },
-    "python-envs.defaultEnvManager": "ms-python.python:venv",
-    "python-envs.defaultPackageManager": "ms-python.python:pip"
+    "python.defaultInterpreterPath": ".venv/bin/python",
+    "python.terminal.activateEnvInCurrentTerminal": true
 }

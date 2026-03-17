@@ -217,14 +217,14 @@ def main(cfg: DictConfig):
 
 	# -- TARGETS -- #
 
-	plot_points(ax[1], read_func=read_target, scene_params=dict(cfg.scene_params), datadir=cfg.datadir, to_world_coords=False, **cfg.plot_params)
-	ax[1].set_xlim(-1.0, 1.0)
-	ax[1].set_ylim(-1.0, 1.0)
-	ax[1].set_zlim( 0.0, 1.0)
+	plot_points(ax[1], read_func=read_target, scene_params=dict(cfg.scene_params), datadir=cfg.datadir, to_world_coords=True, **cfg.plot_params)
+	ax[1].set_xlim(-3.0, 3.0)
+	ax[1].set_ylim(-3.0, 3.0)
+	ax[1].set_zlim( 0.0, 3.0)
 
 	
 	# -- TOYS -- #
-	plot_points(ax[2], read_func=read_toys, scene_params=dict(cfg.scene_params), datadir=cfg.datadir, **cfg.plot_params)
+	plot_points(ax[2], read_func=read_toys, scene_params=dict(cfg.scene_params), datadir=cfg.datadir, to_world_coords=True, **cfg.plot_params)
 	ax[2].set_xlim(-1.0, 1.0)
 	ax[2].set_ylim(-1.0, 1.0)
 	ax[2].set_zlim( 0.0, 1.0)

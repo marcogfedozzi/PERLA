@@ -17,11 +17,11 @@ import math
 def plot_imgs(imgs, nrows, ncols, dirs, titles=None):
 	try:
 		n = min(nrows * ncols, imgs.shape[0])
-		#perm = torch.randperm(imgs.shape[0])[:n]
+		perm = torch.randperm(imgs.shape[0])[:n]
 		#_, perm = torch.sort(titles, descending=True)[:n]
-		#imgs = imgs[perm]
-		#dirs = dirs[perm]
-		#titles = titles[perm]
+		imgs = imgs[perm]
+		dirs = dirs[perm]
+		titles = titles[perm]             
 
 		if n > 0:
 			fig, axes = plt.subplots(nrows, ncols, figsize=(20, 10))
@@ -53,12 +53,14 @@ def plot_imgs(imgs, nrows, ncols, dirs, titles=None):
 						d = d.detach().cpu().numpy()
 					# ensure length 3
 					#ax.plot([cx, dirs[i,0]], [cy, dirs[i,1]], color='red', linewidth=2)
-					ax.plot(dirs[i,0], dirs[i,1], marker='*', color='red', linewidth=2)
+					px, py = round(d[0]), round(d[1])
+					ax.plot(px, py, marker='*', color='red', linewidth=2)
 
 					if titles is not None:
 						t = titles[i]
 						if isinstance(t, torch.Tensor):
 							t = f"{t.item():.2f}"
+						t = f"{t} [x{px}, y{py}]"
 						ax.set_title(t, fontsize=10)
 			plt.tight_layout()
 			plt.show()
@@ -94,14 +96,14 @@ def main(cfg: DictConfig):
 
 	# sample only from one scene (for now)
 	datamodule: pl.LightningDataModule  = hydra.utils.instantiate(cfg.datamodule, 
-		shuffle_scenes=False, randomize_batch_order=False, train_size=1, val_size=1)
+		shuffle_scenes=False, randomize_batch_order=False, train_size=4, val_size=1, test_size=1)
 
 	datamodule.prepare_data()
 	datamodule.setup("fit")
 
 	heading = torch.tensor([1.0, 0.0, 0.0], dtype=torch.float32) # x axis forward
 
-	nrows, ncols = 7, 11
+	nrows, ncols = 7, 14
 	ray_scale = 0.5 / math.tan( math.radians(fovy)/2)
 
 	# 1. test
@@ -119,11 +121,15 @@ def main(cfg: DictConfig):
 			break
 		batch: TensorDict
 		batch = batch.reshape(-1)
-		r_toy_pos, r_toy_quat = batch[("toy", "xpos")], batch[("toy", "xquat")] # toy pose in root_frame coordinates
+		#r_toy_pos, r_toy_quat = batch[("toy", "xpos")].to(dtype=torch.float32), batch[("toy", "xquat")].to(dtype=torch.float32) # toy pose in root_frame coordinates
 
 		# Checking with target pos
-		#r_toy_pos, r_toy_quat = batch[("targets", "head", "xpos")].to(dtype=torch.float32), batch[("targets", "head", "xquat")].to(dtype=torch.float32) # toy pose in root_frame coordinates
+		r_toy_pos, r_toy_quat = batch[("targets", "head", "xpos")].to(dtype=torch.float32), batch[("targets", "head", "xquat")].to(dtype=torch.float32) # toy pose in root_frame coordinates
 		r_eye_pos, r_eye_quat = batch[("eef", eye+"_eye", "xpos")].to(dtype=torch.float32), batch[("eef", eye+"_eye", "xquat")].to(dtype=torch.float32) # eye pose in root_frame coordinates
+		#r_head_pos, r_head_quat = batch[("eef", "head", "xpos")].to(dtype=torch.float32), batch[("eef", "head", "xquat")].to(dtype=torch.float32) # eye pose in root_frame coordinates
+		#print(torch.linalg.norm(r_eye_quat-r_head_quat))
+		#print(torch.linalg.norm(r_eye_pos-r_head_pos))  
+
 		r_toy_vector = r_toy_pos - r_eye_pos
 
 		toy_distance = torch.linalg.norm(r_toy_vector, dim=-1, keepdim=True)
@@ -152,10 +158,9 @@ def main(cfg: DictConfig):
 		rad_angle = torch.acos(cos_angle.clamp(-1.0, 1.0)) # clamping just for extra safety?
 		deg_angle = rad_angle * 180.0 / torch.pi
 
-
 		imgs = batch["eye_"+eye]
-
-		H, W = imgs.shape[-2:] # B, C, H, W
+		#imgs = batch["next", "eye_"+eye]
+		_, H, W, _ = imgs.shape # B, H, W, C format for storing
 		cx = W / 2.0
 		cy = H / 2.0
 
@@ -165,6 +170,7 @@ def main(cfg: DictConfig):
 		e_toy_y = e_toy_vector[:, 1]
 		e_toy_z = e_toy_vector[:, 2]
 		focal_length = ray_scale * H  
+
 
 		cam_offset_body_frame = torch.tensor([0.02, 0.0, 0.0])
 	
@@ -208,7 +214,7 @@ def main(cfg: DictConfig):
 			x_end = cx + focal_length * (cam_x / denom)  
 			y_end = cy - focal_length * (cam_y / denom)
 		else:
-			denom = torch.clip(e_toy_x-cam_offset_body_frame, 1e-6)
+			denom = torch.clip(e_toy_x-cam_offset_body_frame[0], 1e-6)
 			x_end = (cx - focal_length * (e_toy_y / denom)).squeeze()  # y goes left -> negative pixel x
 			y_end = (cy - focal_length * (e_toy_z / denom)).squeeze()  # z goes up -> negative pixel y
 
@@ -221,9 +227,8 @@ def main(cfg: DictConfig):
 		#y_end = np.clip(y_end, 0, H-1)
 
 		dirs = torch.stack([x_end, y_end], dim=1).squeeze()
-		print(dirs.shape)
-		visible_toy_map = (in_front & in_frame_x & in_frame_y).squeeze()
-	#	visible_toy_map = (deg_angle < deg_threshold) & in_front
+		#visible_toy_map = (in_front & in_frame_x & in_frame_y).squeeze()
+		visible_toy_map = (deg_angle < deg_threshold) & in_front
 
 
 		is_visible = visible_toy_map & valid_quat_map
@@ -234,8 +239,8 @@ def main(cfg: DictConfig):
 		print(len(batch[is_visible])/len(batch))
 		print("---")
 
-		visible.append(batch[is_visible]["eye_"+eye])
-		nonvisible.append(batch[not_visible]["eye_"+eye])
+		visible.append(imgs[is_visible])
+		nonvisible.append(imgs[not_visible])
 		
 		visible_dirs.append(dirs[is_visible])
 		nonvisible_dirs.append(dirs[not_visible])

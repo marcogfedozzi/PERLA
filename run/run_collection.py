@@ -9,7 +9,7 @@ import sys
 params = {
     "simulation.seed": list(range(100,200)),
     "policy.module.prereaching.target_scheduler.period": [1,5,10],
-    "env/env/init_pose": ["supine","sitting","prone","prone_tucked"],
+    "env/env/init_pose": ["supine","sitting"], #"prone","prone_tucked"],
     "policy/module/prereaching/target_scheduler/weights": ["attn"], #,"rand_multi"],
     #"policy/module/prereaching/target_scheduler/weights": ["mixed","attn","rand_multi"],
     "policy/module/prereaching/noise_params": ["consistent","default"],
@@ -59,7 +59,7 @@ for i, _prms in enumerate(sampled):
     cmd += extra_args
     cmd += [
         f"hydra.run.dir=outputs/sample_run_{i}",
-        "+ds_variants/collection=frame_skip", # frame_skip_long
+        #"+ds_variants/collection=frame_skip", # frame_skip_long
         #"+ds_variants/move=move_to_train",
         "overwrite=true",
         "--config-name","dataset_cnlzd_lpc",

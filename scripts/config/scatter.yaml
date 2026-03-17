@@ -14,12 +14,12 @@ plot_params:
   start: 0
   step: 10
 
-datadir: data_local
+datadir: data
 
 scene_params:
   prefix: scenelpc
   is_rand: false
-  seed: ${tuple:0,4} # ${tuple:100,120}
+  seed: ${tuple:100,160} # ${tuple:100,120}
   weights:
     - [1, 0, 0, 0, 0]
    # - [0.8, 0.05, 0.1, 0.05, 0]
@@ -31,7 +31,7 @@ scene_params:
   tp: null #e
   sp: 5 # 0.25
   fs: 10
-  mp: sup
+  mp: sit
 
 hydra:
   sweeper:
