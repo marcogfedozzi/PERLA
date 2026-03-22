@@ -199,6 +199,7 @@ class ControllableFrame(Frame):
 
 	@xpos.setter
 	def xpos(self, xpos: NDArray):
+		print(f"someone set the mocap {self.mocap_id}")
 		self.env.data.mocap_pos[self.mocap_id] = xpos
 
 	@property

@@ -96,10 +96,12 @@ def main(cfg: DictConfig):
 
 	# sample only from one scene (for now)
 	datamodule: pl.LightningDataModule  = hydra.utils.instantiate(cfg.datamodule, 
-		shuffle_scenes=False, randomize_batch_order=False, train_size=4, val_size=1, test_size=1)
+		shuffle_scenes=False, randomize_batch_order=False, train_size=1, val_size=1, test_size=1)
 
 	datamodule.prepare_data()
 	datamodule.setup("fit")
+
+	print(datamodule.scene_names)
 
 	heading = torch.tensor([1.0, 0.0, 0.0], dtype=torch.float32) # x axis forward
 
@@ -121,10 +123,10 @@ def main(cfg: DictConfig):
 			break
 		batch: TensorDict
 		batch = batch.reshape(-1)
-		#r_toy_pos, r_toy_quat = batch[("toy", "xpos")].to(dtype=torch.float32), batch[("toy", "xquat")].to(dtype=torch.float32) # toy pose in root_frame coordinates
+		r_toy_pos, r_toy_quat = batch[("toy", "xpos")].to(dtype=torch.float32), batch[("toy", "xquat")].to(dtype=torch.float32) # toy pose in root_frame coordinates
 
 		# Checking with target pos
-		r_toy_pos, r_toy_quat = batch[("targets", "head", "xpos")].to(dtype=torch.float32), batch[("targets", "head", "xquat")].to(dtype=torch.float32) # toy pose in root_frame coordinates
+		#r_toy_pos, r_toy_quat = batch[("targets", "head", "xpos")].to(dtype=torch.float32), batch[("targets", "head", "xquat")].to(dtype=torch.float32) # toy pose in root_frame coordinates
 		r_eye_pos, r_eye_quat = batch[("eef", eye+"_eye", "xpos")].to(dtype=torch.float32), batch[("eef", eye+"_eye", "xquat")].to(dtype=torch.float32) # eye pose in root_frame coordinates
 		#r_head_pos, r_head_quat = batch[("eef", "head", "xpos")].to(dtype=torch.float32), batch[("eef", "head", "xquat")].to(dtype=torch.float32) # eye pose in root_frame coordinates
 		#print(torch.linalg.norm(r_eye_quat-r_head_quat))

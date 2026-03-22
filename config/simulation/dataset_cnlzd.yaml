@@ -18,7 +18,7 @@ policy:
       target_scheduler:
         period: 1
         attn_sched:
-          dominant_eye: eye_left
+          dominant_eye: eye_${simulation.dominant_eye}
           max_distance: 10.0
 
 logging:

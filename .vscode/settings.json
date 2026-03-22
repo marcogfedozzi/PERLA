@@ -10,7 +10,8 @@
         "bbr-phase0-collect.sif": true,
         "bbr-phase0-train.sif": true,
         ".smbcredentials": true,
-        "nohup.out": true
+        "nohup.out": true,
+        ".venv": true
     },
     "files.watcherExclude": {
         "data": true,
@@ -32,7 +33,8 @@
         "bbr-phase0-train.sif": true,
         ".smbcredentials": true,
         "uv.lock": true,
-        "nohup.out": true
+        "nohup.out": true,
+        ".venv" : true
     },
     "python.analysis.exclude": [
         "**/__pycache__",
@@ -55,6 +57,7 @@
         "**/node_modules", "**/.*",
         "uv.lock",
         "nohup.out", 
+        ".venv"
     ],
     "python.analysis.ignore": [
         "**/__pycache__",
@@ -75,11 +78,15 @@
         "./room_textures",
         "./results",
         "uv.lock",
-        "nohup.out"
+        "nohup.out",
+        ".venv"
     ],
     "python.analysis.diagnosticSeverityOverrides": {
         "reportShadowedImports": false
     },
-    "python.defaultInterpreterPath": ".venv/bin/python",
-    "python.terminal.activateEnvInCurrentTerminal": true
+    "python.analysis.extraPaths": [
+        ".",
+        "./MIMo"
+    ],
+    //"python.defaultInterpreterPath": "./.venv/bin/python"
 }
