@@ -1,4 +1,4 @@
-__all__ = ['IndexGetter']
+__all__ = ['IndexGetter', 'wxyz_to_rot_mat', 'median_distanced', 'argmedian']
 
 import numpy as np
 import mujoco
@@ -24,6 +24,16 @@ def median_distanced(x: NDArray, point: NDArray) -> float:
 
   dists = np.linalg.norm(x - point, axis=1)
   return x[argmedian(dists)]
+
+def wxyz_to_rot_mat(q: NDArray):
+	# q shape i [4] in (w, x, y, z) format
+	w, x, y, z = q[0], q[1], q[2], q[3]
+	R = np.array([
+		[1 - 2*(y**2 + z**2), 2*(x*y - z*w),     	2*(x*z + y*w)],
+		[2*(x*y + z*w),       1 - 2*(x**2 + z**2), 	2*(y*z - x*w)],
+		[2*(x*z - y*w),       2*(y*z + x*w),       	1 - 2*(x**2 + y**2)]
+	])
+	return R
 
 class JointGroup(TypedDict):
 	joint_names: 	NDArray[np.str_]

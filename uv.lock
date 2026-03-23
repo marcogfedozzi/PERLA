@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 2
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.12' and sys_platform == 'linux'",
@@ -207,7 +207,7 @@ requires-dist = [
     { name = "hydra-core", specifier = "==1.3.2" },
     { name = "hydra-joblib-launcher", specifier = ">=1.2.0" },
     { name = "lightning", specifier = ">=2.6.0" },
-    { name = "mimo", editable = "MIMo" },
+    { name = "mimo", virtual = "MIMo" },
     { name = "obj2mjcf", specifier = ">=0.0.25" },
     { name = "pacmap", specifier = ">=0.8.0" },
     { name = "pyqt5", specifier = ">=5.15.11" },
@@ -1338,7 +1338,7 @@ wheels = [
 [[package]]
 name = "mimo"
 version = "1.0.0"
-source = { editable = "MIMo" }
+source = { virtual = "MIMo" }
 dependencies = [
     { name = "cachetoolsutils" },
     { name = "gymnasium" },

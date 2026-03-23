@@ -272,14 +272,9 @@ def main(cfg: DictConfig):
 	rgb_viewer.vopt.flags[mujoco.mjtVisFlag.mjVIS_TEXTURE] = 0
 
 	for i in tqdm(range(scene_cfg.simulation.n_steps), desc="Simulation Progress", unit="step"):
-		print("World coords target 3D policy0: ", policy.prereach_reflex.targets["head"].xpos)
 
 		td_waction = policy(td) # here the action and the new targets are computed and added to the td
-		print("World coords target 3D policy1: ", policy.prereach_reflex.targets["head"].xpos)
 
-		stepped_td = env.step(td_waction)
-		# For some reason the target pos gets updated here, even tho it should be updated inside the "step" of the policy
-		print("World coords target 3D policy2: ", policy.prereach_reflex.targets["head"].xpos)
 
 		if i > cfg.video.start_after:
 			
@@ -321,10 +316,10 @@ def main(cfg: DictConfig):
 			# Debug
 
 			# Compare point_3d and the targets pose present in the batch
-			print(f"World coords target 3D reflex: {point_3d}")
+			#print(f"World coords target 3D reflex: {point_3d}")
 
-			r_tgt_pos = stepped_td[("targets", "head", "xpos")].to(dtype=torch.float32) # toy pose in root_frame coordinates
-			r_tgt_xmat = stepped_td[("targets", "head", "xquat")].to(dtype=torch.float32) # toy pose in root_frame coordinates
+			r_tgt_pos = td_waction[("targets", "head", "xpos")].to(dtype=torch.float32) # toy pose in root_frame coordinates
+			r_tgt_xmat = td_waction[("targets", "head", "xquat")].to(dtype=torch.float32) # toy pose in root_frame coordinates
 			w_mimo_pos = torch.as_tensor(env.scene_data["mimo_pos"], dtype=torch.float32)
 			w_mimo_quat = torch.as_tensor(env.scene_data["mimo_quat"], dtype=torch.float32)
 
@@ -333,21 +328,24 @@ def main(cfg: DictConfig):
 			w_tgt_pos = w_mimo_mat @ r_tgt_pos + w_mimo_pos
 			
 
-			print(f"World coords target 3D batch : {w_tgt_pos}")
-			r_eye_pos 	= stepped_td[("eef", scene_cfg.simulation.dominant_eye+"_eye", "xpos")].to(dtype=torch.float32)
-			r_eye_quat 	= stepped_td[("eef", scene_cfg.simulation.dominant_eye+"_eye", "xquat")].to(dtype=torch.float32)
+			#print(f"World coords target 3D batch : {w_tgt_pos}")
+			r_eye_pos 	= td_waction[("eef", scene_cfg.simulation.dominant_eye+"_eye", "xpos")].to(dtype=torch.float32)
+			r_eye_quat 	= td_waction[("eef", scene_cfg.simulation.dominant_eye+"_eye", "xquat")].to(dtype=torch.float32)
 			r_eye_mat 	= wxyz_to_rot_mat(r_eye_quat)
 
-			w_eye_pos		= w_mimo_mat @ r_eye_pos + w_mimo_pos
+			w_eye_pos	= w_mimo_mat @ r_eye_pos + w_mimo_pos
 			w_eye_mat 	= w_mimo_mat @ r_eye_mat
 
+			print(f"Eye world direct coords pos: {env.eefs['head'].xpos}")
+			print(f"Eye world indirect coords pos: {w_eye_pos}")
+			print(f"Camera world direct coordinates pos: {env.data.cam_xpos[env.model.camera('eye_'+scene_cfg.simulation.dominant_eye).id]}")
 
 			camera_matrix = compute_camera_matrix(w_eye_pos, w_eye_mat, fovy, h_eye, w_eye)
 			#px_cm, py_cm = get_2d_from_3d_local(w_tgt_pos, camera_matrix)
 			px_cm, py_cm = get_2d_from_3d_local(point_3d, camera_matrix)
 
-			print(idx_2d[0], px_cm)
-			print(idx_2d[1], py_cm)
+			print("x: ", idx_2d[0], px_cm)
+			print("y: ", idx_2d[1], py_cm)
 
 			#px_cm, py_cm  = get_2d_from_camera_matrix(stepped_td, scene_cfg.simulation.dominant_eye, ray_scale, heading)
 
@@ -377,7 +375,9 @@ def main(cfg: DictConfig):
 				logging.info(f"Starting to record video at {videopath}")
 
 			out_video.write(combined_img)
-		
+
+
+		stepped_td = env.step(td_waction)
 		
 		if stepped_td["next", "truncated"]:
 			td = env.reset()
@@ -395,6 +395,7 @@ def main(cfg: DictConfig):
 		if td["done"]:
 			logging.info("Simulation ended, exiting")
 			break
+		print("##############")
 		
 	# Release the VideoWriter object
 	if out_video is not None:
