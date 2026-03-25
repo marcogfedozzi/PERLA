@@ -211,7 +211,6 @@ class PrereachingReflex:
             for (target, s_tgt) in zip(self.targets.values(), sampled_tgt):
                 target.xpos = s_tgt
 
-        print(f"Inside prereaching, target [{self.targets['head'].mocap_id}]: {self.targets['head'].xpos}")
         return self.controller.step()
     
     @property

@@ -13,6 +13,7 @@ import logging
 import torchrl.envs
 from tqdm import tqdm
 import cv2 as cv
+from numpy.typing import NDArray
 
 import numpy as np
 import math
@@ -27,110 +28,32 @@ from babybotreprise.actors import ReflexivePolicy
 from babybotreprise.envs import MIMoToysEnv
 from collections.abc import Mapping
 
-import mujoco.viewer as mv
-import mujoco
+import matplotlib.pyplot as plt
 
 np.set_printoptions(precision=3, threshold=10000, linewidth=1000, suppress=False)
+
+def angle_distance(P: NDArray, Q: NDArray):
+	"""
+	Return the angle distance (in rad) between rotation matrices P and Q.
+	
+	See: http://www.boris-belousov.net/2016/12/01/quat-dist/
+	"""
+
+	R = P @ Q.T
+	theta = np.arccos(np.clip((np.trace(R) - 1)/2, -1.0, 1.0))
+
+	return theta
 
 def wxyz_to_rot_mat(q):
 	# q is shape [Batch, 4] in (w, x, y, z) format
 	w, x, y, z = q[0], q[1], q[2], q[3]
-	R = torch.stack([
-			1 - 2*(y**2 + z**2), 2*(x*y - z*w),     2*(x*z + y*w),
-			2*(x*y + z*w),       1 - 2*(x**2 + z**2), 2*(y*z - x*w),
-			2*(x*z - y*w),       2*(y*z + x*w),       1 - 2*(x**2 + y**2)
-	], dim=0).reshape(3, 3)
+	R = np.array([
+			[1 - 2*(y**2 + z**2), 2*(x*y - z*w),     	2*(x*z + y*w)		],
+			[2*(x*y + z*w),       1 - 2*(x**2 + z**2), 	2*(y*z - x*w)		],
+			[2*(x*z - y*w),       2*(y*z + x*w),       	1 - 2*(x**2 + y**2)	]
+		])
+	
 	return R
-
-def get_2d_from_camera_matrix(batch: TensorDict, eye: str, ray_scale: float, heading: torch.Tensor):
-	#r_toy_pos, r_toy_quat = batch[("toy", "xpos")].to(dtype=torch.float32), batch[("toy", "xquat")].to(dtype=torch.float32) # toy pose in root_frame coordinates
-
-	# Checking with target pos
-	r_toy_pos, r_toy_quat = batch[("targets", "head", "xpos")].to(dtype=torch.float32), batch[("targets", "head", "xquat")].to(dtype=torch.float32) # toy pose in root_frame coordinates
-	r_eye_pos, r_eye_quat = batch[("eef", eye+"_eye", "xpos")].to(dtype=torch.float32), batch[("eef", eye+"_eye", "xquat")].to(dtype=torch.float32) # eye pose in root_frame coordinates
-	#r_head_pos, r_head_quat = batch[("eef", "head", "xpos")].to(dtype=torch.float32), batch[("eef", "head", "xquat")].to(dtype=torch.float32) # eye pose in root_frame coordinates
- 
-
-	r_toy_vector = r_toy_pos - r_eye_pos
-
-	toy_distance = torch.linalg.norm(r_toy_vector, dim=-1, keepdim=True)
-
-	r_toy_direction = r_toy_vector / (toy_distance + 1e-8)
-
-
-	#r_eye_quat = cleanup_quat(r_eye_quat)
-	valid_quat_map = torch.BoolTensor(torch.where(torch.linalg.norm(r_eye_quat, axis=0) > 1e-6, True, False))
-	r_eye_quat[valid_quat_map.logical_not()] = torch.tensor([1.0, 0.0, 0.0, 0.0], dtype=r_eye_quat.dtype)
-	r_eye_quat = torch.nn.functional.normalize(r_eye_quat, p=2.0, dim=0)
-
-	#r_eye_mat = torch.tensor(R.from_quat(me_utils.quat_wlast_b(r_eye_quat)).as_matrix(), dtype=torch.float32) # (N,3,3)
-	
-	# Replace your r_eye_mat line with:
-	r_eye_mat = wxyz_to_rot_mat(r_eye_quat)
-
-	r_heading = torch.matmul(r_eye_mat, heading.view(3, 1)) # (N,3) heading of the eye in root coordinates
-	
-	e_toy_direction = torch.matmul(r_eye_mat.T, r_toy_direction)
-
-	cos_angle = (r_heading * r_toy_direction).sum(dim=-1) # scalar product (projection) between the heading and the toy direction
-
-	#print(e_toy_vector[:, 0]/toy_distance, cos_angle)
-
-	rad_angle = torch.acos(cos_angle.clamp(-1.0, 1.0)) # clamping just for extra safety?
-	deg_angle = rad_angle * 180.0 / torch.pi
-
-	imgs = batch["eye_"+eye]
-	#imgs = batch["next", "eye_"+eye]
-	H, W, _ = imgs.shape # H, W, C format for storing
-	cx = W / 2.0
-	cy = H / 2.0
-
-	e_toy_vector = e_toy_direction*toy_distance
-
-	e_toy_x = e_toy_vector[0]
-	e_toy_y = e_toy_vector[1]
-	e_toy_z = e_toy_vector[2]
-	focal_length = ray_scale * H  
-
-	cam_offset_body_frame = torch.tensor([0.02, 0.0, 0.0])
-
-	e_toy_vector -= cam_offset_body_frame
-	# 2. Convert from Body Frame (X-fwd, Y-left, Z-up) to Camera Frame (-Z fwd, X-right, Y-up)
-	# This matrix is the exact mathematical inverse of MuJoCo's euler="90 -90 0"
-	R_body_to_cam = torch.tensor([
-		[ 0.0, -1.0,  0.0],  # Cam X (Right) = -Body Y (Left)
-		[ 0.0,  0.0,  1.0],  # Cam Y (Up)    = +Body Z (Up)
-		[-1.0,  0.0,  0.0]   # Cam Z (Back)  = -Body X (Forward)
-	], dtype=torch.float32)
-
-	# Apply the rotation
-	# e_toy_vector is [Batch, 3, 1]. R is [3, 3].
-	cam_toy_vector = torch.matmul(R_body_to_cam, e_toy_vector)
-
-	# 3. Extract the new Camera-Frame coordinates
-	# In Camera Frame: Z is depth (negative is forward), X is right, Y is up
-	cam_x = cam_toy_vector[0] # Right
-	cam_y = cam_toy_vector[1] # Up
-	cam_z = cam_toy_vector[2] # Depth (Forward is negative!)
-
-	# 4. Pinhole Projection
-	# Only project if it's in front of the camera (Forward means cam_z < 0 in standard camera space)
-	denom = torch.clip(-cam_z, min=1e-6) 
-
-	# Pinhole equations for standard Camera Frame:
-	# Pixel X goes right (+cam_x)
-	# Pixel Y goes DOWN (-cam_y)
-	x_end = cx + focal_length * (cam_x / denom)  
-	y_end = cy - focal_length * (cam_y / denom)
-
-	in_front = e_toy_x > 0.05
-	in_frame_x = (x_end >= 0) & (x_end < W)
-	in_frame_y = (y_end >= 0) & (y_end < H)
-
-	if in_front and in_frame_x and in_frame_y:
-		return x_end, y_end
-
-	return None, None
 
 def nested_update(d, u):
 		for k, v in u.items():
@@ -157,7 +80,6 @@ def compute_camera_matrix(pos, rot_mat, fov, h, w):
 	# If the camera is a 'free' camera, we get its position and orientation
 	# from the scene data structure. Note: we call `self.update()` in order to
 	# ensure that the contents of `scene.camera` are correct.
-
 	
 	if hasattr(pos, "detach"): # tensor or similar
 		pos = pos.detach().cpu().numpy().squeeze()
@@ -185,6 +107,10 @@ def compute_camera_matrix(pos, rot_mat, fov, h, w):
 	image[1, 2] = h  / 2.0
 	return image @ focal @ rotation @ translation
 
+def are_pixels_valid(x, y, w, h):
+	return 0 <= x < w and 0 <= y < h
+
+
 @hydra.main(version_base="1.3.2", config_path="./config", config_name="prereach")
 def main(cfg: DictConfig):
 
@@ -208,10 +134,6 @@ def main(cfg: DictConfig):
 
 	# -- Environment -- #
 	fovy = 60 # deg
-
-	ray_scale = 0.5 / math.tan( math.radians(fovy)/2)
-	
-	heading = torch.tensor([1.0, 0.0, 0.0], dtype=torch.float32) # x axis forward
 	FPS = round(1.0 / (5e-3 * scene_cfg.simulation.frame_skip))
 
 	env: MIMoToysEnv = bbr.utils.make_env(scene_cfg)
@@ -250,7 +172,6 @@ def main(cfg: DictConfig):
 	
 	out_video = None
 
-	#with mv.launch_passive(env.model, env.data) as viewer:
 	print(f"{scene_cfg.simulation.n_steps=}")
 
 	# Set visualization options
@@ -268,8 +189,13 @@ def main(cfg: DictConfig):
 	rgb_viewer.vopt.skingroup[:] = target_visibility
 
 
-	# 3. Disable Shadows and Reflections to kill the "Ghost Textures"
-	rgb_viewer.vopt.flags[mujoco.mjtVisFlag.mjVIS_TEXTURE] = 0
+	# rgb_viewer.vopt.flags[mujoco.mjtVisFlag.mjVIS_TEXTURE] = 0
+
+	dists_2d = []
+	dists_3d = []
+	dists_anglecam = []
+
+	seen_pts = 0
 
 	for i in tqdm(range(scene_cfg.simulation.n_steps), desc="Simulation Progress", unit="step"):
 
@@ -287,6 +213,7 @@ def main(cfg: DictConfig):
 			# Project 3D to 2D
 			point_3d = policy.prereach_reflex.targets["head"].xpos
 			#point_3d = env.toy_ctrl.toy_xpos
+
 			if hasattr(point_3d, "detach"): # tensor or similar
 				point_3d = point_3d.detach().cpu().numpy().squeeze()
 
@@ -300,61 +227,83 @@ def main(cfg: DictConfig):
 
 			img_eye_resized = cv.resize(img_eye, (new_w_eye, h_out), interpolation=cv.INTER_NEAREST)
 
-			px = int(idx_2d[0] * scale)
-			py = int(idx_2d[1] * scale)
+			if are_pixels_valid(idx_2d[0], idx_2d[1], w_eye, h_eye):
+				seen_pts += 1
+				px = int(idx_2d[0] * scale)
+				py = int(idx_2d[1] * scale)
 
-			cv.drawMarker(
-				img_eye_resized,
-				(px, py),
-				color=(255, 0, 0),
-				markerType=cv.MARKER_CROSS,
-				markerSize=15,
-				thickness=2
-			)
-
-
-			# Debug
+				cv.drawMarker(
+					img_eye_resized,
+					(px, py),
+					color=(255, 0, 0),
+					markerType=cv.MARKER_CROSS,
+					markerSize=15,
+					thickness=2
+				)
 
 			# Compare point_3d and the targets pose present in the batch
-			#print(f"World coords target 3D reflex: {point_3d}")
 
-			r_tgt_pos = td_waction[("targets", "head", "xpos")].to(dtype=torch.float32) # toy pose in root_frame coordinates
-			r_tgt_xmat = td_waction[("targets", "head", "xquat")].to(dtype=torch.float32) # toy pose in root_frame coordinates
-			w_mimo_pos = torch.as_tensor(env.scene_data["mimo_pos"], dtype=torch.float32)
-			w_mimo_quat = torch.as_tensor(env.scene_data["mimo_quat"], dtype=torch.float32)
+			r_tgt_pos = td_waction[("targets", "head", "xpos")].detach().cpu().numpy() # toy pose in root_frame coordinates
+			r_tgt_quat = td_waction[("targets", "head", "xquat")].detach().cpu().numpy() # toy pose in root_frame coordinates
+			w_mimo_pos = env.scene_data["mimo_pos"]
+			w_mimo_quat = env.scene_data["mimo_quat"]
+
+
 
 			w_mimo_mat = wxyz_to_rot_mat(w_mimo_quat)
 
 			w_tgt_pos = w_mimo_mat @ r_tgt_pos + w_mimo_pos
-			
 
+			dists_3d.append(np.linalg.norm(point_3d-w_tgt_pos))
+			
 			#print(f"World coords target 3D batch : {w_tgt_pos}")
-			r_eye_pos 	= td_waction[("eef", scene_cfg.simulation.dominant_eye+"_eye", "xpos")].to(dtype=torch.float32)
-			r_eye_quat 	= td_waction[("eef", scene_cfg.simulation.dominant_eye+"_eye", "xquat")].to(dtype=torch.float32)
+			r_eye_pos 	= td_waction[("eef", scene_cfg.simulation.dominant_eye+"_eye", "xpos")].detach().cpu().numpy()
+			r_eye_quat 	= td_waction[("eef", scene_cfg.simulation.dominant_eye+"_eye", "xquat")].detach().cpu().numpy()
 			r_eye_mat 	= wxyz_to_rot_mat(r_eye_quat)
+
+			# w_mimo_mat := how mimo root is rotated wrt world, aka w_R_r (rotate from w to r)
+			# r_eye_mat := how eye is rotated wrt root, aka r_R_e
+			# w_eye_mat : = how eye is rotated wrt the world, aka w_R_e := w_R_r r_R_e
 
 			w_eye_pos	= w_mimo_mat @ r_eye_pos + w_mimo_pos
 			w_eye_mat 	= w_mimo_mat @ r_eye_mat
+			#w_eye_mat = env.eefs[scene_cfg.simulation.dominant_eye+"_eye"].xmat
 
-			print(f"Eye world direct coords pos: {env.eefs['head'].xpos}")
-			print(f"Eye world indirect coords pos: {w_eye_pos}")
-			print(f"Camera world direct coordinates pos: {env.data.cam_xpos[env.model.camera('eye_'+scene_cfg.simulation.dominant_eye).id]}")
+			e_cam_pos = np.array([0.02, 0, 0]) # camera pose in the eye frame
+			#w_cam_pos = me_utils.body_pos_to_world(env.data, e_cam_pos, me_utils.get_body_id(env.model, body_name=scene_cfg.simulation.dominant_eye+"_eye")) # works, great
+			
+			# camera is in eye coordinate frame
+			# 1. rotate offset vector in world coords
+			# 2. add this vector to the eye world coordinates
 
-			camera_matrix = compute_camera_matrix(w_eye_pos, w_eye_mat, fovy, h_eye, w_eye)
-			#px_cm, py_cm = get_2d_from_3d_local(w_tgt_pos, camera_matrix)
-			px_cm, py_cm = get_2d_from_3d_local(point_3d, camera_matrix)
+			w_cam_offset = w_eye_mat @ e_cam_pos 
+			w_cam_pos = w_cam_offset + w_eye_pos
 
-			print("x: ", idx_2d[0], px_cm)
-			print("y: ", idx_2d[1], py_cm)
+			# note that camera is rotated [90 -90 0] wrt the eye frame
+			# x = -z, y = -x, z = y
+			e_cam_mat = np.array([
+				[0,  0, -1],
+				[-1, 0,  0],
+				[0,  1,  0]			
+			])
+			w_cam_mat = w_eye_mat @ e_cam_mat 
 
-			#px_cm, py_cm  = get_2d_from_camera_matrix(stepped_td, scene_cfg.simulation.dominant_eye, ray_scale, heading)
+			w_direct_cam_mat = env.data.cam_xmat[env.model.camera('eye_'+scene_cfg.simulation.dominant_eye).id].reshape(3,3)
 
-			if px_cm is not None:
+			dists_anglecam.append(abs(angle_distance(w_cam_mat, w_direct_cam_mat)))
 
-				#print(f"Camera matrix v direct ratio: {px_cm/px}, {py_cm/py}") # ratio not fixed, scale is not the issue
+			camera_matrix = compute_camera_matrix(w_cam_pos, w_cam_mat, fovy, h_eye, w_eye)
+			idx_2d_cm = get_2d_from_3d_local(w_tgt_pos, camera_matrix)
 
-				px_cm = int(px_cm * scale)
-				py_cm = int(py_cm * scale)
+			#print(idx_2d_cm)
+
+			if are_pixels_valid(idx_2d_cm[0], idx_2d_cm[1], w_eye, h_eye):
+
+				if are_pixels_valid(idx_2d[0], idx_2d[1], w_eye, h_eye):
+					dists_2d.append(math.sqrt((idx_2d[0]-idx_2d_cm[0])**2 + (idx_2d[1]-idx_2d_cm[1])**2))
+
+				px_cm = int(idx_2d_cm[0] * scale)
+				py_cm = int(idx_2d_cm[1] * scale)
 				
 				cv.drawMarker(
 					img_eye_resized,
@@ -364,7 +313,6 @@ def main(cfg: DictConfig):
 					markerSize=15,
 					thickness=2
 				)
-
 
 			combined_img = cv.cvtColor(np.concatenate([img_out, img_eye_resized], axis=1), cv.COLOR_RGB2BGR)
 
@@ -395,14 +343,44 @@ def main(cfg: DictConfig):
 		if td["done"]:
 			logging.info("Simulation ended, exiting")
 			break
-		print("##############")
 		
 	# Release the VideoWriter object
 	if out_video is not None:
 		out_video.release()
 		logging.info(f"Video recording {videopath} saved.")
 
+	
+	dists_2d = np.array(dists_2d)
+	print(f"Pixels")
+	print(f"In frame {len(dists_2d)}/{seen_pts} ({len(dists_2d)/seen_pts})")
+	if len(dists_2d) > 0:
+		print(f"Max distance: {dists_2d.max()}")
+		print(f"Mean distance: {dists_2d.mean()}")
+		print(f"Std distance: {dists_2d.std()}")
 
+	print(f"3D position")
+	dists_3d = np.array(dists_3d)
+	print(f"Max distance: {dists_3d.max()}")
+	print(f"Mean distance: {dists_3d.mean()}")
+	print(f"Std distance: {dists_3d.std()}")
+
+	print(f"Camera angle")
+	dists_anglecam = np.array(dists_anglecam)
+	print(f"Max distance: {dists_anglecam.max()}")
+	print(f"Mean distance: {dists_anglecam.mean()}")
+	print(f"Std distance: {dists_anglecam.std()}")
+
+	fig, ax = plt.subplots(1, 3, figsize=(24, 8))
+
+	ax[0].hist(dists_2d, bins=10, range=[0, math.sqrt(h_eye**2+w_eye**2)])
+	ax[1].hist(dists_3d, bins=10, range=[0, 1])
+	ax[2].hist(dists_anglecam, bins=10, range=[0, math.pi])
+
+	ax[0].set_title("2D distance")
+	ax[1].set_title("3D distance")
+	ax[2].set_title("Camera angle distance")
+
+	plt.show()
 
 if __name__ == "__main__":
 	bbr.utils.register_resolvers()
