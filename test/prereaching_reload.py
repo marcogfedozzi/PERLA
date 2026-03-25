@@ -211,8 +211,8 @@ def main(cfg: DictConfig):
 			img_eye = env.vision.get_cartesian_image(td[eye_name], eye_name).numpy()
 
 			# Project 3D to 2D
-			point_3d = policy.prereach_reflex.targets["head"].xpos
-			#point_3d = env.toy_ctrl.toy_xpos
+			#point_3d = policy.prereach_reflex.targets["head"].xpos
+			point_3d = env.toy_ctrl.toy_xpos
 
 			if hasattr(point_3d, "detach"): # tensor or similar
 				point_3d = point_3d.detach().cpu().numpy().squeeze()
@@ -243,8 +243,10 @@ def main(cfg: DictConfig):
 
 			# Compare point_3d and the targets pose present in the batch
 
-			r_tgt_pos = td_waction[("targets", "head", "xpos")].detach().cpu().numpy() # toy pose in root_frame coordinates
-			r_tgt_quat = td_waction[("targets", "head", "xquat")].detach().cpu().numpy() # toy pose in root_frame coordinates
+			#r_tgt_pos = td_waction[("targets", "head", "xpos")].detach().cpu().numpy() # toy pose in root_frame coordinates
+			#r_tgt_quat = td_waction[("targets", "head", "xquat")].detach().cpu().numpy() # toy pose in root_frame coordinates
+			r_tgt_pos = td_waction[("toy", "xpos")].detach().cpu().numpy() # toy pose in root_frame coordinates
+			r_tgt_quat = td_waction[("toy", "xquat")].detach().cpu().numpy() # toy pose in root_frame coordinates
 			w_mimo_pos = env.scene_data["mimo_pos"]
 			w_mimo_quat = env.scene_data["mimo_quat"]
 

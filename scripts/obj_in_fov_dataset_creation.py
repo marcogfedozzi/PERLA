@@ -1,8 +1,10 @@
 import babybotreprise as bbr
 import torch
 import lightning.pytorch as pl
+import os
 
 import hydra
+from hydra import compose, initialize
 from omegaconf import DictConfig
 
 from scipy.spatial.transform import Rotation as R
@@ -13,6 +15,9 @@ import logging
 import matplotlib.pyplot as plt
 import numpy as np
 import math
+import random
+
+from torchrl.data import TensorDictReplayBuffer, SamplerWithoutReplacement
 
 def plot_imgs(imgs, nrows, ncols, dirs, titles=None):
 	try:
@@ -78,10 +83,19 @@ def wxyz_to_rot_mat(q):
 	return R
 
 
-@hydra.main(version_base="1.3.2", config_path="../config/training", config_name="train_regression")
-def main(cfg: DictConfig):
+def main():
 
 	# TODO: change from datamodule to using replaybuffers and parsing all items
+
+	scene_dir = os.path.join(os.getcwd(), "data_local")
+	scene_name = "scenelpc_s313_w1_0_0_0_0_fpl_jps_npc_tpe_sp10_fs10_mpsit"
+
+	file_dir = os.path.dirname(os.path.abspath(__file__))
+	scene_path = os.path.join(scene_dir, scene_name)
+
+	hydra.core.global_hydra.GlobalHydra.instance().clear() # Clear the global hydra instance to avoid conflicts
+	with initialize(version_base="1.3.2", config_path=os.path.relpath(scene_path, file_dir), job_name="config"):
+		cfg = compose(config_name="config")
 	
 	bbr.utils.set_logging(cfg.loglevel)
 
@@ -89,19 +103,28 @@ def main(cfg: DictConfig):
 	eye = "left"
 
 	camera_ref = False
-	deg_threshold = 30
+	deg_threshold = 15
 	fovy = 60 # deg
 	
-	pl.seed_everything(cfg.seed)
+	np.random.seed(cfg.simulation.seed)
+	torch.manual_seed(cfg.simulation.seed)
+	random.seed(cfg.simulation.seed)
 
 	# sample only from one scene (for now)
-	datamodule: pl.LightningDataModule  = hydra.utils.instantiate(cfg.datamodule, 
-		shuffle_scenes=False, randomize_batch_order=False, train_size=1, val_size=1, test_size=1)
+	#datamodule: pl.LightningDataModule  = hydra.utils.instantiate(cfg.datamodule, 
+	#	shuffle_scenes=False, randomize_batch_order=False, train_size=1, val_size=1, test_size=1)
+	
 
-	datamodule.prepare_data()
-	datamodule.setup("fit")
+	dirpath = os.path.join(cfg.dataset.path, scene_name)
+	buffer: TensorDictReplayBuffer = hydra.utils.instantiate(cfg.buffer, batch_size=10)
+	
+	buffer.load(dirpath)
+	buffer._batch_size = 10
+	buffer.set_sampler(SamplerWithoutReplacement(drop_last=True, shuffle=False))
 
-	print(datamodule.scene_names)
+	#datamodule.prepare_data()
+	#datamodule.setup("fit")
+	#print(datamodule.scene_names)
 
 	heading = torch.tensor([1.0, 0.0, 0.0], dtype=torch.float32) # x axis forward
 
@@ -116,10 +139,12 @@ def main(cfg: DictConfig):
 	# plot the full list at the end (or the first N images if too long)
 
 	visible, visible_dirs, visible_text = [], [], []
+	#for idx, batch in enumerate(datamodule.train_dataloader()):
 	nonvisible, nonvisible_dirs, nonvisible_text = [], [], []
 
-	for idx, batch in enumerate(datamodule.train_dataloader()):
-		if idx >= len(datamodule.train_dataloader()):
+	for idx, batch in enumerate(buffer):
+
+		if idx >= len(buffer):
 			break
 		batch: TensorDict
 		batch = batch.reshape(-1)
@@ -128,9 +153,6 @@ def main(cfg: DictConfig):
 		# Checking with target pos
 		#r_toy_pos, r_toy_quat = batch[("targets", "head", "xpos")].to(dtype=torch.float32), batch[("targets", "head", "xquat")].to(dtype=torch.float32) # toy pose in root_frame coordinates
 		r_eye_pos, r_eye_quat = batch[("eef", eye+"_eye", "xpos")].to(dtype=torch.float32), batch[("eef", eye+"_eye", "xquat")].to(dtype=torch.float32) # eye pose in root_frame coordinates
-		#r_head_pos, r_head_quat = batch[("eef", "head", "xpos")].to(dtype=torch.float32), batch[("eef", "head", "xquat")].to(dtype=torch.float32) # eye pose in root_frame coordinates
-		#print(torch.linalg.norm(r_eye_quat-r_head_quat))
-		#print(torch.linalg.norm(r_eye_pos-r_head_pos))  
 
 		r_toy_vector = r_toy_pos - r_eye_pos
 
@@ -202,9 +224,9 @@ def main(cfg: DictConfig):
 			cam_z = cam_toy_vector[:, 2, 0] # Depth (Forward is negative!)
 
 			
-			center_mask = (torch.abs(cam_y) < 0.01) & (torch.abs(cam_x) < 0.01)
-			if center_mask.any():
-					print(f"Angle for physically centered object: {deg_angle[center_mask][0].item():.2f}")
+			#center_mask = (torch.abs(cam_y) < 0.01) & (torch.abs(cam_x) < 0.01)
+			#if center_mask.any():
+			#		print(f"Angle for physically centered object: {deg_angle[center_mask][0].item():.2f}")
 
 			# 4. Pinhole Projection
 			# Only project if it's in front of the camera (Forward means cam_z < 0 in standard camera space)
@@ -236,10 +258,6 @@ def main(cfg: DictConfig):
 		is_visible = visible_toy_map & valid_quat_map
 		not_visible = visible_toy_map.logical_not() & valid_quat_map
 		#not_valid = valid_quat_map.logical_not()
-
-		print(len(batch[is_visible]))
-		print(len(batch[is_visible])/len(batch))
-		print("---")
 
 		visible.append(imgs[is_visible])
 		nonvisible.append(imgs[not_visible])
