@@ -93,6 +93,9 @@ class LitDataModule(pl.LightningDataModule):
 	"""
 	Data module for loading the dataset.
 	"""
+
+	DEFAULT_RB_PARAMS = dict(sample_from_all=True)
+
 	def __init__(self, 
 				scene_params: Dict, test_scene_params: Dict,
 				datapath: str,
@@ -112,6 +115,9 @@ class LitDataModule(pl.LightningDataModule):
 				test_size: int | None = None,
 				permute_scenes: bool = True,
 				sample_weights_table: Dict = {}, 
+				train_replay_buffer_params: Dict = {},
+				validation_replay_buffer_params: Dict = {},
+				test_replay_buffer_params: Dict = {},
 				seed: int = 0):
 		"""
 		Args:
@@ -138,8 +144,7 @@ class LitDataModule(pl.LightningDataModule):
 		self.prefetch = prefetch
 		self.randomize_batch_order = randomize_batch_order
 		self.squeeze_batch = squeeze_batch
-		self.shuffle_scenes = shuffle_scenes
-
+		self.shuffle_scenes = shuffle_scenes	
 
 		self.scene_names, scene_pattern = bbr.utils.get_scene_name(**scene_params, datadir=self.datapath)
 		self.val_scene_names, val_pattern = bbr.utils.get_scene_name(**val_scene_params, datadir=self.datapath) if val_scene_params is not None else [None, None]
@@ -210,11 +215,24 @@ class LitDataModule(pl.LightningDataModule):
 
 		self._check_batch_size()
 
+		# --- Transforms --- #
 
+		self.transforms = transforms
+
+		# --- Replay Buffers --- #
 
 		self.replay_buffers: Dict[str, List[ReplayBuffer]] = {"train": [], "val": [], "test": []}
 
-		self.transforms = transforms
+		self.replay_buffers_params = {}
+		self.replay_buffers_params["batch_size"] 			= self._batch_size
+		self.replay_buffers_params["steps_per_epoch"] 		= self.steps_per_epoch
+		self.replay_buffers_params["squeeze_ensemble"] 		= self.squeeze_batch
+		self.replay_buffers_params["randomize_ensemble"] 	= self.randomize_batch_order
+		self.replay_buffers_params["transform"] 			= self.transforms
+
+		self.train_replay_buffer_params = self.DEFAULT_RB_PARAMS if not train_replay_buffer_params else train_replay_buffer_params
+		self.val_replay_buffer_params = self.DEFAULT_RB_PARAMS if not validation_replay_buffer_params else validation_replay_buffer_params
+		self.test_replay_buffer_params = self.DEFAULT_RB_PARAMS if not test_replay_buffer_params else test_replay_buffer_params
 
 		# -- Define data storage path -- #
 
@@ -428,24 +446,25 @@ class LitDataModule(pl.LightningDataModule):
 		return self.operate_on_batch(batch)
 
 	def train_dataloader(self) -> TRAIN_DATALOADERS:
-		# Note: with torch.cat as collate_fn we lose iormation on which scene the data comes from
-		# which is preferred for training
-		return WrapperReplayBufferEnsemble(*self.replay_buffers["train"], 
-									 batch_size=self._batch_size, steps_per_epoch=self.steps_per_epoch,
-									 sample_from_all=True, transform=self.transforms,
-									 squeeze_ensemble=self.squeeze_batch, randomize_ensemble=self.randomize_batch_order)
+		return WrapperReplayBufferEnsemble(
+			*self.replay_buffers["train"], 
+			**self.replay_buffers_params, 
+			**self.train_replay_buffer_params
+		)
 	
 	def val_dataloader(self) -> TRAIN_DATALOADERS:
-		return WrapperReplayBufferEnsemble(*self.replay_buffers["val"], 
-									 batch_size=self._batch_size, steps_per_epoch=self.steps_per_epoch,
-									 sample_from_all=True, transform=self.transforms,
-									 squeeze_ensemble=self.squeeze_batch, randomize_ensemble=self.randomize_batch_order)
+		return WrapperReplayBufferEnsemble(
+			*self.replay_buffers["val"], 
+			**self.replay_buffers_params, 
+			**self.val_replay_buffer_params
+		)
 	
 	def test_dataloader(self) -> TRAIN_DATALOADERS:
-		return WrapperReplayBufferEnsemble(*self.replay_buffers["test"], 
-									 batch_size=self._batch_size, steps_per_epoch=self.steps_per_epoch,
-									 sample_from_all=True, transform=self.transforms,
-									 squeeze_ensemble=self.squeeze_batch, randomize_ensemble=self.randomize_batch_order)
+		return WrapperReplayBufferEnsemble(
+			*self.replay_buffers["test"], 
+			**self.replay_buffers_params, 
+			**self.test_replay_buffer_params
+		)
 
 
 	def __del__(self):
