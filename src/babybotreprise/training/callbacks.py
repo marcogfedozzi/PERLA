@@ -601,3 +601,44 @@ class LogSimilarityMetricsCallback(pl.Callback):
 	
 	def on_train_epoch_start(self, trainer, pl_module):
 		return self.on_x_epoch_start(trainer, pl_module, "train")
+	
+class LogRegressed2DPosCallback(pl.Callback):
+	"""
+	A callback module that logs the view of one of the eyes, displaying the
+	2D position of a target and generated point on it. This could represent
+	either the target of attention or the controlled toy.
+	"""
+	
+	def __init__(self, every_n_epochs=1, nrows=5, ncols=5):
+		
+		self.every_n_epochs = every_n_epochs
+		self._last_logged_epoch = 0
+		self.input_td_list = []
+
+		self.nrows = nrows
+		self.ncols = ncols
+
+	def on_validation_batch_end(self, trainer, pl_module, outputs, batch: TensorDict, batch_idx, dataloader_idx = 0):
+		# take the mask
+		# store only the images with true mask element
+		self.input_td_list.append(batch[batch["mask"]].detach())
+
+	@rank_zero_only
+	def on_validation_epoch_end(self, trainer, pl_module):
+		
+		if trainer.current_epoch - self._last_logged_epoch < self.every_n_epochs:
+			return
+
+		self._last_logged_epoch = trainer.current_epoch
+
+		# select randomly only nrow x ncol images to plot
+		_all_input_td: TensorDict = torch.cat(self.input_td_list)
+		sub_input_td = _all_input_td[torch.randperm(len(_all_input_td))[self.nrows*self.ncols]]
+
+		tgt_2d = ...
+		out_2d = ...
+
+
+		
+
+		

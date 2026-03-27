@@ -7,7 +7,7 @@ from tensordict import TensorDict
 from tensordict.nn import TensorDictModule, TensorDictSequential
 
 from babybotreprise.training.nets import VisionEncoder, VisionDecoder, ProprioEncoder, ProprioDecoder
-from babybotreprise.training.utils import get_wandb_config, _LightningModule
+from babybotreprise.training.utils import get_wandb_config, _LightningModule, ObjectVisibleChecker
 from babybotreprise.training.autoencoder import _LitPVAutoencoder
 
 from typing import Type, List, Dict, Tuple, OrderedDict
@@ -123,3 +123,86 @@ class LitHandXposRegressor(_LightningModule):
             all_losses[out_k] = _l.detach()
         
         return loss, all_losses
+    
+class Toy2DRegressor(LitHandXposRegressor):
+    """
+    Differntly from other implementations, here the input batch (and the loss) is masked so that only
+    those observations in which the toy is visible are kept, to avoid trying to regress to values that would
+    not be contained in the 
+    """
+    
+    def __init__(self, 
+                project_name: str, run_id: str, entity_name: str,
+                embedding_key: str | Tuple[str, str],
+                load_path: str, 
+                heads: Dict[str, TensorDictModule],
+                optimizer: Type[torch.optim.Optimizer],
+                lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR], 
+                vis_checker_params: Dict = {},
+                *args, **kwargs):
+
+        super().__init__(project_name=project_name, 
+                         run_id=run_id, entity_name=entity_name, 
+                         embedding_key=embedding_key, 
+                         load_path=load_path, heads=heads, 
+                         optimizer=optimizer, lr_scheduler=lr_scheduler, 
+                         *args, **kwargs)
+
+        # get dominant eye from backbone, to make sure the projection is aligned with the input 
+        # NOTE: only use one eye here
+        self.dominant_eye = None
+        for k in self.module["backbone"].in_keys:
+            if "left" in k[1]:
+                self.dominant_eye = "left"
+                break
+            elif "right" in k[1]:
+                self.dominant_eye = "right"
+                break
+                
+        if not self.dominant_eye:
+            raise ValueError(f"No laterality for vision observation found in the in_keys of the backbone: {self.module['backbone'].in_keys}")
+        
+                
+        self.vis_checker = ObjectVisibleChecker(**vis_checker_params)
+    
+    def forward(self, x: TensorDict) -> TensorDict:
+        # 0. get ouput
+        x = self.module(x)
+
+        # 1. update values for masking
+        self.vis_checker.target_pos = x["toy", "xpos"]
+        self.vis_checker.eye_pos    = x["eef", self.dominant_eye+"_eye", "xpos"]
+        self.vis_checker.eye_quat   = x["eef", self.dominant_eye+"_eye", "xquat"]
+
+        # 2. compute mask (and update 2D coordinates)
+        self.vis_checker.compute_mask(x)
+        
+        # 3. set the (normalized) 2D position for each frame
+        x = x.set(("input", "toy", "pos2d"), self.vis_checker.normalized_target_pos_2d)
+
+        # 4. set the mask
+        x = x.set("mask", self.vis_checker.mask)
+
+        return x
+    
+
+    def _compute_loss(self, x: TensorDict)  -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
+
+        loss = 0
+        all_losses = {}
+        mask = x["mask"].float()
+
+        if mask.sum() == 0:
+            # Catch the case in which we have no visible targets, returning a 0 loss
+            # to effectively have 0 backprop
+            return (x[out_k] * 0).sum()
+
+        for tgt_k, out_k in zip(self.target_keys, self.out_keys):
+            unred_loss = nn.functional.l1_loss(x[out_k], x[tgt_k], reduce=None)
+            masked_loss = unred_loss * mask
+            red_loss = masked_loss.sum() / mask.sum()
+            loss +=  red_loss / len(self.out_keys)
+            all_losses[out_k] = red_loss.detach()
+        
+        return loss, all_losses
+    

@@ -87,8 +87,10 @@ def main():
 
 	# TODO: change from datamodule to using replaybuffers and parsing all items
 
-	scene_dir = os.path.join(os.getcwd(), "data_local")
-	scene_name = "scenelpc_s313_w1_0_0_0_0_fpl_jps_npc_tpe_sp10_fs10_mpsit"
+	#scene_dir = os.path.join(os.getcwd(), "data_local")
+	#scene_name = "scenelpc_s313_w1_0_0_0_0_fpl_jps_npc_tpe_sp10_fs10_mpsit"
+	scene_dir = os.path.join(os.getcwd(), "data")
+	scene_name = "scenelpc_s100_w1_0_0_0_0_fpl_jpw_npc_tpe_sp1_fs100_mpsit" 
 
 	file_dir = os.path.dirname(os.path.abspath(__file__))
 	scene_path = os.path.join(scene_dir, scene_name)
@@ -103,7 +105,7 @@ def main():
 	eye = "left"
 
 	camera_ref = False
-	deg_threshold = 15
+	deg_threshold = 30
 	fovy = 60 # deg
 	
 	np.random.seed(cfg.simulation.seed)
@@ -115,7 +117,7 @@ def main():
 	#	shuffle_scenes=False, randomize_batch_order=False, train_size=1, val_size=1, test_size=1)
 	
 
-	dirpath = os.path.join(cfg.dataset.path, scene_name)
+	dirpath = os.path.join(scene_dir, scene_name)
 	buffer: TensorDictReplayBuffer = hydra.utils.instantiate(cfg.buffer, batch_size=10)
 	
 	buffer.load(dirpath)

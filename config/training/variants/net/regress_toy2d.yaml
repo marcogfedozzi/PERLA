@@ -1,0 +1,6 @@
+# @package _global_
+
+defaults:
+  - /module: regression_toy2d
+  - /transforms: toy
+  - /callbacks: regression
