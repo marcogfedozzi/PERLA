@@ -144,6 +144,10 @@ def main():
 	#for idx, batch in enumerate(datamodule.train_dataloader()):
 	nonvisible, nonvisible_dirs, nonvisible_text = [], [], []
 
+	vis_checker = bbr.training.utils.ObjectVisibleChecker(fovy, deg_threshold, heading, 0.02, 64, 64)
+
+	use_vis_checker = False
+
 	for idx, batch in enumerate(buffer):
 
 		if idx >= len(buffer):
@@ -156,110 +160,123 @@ def main():
 		#r_toy_pos, r_toy_quat = batch[("targets", "head", "xpos")].to(dtype=torch.float32), batch[("targets", "head", "xquat")].to(dtype=torch.float32) # toy pose in root_frame coordinates
 		r_eye_pos, r_eye_quat = batch[("eef", eye+"_eye", "xpos")].to(dtype=torch.float32), batch[("eef", eye+"_eye", "xquat")].to(dtype=torch.float32) # eye pose in root_frame coordinates
 
-		r_toy_vector = r_toy_pos - r_eye_pos
+		if not use_vis_checker:
+			r_toy_vector = r_toy_pos - r_eye_pos
 
-		toy_distance = torch.linalg.norm(r_toy_vector, dim=-1, keepdim=True)
+			toy_distance = torch.linalg.norm(r_toy_vector, dim=-1, keepdim=True)
 
-		r_toy_direction = r_toy_vector / (toy_distance + 1e-8)
-
-
-		#r_eye_quat = cleanup_quat(r_eye_quat)
-		valid_quat_map = torch.BoolTensor(torch.where(torch.linalg.norm(r_eye_quat, axis=1) > 1e-6, True, False))
-		r_eye_quat[valid_quat_map.logical_not()] = torch.tensor([1.0, 0.0, 0.0, 0.0], dtype=r_eye_quat.dtype)
-		r_eye_quat = torch.nn.functional.normalize(r_eye_quat, p=2.0, dim=1)
-
-		#r_eye_mat = torch.tensor(R.from_quat(me_utils.quat_wlast_b(r_eye_quat)).as_matrix(), dtype=torch.float32) # (N,3,3)
-		
-		# Replace your r_eye_mat line with:
-		r_eye_mat = wxyz_to_rot_mat(r_eye_quat)
-
-		r_heading = torch.bmm(r_eye_mat, heading.view(1, 3,1).expand(int(batch.batch_size[0]), 3, 1)).squeeze() # (N,3) heading of the eye in root coordinates
-		
-		e_toy_direction = torch.bmm(r_eye_mat.permute(0,2,1), r_toy_direction[..., None])
-
-		cos_angle = (r_heading * r_toy_direction).sum(dim=-1) # scalar product (projection) between the heading and the toy direction
-
-		#print(e_toy_vector[:, 0]/toy_distance, cos_angle)
-
-		rad_angle = torch.acos(cos_angle.clamp(-1.0, 1.0)) # clamping just for extra safety?
-		deg_angle = rad_angle * 180.0 / torch.pi
-
-		imgs = batch["eye_"+eye]
-		#imgs = batch["next", "eye_"+eye]
-		_, H, W, _ = imgs.shape # B, H, W, C format for storing
-		cx = W / 2.0
-		cy = H / 2.0
-
-		e_toy_vector = e_toy_direction*toy_distance[...,None]
-
-		e_toy_x = e_toy_vector[:, 0]
-		e_toy_y = e_toy_vector[:, 1]
-		e_toy_z = e_toy_vector[:, 2]
-		focal_length = ray_scale * H  
+			r_toy_direction = r_toy_vector / (toy_distance + 1e-8)
 
 
-		cam_offset_body_frame = torch.tensor([0.02, 0.0, 0.0])
-	
-		if camera_ref:
+			#r_eye_quat = cleanup_quat(r_eye_quat)
+			valid_quat_map = torch.BoolTensor(torch.where(torch.linalg.norm(r_eye_quat, axis=1) > 1e-6, True, False))
+			r_eye_quat[valid_quat_map.logical_not()] = torch.tensor([1.0, 0.0, 0.0, 0.0], dtype=r_eye_quat.dtype)
+			r_eye_quat = torch.nn.functional.normalize(r_eye_quat, p=2.0, dim=1)
 
-			# 1. The e_toy_vector is currently in the Eye Body Frame.
-			# We must also account for the camera's 2cm forward offset: pos="0.02 0 0"
-
-			# [B, 3, 1] x [B, 1, 1] - [1, 3, 1]
-			e_toy_vector -= cam_offset_body_frame.view(1, 3, 1)
-			# 2. Convert from Body Frame (X-fwd, Y-left, Z-up) to Camera Frame (-Z fwd, X-right, Y-up)
-			# This matrix is the exact mathematical inverse of MuJoCo's euler="90 -90 0"
-			R_body_to_cam = torch.tensor([
-				[ 0.0, -1.0,  0.0],  # Cam X (Right) = -Body Y (Left)
-				[ 0.0,  0.0,  1.0],  # Cam Y (Up)    = +Body Z (Up)
-				[-1.0,  0.0,  0.0]   # Cam Z (Back)  = -Body X (Forward)
-			], dtype=torch.float32)
-
-			# Apply the rotation
-			# e_toy_vector is [Batch, 3, 1]. R is [3, 3].
-			cam_toy_vector = torch.matmul(R_body_to_cam, e_toy_vector)
-
-			# 3. Extract the new Camera-Frame coordinates
-			# In Camera Frame: Z is depth (negative is forward), X is right, Y is up
-			cam_x = cam_toy_vector[:, 0, 0] # Right
-			cam_y = cam_toy_vector[:, 1, 0] # Up
-			cam_z = cam_toy_vector[:, 2, 0] # Depth (Forward is negative!)
-
+			#r_eye_mat = torch.tensor(R.from_quat(me_utils.quat_wlast_b(r_eye_quat)).as_matrix(), dtype=torch.float32) # (N,3,3)
 			
-			#center_mask = (torch.abs(cam_y) < 0.01) & (torch.abs(cam_x) < 0.01)
-			#if center_mask.any():
-			#		print(f"Angle for physically centered object: {deg_angle[center_mask][0].item():.2f}")
+			# Replace your r_eye_mat line with:
+			r_eye_mat = wxyz_to_rot_mat(r_eye_quat)
 
-			# 4. Pinhole Projection
-			# Only project if it's in front of the camera (Forward means cam_z < 0 in standard camera space)
-			denom = torch.clip(-cam_z, min=1e-6) 
+			r_heading = torch.bmm(r_eye_mat, heading.view(1, 3,1).expand(int(batch.batch_size[0]), 3, 1)).squeeze() # (N,3) heading of the eye in root coordinates
+			
+			e_toy_direction = torch.bmm(r_eye_mat.permute(0,2,1), r_toy_direction[..., None])
 
-			# Pinhole equations for standard Camera Frame:
-			# Pixel X goes right (+cam_x)
-			# Pixel Y goes DOWN (-cam_y)
-			x_end = cx + focal_length * (cam_x / denom)  
-			y_end = cy - focal_length * (cam_y / denom)
+			cos_angle = (r_heading * r_toy_direction).sum(dim=-1) # scalar product (projection) between the heading and the toy direction
+
+			#print(e_toy_vector[:, 0]/toy_distance, cos_angle)
+
+			rad_angle = torch.acos(cos_angle.clamp(-1.0, 1.0)) # clamping just for extra safety?
+			deg_angle = rad_angle * 180.0 / torch.pi
+
+			imgs = batch["eye_"+eye]
+			#imgs = batch["next", "eye_"+eye]
+			_, H, W, _ = imgs.shape # B, H, W, C format for storing
+			cx = W / 2.0
+			cy = H / 2.0
+
+			e_toy_vector = e_toy_direction*toy_distance[...,None]
+
+			e_toy_x = e_toy_vector[:, 0]
+			e_toy_y = e_toy_vector[:, 1]
+			e_toy_z = e_toy_vector[:, 2]
+			focal_length = ray_scale * H  
+
+
+			cam_offset_body_frame = torch.tensor([0.02, 0.0, 0.0])
+		
+			if camera_ref:
+
+				# 1. The e_toy_vector is currently in the Eye Body Frame.
+				# We must also account for the camera's 2cm forward offset: pos="0.02 0 0"
+
+				# [B, 3, 1] x [B, 1, 1] - [1, 3, 1]
+				e_toy_vector -= cam_offset_body_frame.view(1, 3, 1)
+				# 2. Convert from Body Frame (X-fwd, Y-left, Z-up) to Camera Frame (-Z fwd, X-right, Y-up)
+				# This matrix is the exact mathematical inverse of MuJoCo's euler="90 -90 0"
+				R_body_to_cam = torch.tensor([
+					[ 0.0, -1.0,  0.0],  # Cam X (Right) = -Body Y (Left)
+					[ 0.0,  0.0,  1.0],  # Cam Y (Up)    = +Body Z (Up)
+					[-1.0,  0.0,  0.0]   # Cam Z (Back)  = -Body X (Forward)
+				], dtype=torch.float32)
+
+				# Apply the rotation
+				# e_toy_vector is [Batch, 3, 1]. R is [3, 3].
+				cam_toy_vector = torch.matmul(R_body_to_cam, e_toy_vector)
+
+				# 3. Extract the new Camera-Frame coordinates
+				# In Camera Frame: Z is depth (negative is forward), X is right, Y is up
+				cam_x = cam_toy_vector[:, 0, 0] # Right
+				cam_y = cam_toy_vector[:, 1, 0] # Up
+				cam_z = cam_toy_vector[:, 2, 0] # Depth (Forward is negative!)
+
+				
+				#center_mask = (torch.abs(cam_y) < 0.01) & (torch.abs(cam_x) < 0.01)
+				#if center_mask.any():
+				#		print(f"Angle for physically centered object: {deg_angle[center_mask][0].item():.2f}")
+
+				# 4. Pinhole Projection
+				# Only project if it's in front of the camera (Forward means cam_z < 0 in standard camera space)
+				denom = torch.clip(-cam_z, min=1e-6) 
+
+				# Pinhole equations for standard Camera Frame:
+				# Pixel X goes right (+cam_x)
+				# Pixel Y goes DOWN (-cam_y)
+				x_end = cx + focal_length * (cam_x / denom)  
+				y_end = cy - focal_length * (cam_y / denom)
+			else:
+				denom = torch.clip(e_toy_x-cam_offset_body_frame[0], 1e-6)
+				x_end = (cx - focal_length * (e_toy_y / denom)).squeeze()  # y goes left -> negative pixel x
+				y_end = (cy - focal_length * (e_toy_z / denom)).squeeze()  # z goes up -> negative pixel y
+
+			in_front = e_toy_x.squeeze() > 0.05
+			in_frame_x = (x_end >= 0) & (x_end < W)
+			in_frame_y = (y_end >= 0) & (y_end < H)
+
+
+			#x_end = np.clip(x_end, 0, W-1)
+			#y_end = np.clip(y_end, 0, H-1)
+
+			dirs = torch.stack([x_end, y_end], dim=1).squeeze()
+			#visible_toy_map = (in_front & in_frame_x & in_frame_y).squeeze()
+			visible_toy_map = (deg_angle < deg_threshold) & in_front
+
+
+			is_visible = visible_toy_map & valid_quat_map
+			not_visible = visible_toy_map.logical_not() & valid_quat_map
+			#not_valid = valid_quat_map.logical_not()
+		
 		else:
-			denom = torch.clip(e_toy_x-cam_offset_body_frame[0], 1e-6)
-			x_end = (cx - focal_length * (e_toy_y / denom)).squeeze()  # y goes left -> negative pixel x
-			y_end = (cy - focal_length * (e_toy_z / denom)).squeeze()  # z goes up -> negative pixel y
+			vis_checker.target_pos = r_toy_pos
+			vis_checker.eye_pos = r_eye_pos
+			vis_checker.eye_quat = r_eye_quat
 
-		in_front = e_toy_x.squeeze() > 0.05
-		in_frame_x = (x_end >= 0) & (x_end < W)
-		in_frame_y = (y_end >= 0) & (y_end < H)
-
-
-		#x_end = np.clip(x_end, 0, W-1)
-		#y_end = np.clip(y_end, 0, H-1)
-
-		dirs = torch.stack([x_end, y_end], dim=1).squeeze()
-		#visible_toy_map = (in_front & in_frame_x & in_frame_y).squeeze()
-		visible_toy_map = (deg_angle < deg_threshold) & in_front
-
-
-		is_visible = visible_toy_map & valid_quat_map
-		not_visible = visible_toy_map.logical_not() & valid_quat_map
-		#not_valid = valid_quat_map.logical_not()
+			vis_checker.compute_mask()
+			
+			is_visible = vis_checker.mask
+			not_visible = is_visible.logical_not()
+			dirs = vis_checker.target_pos_2d
+			deg_angle = vis_checker.projection_angle
 
 		visible.append(imgs[is_visible])
 		nonvisible.append(imgs[not_visible])

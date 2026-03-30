@@ -3,4 +3,4 @@
 defaults:
   - /module: regression_toy2d
   - /transforms: toy
-  - /callbacks: regression
+  - /callbacks: regression_toy2d

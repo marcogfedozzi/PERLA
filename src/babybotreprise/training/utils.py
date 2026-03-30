@@ -203,9 +203,10 @@ class ObjectVisibleChecker():
 		self._mask: 		torch.BoolTensor = None
 
 		self._tgt_pos_2d: torch.Tensor = None
+		self._proj_angle: torch.Tensor = None
 
 	
-	def compute_mask(self, batch: TensorDict) -> torch.BoolTensor:
+	def compute_mask(self) -> torch.BoolTensor:
 		"""
 		Get the current batched observations and generate a mask, masking out
 		the elements in which the toy object is not visible.
@@ -256,13 +257,15 @@ class ObjectVisibleChecker():
 		self._tgt_pos_2d = torch.round(torch.stack([x_toy, y_toy], dim=-1)) # [B, 2]
 
 		if self.angle_threshold:
-			r_heading = torch.bmm(r_eye_mat, self.heading.view(1, 3,1).expand(int(batch.batch_size[0]), 3, 1).to(device=r_eye_mat.device)).squeeze() # (N,3) heading of the eye in root coordinates
+			r_heading = torch.bmm(r_eye_mat, self.heading.view(1, 3,1).expand(int(self.eye_pos.shape[0]), 3, 1).to(device=r_eye_mat.device)).squeeze() # (N,3) heading of the eye in root coordinates
 
 			cos_angle = (r_heading * r_toy_direction).sum(dim=-1) # scalar product (projection) between the heading and the toy direction
 
 			rad_angle = torch.acos(cos_angle.clamp(-1.0, 1.0)) # clamping just for extra safety?
 			deg_angle = rad_angle * 180.0 / torch.pi
 			self._mask = (deg_angle < self.angle_threshold) & in_front
+
+			self._proj_angle = deg_angle
 	
 		else:
 
@@ -270,6 +273,8 @@ class ObjectVisibleChecker():
 			in_frame_y = (y_toy >= 0) & (y_toy < self.H)
 
 			self._mask = (in_front & in_frame_x & in_frame_y).squeeze()
+
+			self._proj_angle = None
 
 	@property
 	def target_pos(self):
@@ -310,6 +315,16 @@ class ObjectVisibleChecker():
 	@mask.setter
 	def mask(self, mask: torch.BoolTensor):
 		raise ValueError("Setting the mask directly is not allowed")
+	
+	@property
+	def projection_angle(self):
+		if self._proj_angle is None:
+			raise ValueError("Projection angle not was not computed (yet?)")
+		return self._proj_angle
+	
+	@projection_angle.setter
+	def projection_angle(self, projection_angle: torch.Tensor):
+		raise ValueError("Setting the projection angle directly is not allowed")
 
 	@property
 	def target_pos_2d(self) -> torch.Tensor:
@@ -330,7 +345,7 @@ class ObjectVisibleChecker():
 		Note that only the valid points will stay within the [-1, 1] range,
 		while invalid points will lie outside of it.
 		"""
-		
+
 		return 2 * self.target_pos_2d / self._lims.to(device=self.target_pos_2d.device) - 1
 	
 	@normalized_target_pos_2d.setter

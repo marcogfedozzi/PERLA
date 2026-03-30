@@ -17,7 +17,7 @@ from babybotreprise.training.simclr_tt import _Lit_SimCLR_TT_Twin
 import logging
 from PIL import Image, ImageDraw, ImageFont
 import torch.nn.functional as F
-
+from copy import copy
 
 
 
@@ -291,10 +291,20 @@ class LogStatsCallback(pl.Callback):
 			for k in pl_module.module.in_keys:
 				self._in_keys.append(k)
 
-		_local_batch = batch.detach().select(*self._in_keys).reshape(-1)
+		#_local_batch = batch.detach().select(*self._in_keys).reshape(-1)
+		_local_batch = batch.detach().cpu().reshape(-1)
+
+		to_take = self._t
+
+		# Use the selection mask, if present
+		if "mask" in _local_batch.keys():
+			_local_batch = _local_batch[_local_batch["mask"]]
+
+			to_take = min(self._t, len(_local_batch))
+
 		idxs = torch.randperm(_local_batch.shape[0])
 
-		self._val_buffer.append(_local_batch[idxs[:self._t]]) # take T random samples to avoid OOM
+		self._val_buffer.append(_local_batch[idxs[:to_take]]) # take T random samples to avoid OOM
 
 	@rank_zero_only
 	def on_validation_epoch_end(self, trainer, pl_module: _LightningModule):
@@ -302,11 +312,6 @@ class LogStatsCallback(pl.Callback):
 		val_td: TensorDict = torch.cat(self._val_buffer, dim=0) # this consumes too much CUDA memory 
 		self._val_buffer = []
 		
-		with torch.no_grad():
-			val_td = pl_module(val_td)
-			# Here I should compute the output of the model on the validation set
-			# BUT I would mess with the frozen backbone if I call model.eval() and then model.train()
-			# 
 		_data = []
 		for k in self._in_keys + self._out_keys:
 			_data.append(self._data_stats(val_td, k))
@@ -609,7 +614,10 @@ class LogRegressed2DPosCallback(pl.Callback):
 	either the target of attention or the controlled toy.
 	"""
 	
-	def __init__(self, every_n_epochs=1, nrows=5, ncols=5):
+	def __init__(self, every_n_epochs=1, nrows=5, ncols=5, 
+			  in_key_pos2d: str | Tuple[str] = ("input", "toy", "pos2d"), 
+			  in_key_plot: str | Tuple[str] = ("input", "eye_left"),
+			  ):
 		
 		self.every_n_epochs = every_n_epochs
 		self._last_logged_epoch = 0
@@ -618,10 +626,24 @@ class LogRegressed2DPosCallback(pl.Callback):
 		self.nrows = nrows
 		self.ncols = ncols
 
+		def check_keys(maybe_key_list):
+			out = None
+			if isinstance(maybe_key_list, (tuple, list)):
+				k = list(maybe_key_list)
+				assert k[0] == "input", f"Expected keys to contain a sequence of strings, the first being `input`, found {maybe_key_list} instead"
+				k[0] = "output"
+				out = tuple(k)
+			
+			return maybe_key_list, out
+		
+		self.in_key_pos2d, self.out_key_pos2d = check_keys(in_key_pos2d)
+
+		self.in_key_plot = in_key_plot
+
 	def on_validation_batch_end(self, trainer, pl_module, outputs, batch: TensorDict, batch_idx, dataloader_idx = 0):
 		# take the mask
 		# store only the images with true mask element
-		self.input_td_list.append(batch[batch["mask"]].detach())
+		self.input_td_list.append(batch[batch["mask"]].detach().cpu())
 
 	@rank_zero_only
 	def on_validation_epoch_end(self, trainer, pl_module):
@@ -633,10 +655,59 @@ class LogRegressed2DPosCallback(pl.Callback):
 
 		# select randomly only nrow x ncol images to plot
 		_all_input_td: TensorDict = torch.cat(self.input_td_list)
-		sub_input_td = _all_input_td[torch.randperm(len(_all_input_td))[self.nrows*self.ncols]]
+		sub_input_td = _all_input_td[torch.randperm(len(_all_input_td))[:self.nrows*self.ncols]]
 
-		tgt_2d = ...
-		out_2d = ...
+		imgs = sub_input_td[self.in_key_plot].numpy() # [B, H, W, 3]
+
+		fig, axes = plt.subplots(self.nrows, self.ncols, figsize=(10,10))
+		for i, ax in enumerate(axes.flatten()):
+				ax.axis('off')
+				img = imgs[i]
+				# Convert (C,H,W) to (H,W,C) if needed
+				if img.ndim == 3 and img.shape[0] in (1, 3):
+					img = np.transpose(img, (1, 2, 0))
+					if img.shape[2] == 1:
+						img = img[:, :, 0]
+				# Clip values to [0,1] if floats
+				if img.dtype != np.uint8:
+					img = np.clip(img, 0.0, 1.0)
+
+				ax.imshow(img, cmap='gray' if img.ndim == 2 or (img.ndim == 3 and (img.shape[2] == 1)) else None)
+				ax.axis("off")
+				ax.axis("equal")
+				ax.set_xticks([])
+				ax.set_yticks([])
+				self.draw_point(ax, img, sub_input_td[self.in_key_pos2d][i].numpy(), 'r')
+
+				if self.out_key_pos2d is not None:
+					self.draw_point(ax, img, sub_input_td[self.out_key_pos2d][i].numpy(), 'b')
+
+		plt.tight_layout()
+
+		fig.canvas.draw()
+		
+		trainer.logger.log_image(
+			"val/pos2d", 
+			[PIL.Image.frombytes(
+				'RGBA', 
+				fig.canvas.get_width_height(),
+				fig.canvas.buffer_rgba()),
+			], 
+			step=trainer.global_step
+		)
+
+
+	def draw_point(self, ax, img, normalized_pos2d, color):
+		h, w = img.shape[:2]
+		
+		# Get pixels
+		px, py = (normalized_pos2d + 1) / 2
+		px = round(px*w)
+		py = round(py*h)
+
+		# Draw
+		ax.plot(px, py, marker="*", color=color, linewidth=2)
+
 
 
 		

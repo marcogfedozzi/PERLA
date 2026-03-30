@@ -15,30 +15,6 @@ import logging
 import os
 import hydra
 from functools import partial
-
-def _extract_subnets(module: TensorDictSequential):
-
-    vis_encoder, vis_decoder, ppc_encoder, ppc_decoder = [None,]*4
-
-    for mod in module:
-        mod: TensorDictModule
-        for k in mod.in_keys:
-            if k[0] == "input":
-                if "eye" in k[1]:
-                    vis_encoder = mod
-                elif "qpos" in k[1]:
-                    ppc_encoder = mod
-        
-
-        for k in mod.out_keys:
-            if k[0] == "output":
-                if "eye" in k[1]:
-                    vis_decoder = mod
-                elif "qpos" in k[1]:
-                    ppc_decoder = mod
-
-    return vis_encoder, vis_decoder, ppc_encoder, ppc_decoder
-
 class LitHandXposRegressor(_LightningModule):
     def __init__(self, 
                 project_name: str, run_id: str, entity_name: str,
@@ -56,18 +32,23 @@ class LitHandXposRegressor(_LightningModule):
         cfg = get_wandb_config(project_name, entity_name, run_id)
         backbone: pl.LightningModule = hydra.utils.instantiate(cfg["module"])
 
-        ckpt_path = self._find_checkpoint(load_path)
+        if load_path is None:
+            logging.info("Got null load_path, skipping loading the backbone state dict")
 
-        logging.info(f"Loading checkpoint from {ckpt_path}")
+        else:
+            ckpt_path = self._find_checkpoint(load_path)
 
-        try:
-            #torch.serialization.add_safe_globals([partial])
-            sd = torch.load(ckpt_path, weights_only=True)
-        except Exception as e:
-            logging.warning("Error encountered when loading the state dict: "+str(e)+"\nRetrying loading with weights_only=False...")
-            sd = torch.load(ckpt_path, weights_only=False)
+            logging.info(f"Loading checkpoint from {ckpt_path}")
 
-        backbone.load_state_dict(sd['state_dict'])
+            try:
+                #torch.serialization.add_safe_globals([partial])
+                sd = torch.load(ckpt_path, weights_only=True)
+            except Exception as e:
+                logging.warning("Error encountered when loading the state dict: "+str(e)+"\nRetrying loading with weights_only=False...")
+                sd = torch.load(ckpt_path, weights_only=False)
+
+            backbone.load_state_dict(sd['state_dict'])
+            
         backbone.freeze()
 
         self.out_keys = []
@@ -175,7 +156,7 @@ class Toy2DRegressor(LitHandXposRegressor):
         self.vis_checker.eye_quat   = x["eef", self.dominant_eye+"_eye", "xquat"]
 
         # 2. compute mask (and update 2D coordinates)
-        self.vis_checker.compute_mask(x)
+        self.vis_checker.compute_mask()
         
         # 3. set the (normalized) 2D position for each frame
         x = x.set(("input", "toy", "pos2d"), self.vis_checker.normalized_target_pos_2d)
@@ -190,17 +171,26 @@ class Toy2DRegressor(LitHandXposRegressor):
 
         loss = 0
         all_losses = {}
+
         mask = x["mask"].float()
 
-        if mask.sum() == 0:
-            # Catch the case in which we have no visible targets, returning a 0 loss
-            # to effectively have 0 backprop
-            return (x[out_k] * 0).sum()
-
         for tgt_k, out_k in zip(self.target_keys, self.out_keys):
-            unred_loss = nn.functional.l1_loss(x[out_k], x[tgt_k], reduce=None)
-            masked_loss = unred_loss * mask
-            red_loss = masked_loss.sum() / mask.sum()
+
+            if mask.sum() == 0:
+                # Catch the case in which we have no visible targets, returning a 0 loss
+                # to effectively have 0 backprop    
+                red_loss = (x[out_k] * 0).sum()
+            else:
+                unred_loss = nn.functional.l1_loss(x[tgt_k], x[out_k], reduction="none").mean(dim=-1) # avg across x,y position
+                masked_loss = unred_loss * mask
+                red_loss = masked_loss.sum() / mask.sum()
+
+                if red_loss > 100:
+                    print(red_loss)
+                    print(x[tgt_k][x["mask"]])
+                    print(x[out_k][x["mask"]])
+
+
             loss +=  red_loss / len(self.out_keys)
             all_losses[out_k] = red_loss.detach()
         
