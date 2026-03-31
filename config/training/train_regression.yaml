@@ -29,8 +29,8 @@ module:
 trainer:
   default_root_dir: ${hydra:runtime.cwd}/rgr_models/
   #fast_dev_run: 100
-  min_epochs: 300
-  max_epochs: 1000
+  min_epochs: 100
+  max_epochs: 300
   
 hydra:
   sweeper:

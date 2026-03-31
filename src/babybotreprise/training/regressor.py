@@ -153,7 +153,10 @@ class Toy2DRegressor(LitHandXposRegressor):
 		self.vis_checker.eye_pos    = x["eef", self.dominant_eye+"_eye", "xpos"]
 		self.vis_checker.eye_quat   = x["eef", self.dominant_eye+"_eye", "xquat"]
 
-		# 1. compute mask (and update 2D coordinates)
+		# 1. project 3d onto 2d plane
+		self.vis_checker.compute_plane_projection()
+		
+		# 2. compute mask
 		self.vis_checker.compute_mask()
 
 		# 2. get ouput
@@ -175,7 +178,7 @@ class Toy2DRegressor(LitHandXposRegressor):
 		loss = 0
 		all_losses = {}
 
-		mask = x["mask"].float()
+		mask = x["mask"] #.float()
 
 		for tgt_k, out_k in zip(self.target_keys, self.out_keys):
 
@@ -185,11 +188,16 @@ class Toy2DRegressor(LitHandXposRegressor):
 				red_loss = (x[out_k] * 0).sum()
 			else:
 				unred_loss = nn.functional.l1_loss(x[tgt_k], x[out_k], reduction="none").mean(dim=-1) # avg across x,y position
-				masked_loss = unred_loss * mask
-				red_loss = masked_loss.sum() / mask.sum()
+				masked_loss = unred_loss[mask] #* mask
+				#red_loss = masked_loss.sum() / mask.sum()
+				red_loss = masked_loss.mean()
+
+				all_losses[tuple(list(out_k)+["mean"])] 	= red_loss.detach()
+				all_losses[tuple(list(out_k)+["std"])] 	= masked_loss.std().detach()
+				all_losses[tuple(list(out_k)+["max"])] 	= masked_loss.max().detach()
+
 
 			loss +=  red_loss / len(self.out_keys)
-			all_losses[out_k] = red_loss.detach()
 		
 		return loss, all_losses
 	

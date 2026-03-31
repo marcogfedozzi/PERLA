@@ -205,14 +205,7 @@ class ObjectVisibleChecker():
 		self._tgt_pos_2d: torch.Tensor = None
 		self._proj_angle: torch.Tensor = None
 
-	
-	def compute_mask(self) -> torch.BoolTensor:
-		"""
-		Get the current batched observations and generate a mask, masking out
-		the elements in which the toy object is not visible.
-		"""
-
-		self._mask: torch.BoolTensor
+	def compute_radial_distance(self):
 
 		r_tgt_pos = self._tgt_pos
 		r_eye_pos = self._eye_pos
@@ -220,12 +213,26 @@ class ObjectVisibleChecker():
 		
 		r_eye_mat = batch_wxyz_to_rot_mat(r_eye_quat)
 
-		# Get vector from eye to target
-		r_tgt_vector = r_tgt_pos - r_eye_pos
+		r_tgt_direction, _ = self._relative_tgt_direction(r_tgt_pos, r_eye_pos)
 
-		tgt_distance = torch.linalg.norm(r_tgt_vector, dim=-1, keepdim=True)
+		r_heading = torch.bmm(r_eye_mat, self.heading.view(1, 3,1).expand(int(self.eye_pos.shape[0]), 3, 1).to(device=r_eye_mat.device)).squeeze() # (N,3) heading of the eye in root coordinates
 
-		r_tgt_direction = r_tgt_vector / (tgt_distance + 1e-8) # relative to root frame
+		cos_angle = (r_heading * r_tgt_direction).sum(dim=-1) # scalar product (projection) between the heading and the toy direction
+
+		rad_angle = torch.acos(cos_angle.clamp(-1.0, 1.0)) # clamping just for extra safety?
+		deg_angle = rad_angle * 180.0 / torch.pi
+
+		self._proj_angle = deg_angle
+
+	def compute_plane_projection(self):
+
+		r_tgt_pos = self._tgt_pos
+		r_eye_pos = self._eye_pos
+		r_eye_quat = self._eye_quat
+		
+		r_eye_mat = batch_wxyz_to_rot_mat(r_eye_quat)
+
+		r_tgt_direction, tgt_distance = self._relative_tgt_direction(r_tgt_pos, r_eye_pos)
 
 		# Get heading 
 		e_tgt_direction = torch.bmm(r_eye_mat.permute(0,2,1), r_tgt_direction[..., None])
@@ -233,7 +240,7 @@ class ObjectVisibleChecker():
 
 		e_tgt_x = e_tgt_vector[:, 0]
 
-		in_front = e_tgt_x.squeeze() > self.fpd
+		self._in_front = e_tgt_x.squeeze() > self.fpd
 
 		# NOTE: this computation is only needed if angle_threshold is not set,
 		# OR if we want to later return the 2D coordinates of the mapped points.
@@ -252,27 +259,40 @@ class ObjectVisibleChecker():
 
 		self._tgt_pos_2d = torch.round(torch.stack([x_tgt, y_tgt], dim=-1)) # [B, 2]
 
-		if self.angle_threshold:
-			r_heading = torch.bmm(r_eye_mat, self.heading.view(1, 3,1).expand(int(self.eye_pos.shape[0]), 3, 1).to(device=r_eye_mat.device)).squeeze() # (N,3) heading of the eye in root coordinates
+	def compute_mask(self):
+		"""
+		Get the current batched observations and generate a mask, masking out
+		the elements in which the toy object is not visible.
+		Resort to using angle projection if possible, when both information are computed.
+		"""
 
-			cos_angle = (r_heading * r_tgt_direction).sum(dim=-1) # scalar product (projection) between the heading and the toy direction
+		self._mask: torch.BoolTensor
 
-			rad_angle = torch.acos(cos_angle.clamp(-1.0, 1.0)) # clamping just for extra safety?
-			deg_angle = rad_angle * 180.0 / torch.pi
-			self._mask = (deg_angle < self.angle_threshold) & in_front
+		if self._proj_angle is not None:
+			self._mask = (self._proj_angle < self.angle_threshold)
 
-			self._proj_angle = deg_angle
-	
-		else:
+		elif self._tgt_pos_2d is not None:
+			x_tgt = self._tgt_pos_2d[:,0]
+			y_tgt = self._tgt_pos_2d[:,1]
 
 			in_frame_x = (x_tgt >= 0) & (x_tgt < self.W)
 			in_frame_y = (y_tgt >= 0) & (y_tgt < self.H)
 
-			self._mask = (in_front & in_frame_x & in_frame_y).squeeze()
+			self._mask = (self._in_front & in_frame_x & in_frame_y).squeeze()
+		
+		else:
+			raise ValueError("Either `compute_radial_distance` or `compute_plane_projection` should be called before computing the mask to populate the correct values")
 
-			self._proj_angle = None
+	def _relative_tgt_direction(self, r_tgt_pos, r_eye_pos):
+		
+		# Get vector from eye to target
+		r_tgt_vector = r_tgt_pos - r_eye_pos
 
+		tgt_distance = torch.linalg.norm(r_tgt_vector, dim=-1, keepdim=True)
 
+		r_tgt_direction = r_tgt_vector / (tgt_distance + 1e-8) # relative to root frame
+
+		return r_tgt_direction, tgt_distance
 	
 
 	def reset(self):
@@ -282,6 +302,7 @@ class ObjectVisibleChecker():
 		self._mask = None
 		self._tgt_pos_2d = None
 		self._proj_angle = None
+		self._in_front = None
 
 	@property
 	def target_pos(self):
