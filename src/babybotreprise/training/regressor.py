@@ -16,183 +16,180 @@ import os
 import hydra
 from functools import partial
 class LitHandXposRegressor(_LightningModule):
-    def __init__(self, 
-                project_name: str, run_id: str, entity_name: str,
-                embedding_key: str | Tuple[str, str],
-                load_path: str, 
-                heads: Dict[str, TensorDictModule],
-                optimizer: Type[torch.optim.Optimizer],
-                lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR], 
-                *args, **kwargs):
-        
-        super().__init__(optimizer=optimizer, lr_scheduler=lr_scheduler)
+	def __init__(self, 
+				project_name: str, run_id: str, entity_name: str,
+				embedding_key: str | Tuple[str, str],
+				load_path: str, 
+				heads: Dict[str, TensorDictModule],
+				optimizer: Type[torch.optim.Optimizer],
+				lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR], 
+				*args, **kwargs):
+		
+		super().__init__(optimizer=optimizer, lr_scheduler=lr_scheduler)
 
-        self.save_hyperparameters(ignore=["autoencoder", "heads"])
+		self.save_hyperparameters(ignore=["autoencoder", "heads"])
 
-        cfg = get_wandb_config(project_name, entity_name, run_id)
-        backbone: pl.LightningModule = hydra.utils.instantiate(cfg["module"])
+		cfg = get_wandb_config(project_name, entity_name, run_id)
+		backbone: pl.LightningModule = hydra.utils.instantiate(cfg["module"])
 
-        if load_path is None:
-            logging.info("Got null load_path, skipping loading the backbone state dict")
+		if load_path is None:
+			logging.info("Got null load_path, skipping loading the backbone state dict")
 
-        else:
-            ckpt_path = self._find_checkpoint(load_path)
+		else:
+			ckpt_path = self._find_checkpoint(load_path)
 
-            logging.info(f"Loading checkpoint from {ckpt_path}")
+			logging.info(f"Loading checkpoint from {ckpt_path}")
 
-            try:
-                #torch.serialization.add_safe_globals([partial])
-                sd = torch.load(ckpt_path, weights_only=True)
-            except Exception as e:
-                logging.warning("Error encountered when loading the state dict: "+str(e)+"\nRetrying loading with weights_only=False...")
-                sd = torch.load(ckpt_path, weights_only=False)
+			try:
+				torch.serialization.add_safe_globals([partial])
+				sd = torch.load(ckpt_path, weights_only=True)
+			except Exception as e:
+				logging.warning("Error encountered when loading the state dict: "+str(e)+"\nRetrying loading with weights_only=False...")
+				sd = torch.load(ckpt_path, weights_only=False)
 
-            backbone.load_state_dict(sd['state_dict'])
-            
-        backbone.freeze()
+			backbone.load_state_dict(sd['state_dict'])
+			
+		backbone.freeze()
 
-        self.out_keys = []
+		self.out_keys = []
 
-        self.target_keys = [] # used to compute loss
+		self.target_keys = [] # used to compute loss
 
 
-        for n, h in heads.items():
-            out_keys = h.out_keys
-            in_keys = []
-            for ok in out_keys:
-                _ik = list(ok)
-                _ik[0] = "input"
-                in_keys.append(tuple(_ik))
-            
-            
-            self.out_keys += out_keys
-            self.target_keys += in_keys
+		for n, h in heads.items():
+			out_keys = h.out_keys
+			in_keys = []
+			for ok in out_keys:
+				_ik = list(ok)
+				_ik[0] = "input"
+				in_keys.append(tuple(_ik))
+			
+			
+			self.out_keys += out_keys
+			self.target_keys += in_keys
 
-        # NOTE: while I could simply use the autoencoder as a module,
-        # and just specify the correct in_keys for the head,
-        # that would compute the output for the entire autoencoder,
-        # which is not necessary and would be inefficient.
-        # Instead here only the modules up until the hidden space are used.
+		# NOTE: while I could simply use the autoencoder as a module,
+		# and just specify the correct in_keys for the head,
+		# that would compute the output for the entire autoencoder,
+		# which is not necessary and would be inefficient.
+		# Instead here only the modules up until the hidden space are used.
 
-        partial_backbone: TensorDictSequential = backbone.module.select_subsequence(out_keys=[embedding_key,])
+		partial_backbone: TensorDictSequential = backbone.module.select_subsequence(out_keys=[embedding_key,])
 
-        proj_heads = TensorDictSequential(OrderedDict(heads))
+		proj_heads = TensorDictSequential(OrderedDict(heads))
 
-        self.module = TensorDictSequential({"backbone": partial_backbone, "head": proj_heads})
+		self.module = TensorDictSequential({"backbone": partial_backbone, "head": proj_heads})
 
-    def _find_checkpoint(self, path):
-        """Return the full path to the **last** (not the *best*) checkpoint in the given directory."""
+	def _find_checkpoint(self, path):
+		"""Return the full path to the **last** (not the *best*) checkpoint in the given directory."""
 
-        def epoch_num(name: str):
-            return int(name.split("=")[1].split('-')[0])
-        
-        last = sorted(filter(lambda f: f.is_dir(), os.scandir(path)), key=lambda f: epoch_num(f.name))[-1]
+		def epoch_num(name: str):
+			return int(name.split("=")[1].split('-')[0])
+		
+		last = sorted(filter(lambda f: f.is_dir(), os.scandir(path)), key=lambda f: epoch_num(f.name))[-1]
 
-        fullpath = os.path.join(path, last)
+		fullpath = os.path.join(path, last)
 
-        ckptname = sorted(filter(lambda f: f.is_file(), os.scandir(fullpath)), key=lambda f: f.name)[-1]
+		ckptname = sorted(filter(lambda f: f.is_file(), os.scandir(fullpath)), key=lambda f: f.name)[-1]
 
-        return os.path.join(fullpath, ckptname)
+		return os.path.join(fullpath, ckptname)
 
-    def _compute_loss(self, x: TensorDict)  -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
+	def _compute_loss(self, x: TensorDict)  -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
 
-        loss = 0
-        all_losses = {}
-        for tgt_k, out_k in zip(self.target_keys, self.out_keys):
-            _l = nn.functional.mse_loss(x[out_k], x[tgt_k])
-            loss +=  _l / len(self.out_keys)
-            all_losses[out_k] = _l.detach()
-        
-        return loss, all_losses
-    
+		loss = 0
+		all_losses = {}
+		for tgt_k, out_k in zip(self.target_keys, self.out_keys):
+			_l = nn.functional.mse_loss(x[out_k], x[tgt_k])
+			loss +=  _l / len(self.out_keys)
+			all_losses[out_k] = _l.detach()
+		
+		return loss, all_losses
+	
 class Toy2DRegressor(LitHandXposRegressor):
-    """
-    Differntly from other implementations, here the input batch (and the loss) is masked so that only
-    those observations in which the toy is visible are kept, to avoid trying to regress to values that would
-    not be contained in the 
-    """
-    
-    def __init__(self, 
-                project_name: str, run_id: str, entity_name: str,
-                embedding_key: str | Tuple[str, str],
-                load_path: str, 
-                heads: Dict[str, TensorDictModule],
-                optimizer: Type[torch.optim.Optimizer],
-                lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR], 
-                vis_checker_params: Dict = {},
-                *args, **kwargs):
+	"""
+	Differntly from other implementations, here the input batch (and the loss) is masked so that only
+	those observations in which the toy is visible are kept, to avoid trying to regress to values that would
+	not be contained in the 
+	"""
+	
+	def __init__(self, 
+				project_name: str, run_id: str, entity_name: str,
+				embedding_key: str | Tuple[str, str],
+				load_path: str, 
+				heads: Dict[str, TensorDictModule],
+				optimizer: Type[torch.optim.Optimizer],
+				lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR], 
+				vis_checker_params: Dict = {},
+				*args, **kwargs):
 
-        super().__init__(project_name=project_name, 
-                         run_id=run_id, entity_name=entity_name, 
-                         embedding_key=embedding_key, 
-                         load_path=load_path, heads=heads, 
-                         optimizer=optimizer, lr_scheduler=lr_scheduler, 
-                         *args, **kwargs)
+		super().__init__(project_name=project_name, 
+						 run_id=run_id, entity_name=entity_name, 
+						 embedding_key=embedding_key, 
+						 load_path=load_path, heads=heads, 
+						 optimizer=optimizer, lr_scheduler=lr_scheduler, 
+						 *args, **kwargs)
 
-        # get dominant eye from backbone, to make sure the projection is aligned with the input 
-        # NOTE: only use one eye here
-        self.dominant_eye = None
-        for k in self.module["backbone"].in_keys:
-            if "left" in k[1]:
-                self.dominant_eye = "left"
-                break
-            elif "right" in k[1]:
-                self.dominant_eye = "right"
-                break
-                
-        if not self.dominant_eye:
-            raise ValueError(f"No laterality for vision observation found in the in_keys of the backbone: {self.module['backbone'].in_keys}")
-        
-                
-        self.vis_checker = ObjectVisibleChecker(**vis_checker_params)
-    
-    def forward(self, x: TensorDict) -> TensorDict:
-        # 0. get ouput
-        x = self.module(x)
+		# get dominant eye from backbone, to make sure the projection is aligned with the input 
+		# NOTE: only use one eye here
+		self.dominant_eye = None
+		for k in self.module["backbone"].in_keys:
+			if "left" in k[1]:
+				self.dominant_eye = "left"
+				break
+			elif "right" in k[1]:
+				self.dominant_eye = "right"
+				# overload with left if both present
+				
+		if not self.dominant_eye:
+			raise ValueError(f"No laterality for vision observation found in the in_keys of the backbone: {self.module['backbone'].in_keys}")
+		
+				
+		self.vis_checker = ObjectVisibleChecker(**vis_checker_params)
+	
+	def forward(self, x: TensorDict) -> TensorDict:
 
-        # 1. update values for masking
-        self.vis_checker.target_pos = x["toy", "xpos"]
-        self.vis_checker.eye_pos    = x["eef", self.dominant_eye+"_eye", "xpos"]
-        self.vis_checker.eye_quat   = x["eef", self.dominant_eye+"_eye", "xquat"]
+		# 0. update values for masking
+		self.vis_checker.target_pos = x["toy", "xpos"]
+		self.vis_checker.eye_pos    = x["eef", self.dominant_eye+"_eye", "xpos"]
+		self.vis_checker.eye_quat   = x["eef", self.dominant_eye+"_eye", "xquat"]
 
-        # 2. compute mask (and update 2D coordinates)
-        self.vis_checker.compute_mask()
-        
-        # 3. set the (normalized) 2D position for each frame
-        x = x.set(("input", "toy", "pos2d"), self.vis_checker.normalized_target_pos_2d)
+		# 1. compute mask (and update 2D coordinates)
+		self.vis_checker.compute_mask()
 
-        # 4. set the mask
-        x = x.set("mask", self.vis_checker.mask)
+		# 2. get ouput
+		x = self.module(x)
 
-        return x
-    
+		# 3. set the (normalized) 2D position for each frame
+		x = x.set(("input", "toy", "pos2d"), self.vis_checker.normalized_target_pos_2d)
 
-    def _compute_loss(self, x: TensorDict)  -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
+		# 4. set the mask
+		x = x.set("mask", self.vis_checker.mask)
 
-        loss = 0
-        all_losses = {}
+		self.vis_checker.reset()
 
-        mask = x["mask"].float()
+		return x
+	
 
-        for tgt_k, out_k in zip(self.target_keys, self.out_keys):
+	def _compute_loss(self, x: TensorDict)  -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
 
-            if mask.sum() == 0:
-                # Catch the case in which we have no visible targets, returning a 0 loss
-                # to effectively have 0 backprop    
-                red_loss = (x[out_k] * 0).sum()
-            else:
-                unred_loss = nn.functional.l1_loss(x[tgt_k], x[out_k], reduction="none").mean(dim=-1) # avg across x,y position
-                masked_loss = unred_loss * mask
-                red_loss = masked_loss.sum() / mask.sum()
+		loss = 0
+		all_losses = {}
 
-                if red_loss > 100:
-                    print(red_loss)
-                    print(x[tgt_k][x["mask"]])
-                    print(x[out_k][x["mask"]])
+		mask = x["mask"].float()
 
+		for tgt_k, out_k in zip(self.target_keys, self.out_keys):
 
-            loss +=  red_loss / len(self.out_keys)
-            all_losses[out_k] = red_loss.detach()
-        
-        return loss, all_losses
-    
+			if mask.sum() == 0:
+				# Catch the case in which we have no visible targets, returning a 0 loss
+				# to effectively have 0 backprop    
+				red_loss = (x[out_k] * 0).sum()
+			else:
+				unred_loss = nn.functional.l1_loss(x[tgt_k], x[out_k], reduction="none").mean(dim=-1) # avg across x,y position
+				masked_loss = unred_loss * mask
+				red_loss = masked_loss.sum() / mask.sum()
+
+			loss +=  red_loss / len(self.out_keys)
+			all_losses[out_k] = red_loss.detach()
+		
+		return loss, all_losses
+	

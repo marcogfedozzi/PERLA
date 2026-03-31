@@ -101,8 +101,8 @@ class LogGeneratedVideoCallback(pl.Callback):
 
 			return N_max, h_max, w_max
 
-		with torch.no_grad():
-			input_td = pl_module(input_td)
+		#with torch.no_grad():
+		#	input_td = pl_module(input_td)
 
 		for ref in self._to_log:
 			if ref not in input_td:
@@ -640,10 +640,16 @@ class LogRegressed2DPosCallback(pl.Callback):
 
 		self.in_key_plot = in_key_plot
 
+	@rank_zero_only
 	def on_validation_batch_end(self, trainer, pl_module, outputs, batch: TensorDict, batch_idx, dataloader_idx = 0):
 		# take the mask
 		# store only the images with true mask element
 		self.input_td_list.append(batch[batch["mask"]].detach().cpu())
+	
+
+	@rank_zero_only
+	def on_validation_epoch_start(self, trainer, pl_module):
+		self.input_td_list = []
 
 	@rank_zero_only
 	def on_validation_epoch_end(self, trainer, pl_module):
@@ -655,12 +661,15 @@ class LogRegressed2DPosCallback(pl.Callback):
 
 		# select randomly only nrow x ncol images to plot
 		_all_input_td: TensorDict = torch.cat(self.input_td_list)
-		sub_input_td = _all_input_td[torch.randperm(len(_all_input_td))[:self.nrows*self.ncols]]
+		#sub_input_td = _all_input_td[torch.randperm(len(_all_input_td))[:self.nrows*self.ncols]]
+		sub_input_td = _all_input_td[:self.nrows*self.ncols]
 
 		imgs = sub_input_td[self.in_key_plot].numpy() # [B, H, W, 3]
 
 		fig, axes = plt.subplots(self.nrows, self.ncols, figsize=(10,10))
 		for i, ax in enumerate(axes.flatten()):
+				if i >= len(imgs):
+					break
 				ax.axis('off')
 				img = imgs[i]
 				# Convert (C,H,W) to (H,W,C) if needed
@@ -672,12 +681,13 @@ class LogRegressed2DPosCallback(pl.Callback):
 				if img.dtype != np.uint8:
 					img = np.clip(img, 0.0, 1.0)
 
-				ax.imshow(img, cmap='gray' if img.ndim == 2 or (img.ndim == 3 and (img.shape[2] == 1)) else None)
 				ax.axis("off")
 				ax.axis("equal")
 				ax.set_xticks([])
 				ax.set_yticks([])
-				self.draw_point(ax, img, sub_input_td[self.in_key_pos2d][i].numpy(), 'r')
+
+				ax.imshow(img, cmap='gray' if img.ndim == 2 or (img.ndim == 3 and (img.shape[2] == 1)) else None)
+				self.draw_point(ax, img, sub_input_td[self.in_key_pos2d][i].numpy(), 'r', write_title=True)
 
 				if self.out_key_pos2d is not None:
 					self.draw_point(ax, img, sub_input_td[self.out_key_pos2d][i].numpy(), 'b')
@@ -697,7 +707,7 @@ class LogRegressed2DPosCallback(pl.Callback):
 		)
 
 
-	def draw_point(self, ax, img, normalized_pos2d, color):
+	def draw_point(self, ax, img, normalized_pos2d, color, write_title=False):
 		h, w = img.shape[:2]
 		
 		# Get pixels
@@ -707,6 +717,9 @@ class LogRegressed2DPosCallback(pl.Callback):
 
 		# Draw
 		ax.plot(px, py, marker="*", color=color, linewidth=2)
+		if write_title:
+			ax.set_title(f"x:{px} y:{py}")
+			#ax.set_title(normalized_pos2d)
 
 
 

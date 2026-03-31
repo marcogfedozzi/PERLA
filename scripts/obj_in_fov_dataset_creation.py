@@ -275,7 +275,9 @@ def main():
 			
 			is_visible = vis_checker.mask
 			not_visible = is_visible.logical_not()
-			dirs = vis_checker.target_pos_2d
+			#dirs = vis_checker.target_pos_2d
+			dirs = (vis_checker.normalized_target_pos_2d +1) /2
+			dirs = dirs*64
 			deg_angle = vis_checker.projection_angle
 
 		visible.append(imgs[is_visible])

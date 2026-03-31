@@ -11,3 +11,4 @@ select_transform:
     - targets
     - eef
     - toy
+    - index

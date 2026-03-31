@@ -89,6 +89,10 @@ class WrapperReplayBufferEnsemble(ReplayBufferEnsemble):
 		batch = batch.reshape(-1)
 		return batch
 	
+	def reset(self):
+		for sampler in self.sampler:
+			sampler.ran_out = True
+	
 class LitDataModule(pl.LightningDataModule):
 	"""
 	Data module for loading the dataset.

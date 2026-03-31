@@ -3,6 +3,6 @@ defaults:
   - lr_monitor
   - checkpoint
   - progressbar
-  - logstats
+#  - logstats
   - log2dpos
   - _self_

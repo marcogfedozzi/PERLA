@@ -157,7 +157,7 @@ def get_wandb_config(project_name: str, entity_name: str, run_id: str) -> DictCo
 
 def batch_wxyz_to_rot_mat(q):
 	# q is shape [Batch, 4] in (w, x, y, z) format
-	w, x, y, z = q[:, 0], q[:, 1], q[:, 2], q[:, 3]
+	w, x, y, z = q[..., 0], q[..., 1], q[..., 2], q[..., 3]
 	R = torch.stack([
 			1 - 2*(y**2 + z**2), 2*(x*y - z*w),     2*(x*z + y*w),
 			2*(x*y + z*w),       1 - 2*(x**2 + z**2), 2*(y*z - x*w),
@@ -214,30 +214,26 @@ class ObjectVisibleChecker():
 
 		self._mask: torch.BoolTensor
 
-		# Get poses relative to root frame
-		#r_toy_pos = batch[("toy", "xpos")].to(dtype=torch.float32) # toy pose in root_frame coordinates
-		#r_eye_pos, r_eye_quat = batch[("eef", self.dominant_eye+"_eye", "xpos")].to(dtype=torch.float32), batch[("eef", self.dominant_eye+"_eye", "xquat")].to(dtype=torch.float32) # eye pose in root_frame coordinates
-		
-		r_toy_pos = self._tgt_pos
+		r_tgt_pos = self._tgt_pos
 		r_eye_pos = self._eye_pos
 		r_eye_quat = self._eye_quat
 		
 		r_eye_mat = batch_wxyz_to_rot_mat(r_eye_quat)
 
-		# Get vector from eye to toy
-		r_toy_vector = r_toy_pos - r_eye_pos
+		# Get vector from eye to target
+		r_tgt_vector = r_tgt_pos - r_eye_pos
 
-		toy_distance = torch.linalg.norm(r_toy_vector, dim=-1, keepdim=True)
+		tgt_distance = torch.linalg.norm(r_tgt_vector, dim=-1, keepdim=True)
 
-		r_toy_direction = r_toy_vector / (toy_distance + 1e-8) # relative to root frame
+		r_tgt_direction = r_tgt_vector / (tgt_distance + 1e-8) # relative to root frame
 
 		# Get heading 
-		e_toy_direction = torch.bmm(r_eye_mat.permute(0,2,1), r_toy_direction[..., None])
-		e_toy_vector = e_toy_direction*toy_distance[...,None]
+		e_tgt_direction = torch.bmm(r_eye_mat.permute(0,2,1), r_tgt_direction[..., None])
+		e_tgt_vector = e_tgt_direction*tgt_distance[...,None]
 
-		e_toy_x = e_toy_vector[:, 0]
+		e_tgt_x = e_tgt_vector[:, 0]
 
-		in_front = e_toy_x.squeeze() > self.fpd
+		in_front = e_tgt_x.squeeze() > self.fpd
 
 		# NOTE: this computation is only needed if angle_threshold is not set,
 		# OR if we want to later return the 2D coordinates of the mapped points.
@@ -246,20 +242,20 @@ class ObjectVisibleChecker():
 		cx = self.W / 2.0
 		cy = self.H / 2.0
 
-		e_toy_y = e_toy_vector[:, 1]
-		e_toy_z = e_toy_vector[:, 2]
+		e_tgt_y = e_tgt_vector[:, 1]
+		e_tgt_z = e_tgt_vector[:, 2]
 		focal_length = self.ray_scale * self.H  
 
-		denom = torch.clip(e_toy_x-self.fpd, 1e-6)
-		x_toy = (cx - focal_length * (e_toy_y / denom)).squeeze()  # y goes left -> negative pixel x
-		y_toy = (cy - focal_length * (e_toy_z / denom)).squeeze()  # z goes up -> negative pixel y
+		denom = torch.clip(e_tgt_x-self.fpd, 1e-6)
+		x_tgt = (cx - focal_length * (e_tgt_y / denom)).squeeze()  # y goes left -> negative pixel x
+		y_tgt = (cy - focal_length * (e_tgt_z / denom)).squeeze()  # z goes up -> negative pixel y
 
-		self._tgt_pos_2d = torch.round(torch.stack([x_toy, y_toy], dim=-1)) # [B, 2]
+		self._tgt_pos_2d = torch.round(torch.stack([x_tgt, y_tgt], dim=-1)) # [B, 2]
 
 		if self.angle_threshold:
 			r_heading = torch.bmm(r_eye_mat, self.heading.view(1, 3,1).expand(int(self.eye_pos.shape[0]), 3, 1).to(device=r_eye_mat.device)).squeeze() # (N,3) heading of the eye in root coordinates
 
-			cos_angle = (r_heading * r_toy_direction).sum(dim=-1) # scalar product (projection) between the heading and the toy direction
+			cos_angle = (r_heading * r_tgt_direction).sum(dim=-1) # scalar product (projection) between the heading and the toy direction
 
 			rad_angle = torch.acos(cos_angle.clamp(-1.0, 1.0)) # clamping just for extra safety?
 			deg_angle = rad_angle * 180.0 / torch.pi
@@ -269,12 +265,23 @@ class ObjectVisibleChecker():
 	
 		else:
 
-			in_frame_x = (x_toy >= 0) & (x_toy < self.W)
-			in_frame_y = (y_toy >= 0) & (y_toy < self.H)
+			in_frame_x = (x_tgt >= 0) & (x_tgt < self.W)
+			in_frame_y = (y_tgt >= 0) & (y_tgt < self.H)
 
 			self._mask = (in_front & in_frame_x & in_frame_y).squeeze()
 
 			self._proj_angle = None
+
+
+	
+
+	def reset(self):
+		self._tgt_pos = None
+		self._eye_pos = None
+		self._eye_quat = None
+		self._mask = None
+		self._tgt_pos_2d = None
+		self._proj_angle = None
 
 	@property
 	def target_pos(self):
@@ -353,7 +360,6 @@ class ObjectVisibleChecker():
 		raise ValueError("Setting normalized target position 2D directily is not allowed")
 	
 
-
 # --- Lightning --- #
 
 class _LightningModule(pl.LightningModule):
@@ -375,19 +381,21 @@ class _LightningModule(pl.LightningModule):
 		self.training_step 		= partial(self._step, stage="train", _maybe_optim=self._optim)
 		self.validation_step 	= partial(self._step, stage="val")
 		self.test_step 			= partial(self._step, stage="test")
-		
+	
 	def setup(self, stage):
 
 		logging.debug(f"### Module setup for stage {stage} ###")
 
-		if stage == "fit":
-			dl = self.trainer.datamodule.train_dataloader()
-		elif stage == "validate":
+		dl: pl.LightningDataModule
+		#if stage == "fit":
+		#	dl = self.trainer.datamodule.train_dataloader()
+		if stage in ["fit", "validate"]:
 			dl = self.trainer.datamodule.val_dataloader()
 		elif stage == "test":
 			dl = self.trainer.datamodule.test_dataloader()
 
 		batch: TensorDict = next(iter(dl))
+
 		logging.debug(f"\tBatch Collected: {batch.shape}")
 		logging.debug(batch)
 
@@ -396,9 +404,20 @@ class _LightningModule(pl.LightningModule):
 		device = next(iter(self.parameters())).device
 		batch = batch.to(device)
 
-		self.forward(batch) # init lazy modules
+		with torch.no_grad():
+			self.forward(batch) # init lazy modules
 		logging.debug(f"\tForward pass executed")
 		logging.debug(self)
+
+		# reset dl
+		#ex = False
+		#for idx, x in enumerate(dl):
+		#	for sid, sampler in enumerate(dl.sampler):
+		#		if sampler.ran_out:
+		#			ex = True
+		#	if ex: break
+
+		#print("======================")
 
 		return super().setup(stage)
 	
