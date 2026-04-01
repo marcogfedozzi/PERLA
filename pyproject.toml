@@ -24,6 +24,7 @@ dependencies = [
     "scipy>=1.16.3",
     "tensordict==0.10",
     "torch==2.5.1",
+    "torchmetrics>=1.8.2",
     "torchrl==0.10.1",
     "torchvision==0.20.1",
     "wandb[media]==0.23.0",

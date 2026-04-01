@@ -1,4 +1,4 @@
-__all__ = ["instantiate_transforms", "instantiate_callbacks", "instantiate_logger", "_LightningModule", "init_transforms"]
+__all__ = ["instantiate_transforms", "instantiate_callbacks", "instantiate_logger", "_LightningModule", "init_transforms", "find_checkpoint"]
 
 import hydra
 import torchrl.envs.transforms as T
@@ -13,6 +13,7 @@ import babybotreprise as bbr
 from typing import Type, Tuple, Callable
 from functools import partial
 import math
+import os
 
 # See: https://github.com/ashleve/lightning-hydra-template/blob/main/src/utils/instantiators.py
 
@@ -152,6 +153,20 @@ def get_wandb_config(project_name: str, entity_name: str, run_id: str) -> DictCo
 	api = wandb.Api()
 	run = api.run(f"{entity_name}/{project_name}/{run_id}")
 	return run.config
+
+def find_checkpoint(path):
+	"""Return the full path to the **last** (not the *best*) checkpoint in the given directory."""
+
+	def epoch_num(name: str):
+		return int(name.split("=")[1].split('-')[0])
+	
+	last = sorted(filter(lambda f: f.is_dir(), os.scandir(path)), key=lambda f: epoch_num(f.name))[-1]
+
+	fullpath = os.path.join(path, last)
+
+	ckptname = sorted(filter(lambda f: f.is_file(), os.scandir(fullpath)), key=lambda f: f.name)[-1]
+
+	return os.path.join(fullpath, ckptname)
 
 # --- Point in View check --- #
 

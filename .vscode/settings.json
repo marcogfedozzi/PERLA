@@ -11,7 +11,8 @@
         "bbr-phase0-train.sif": true,
         ".smbcredentials": true,
         "nohup.out": true,
-        ".venv": true
+        ".venv": true,
+        "outputs": true
     },
     "files.watcherExclude": {
         "data": true,
@@ -57,6 +58,7 @@
         "**/node_modules", "**/.*",
         "uv.lock",
         "nohup.out", 
+        "wandb",
         ".venv"
     ],
     "python.analysis.ignore": [
@@ -79,6 +81,7 @@
         "./results",
         "uv.lock",
         "nohup.out",
+        "wandb",
         ".venv"
     ],
     "python.analysis.diagnosticSeverityOverrides": {

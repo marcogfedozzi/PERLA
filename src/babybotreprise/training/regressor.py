@@ -7,7 +7,7 @@ from tensordict import TensorDict
 from tensordict.nn import TensorDictModule, TensorDictSequential
 
 from babybotreprise.training.nets import VisionEncoder, VisionDecoder, ProprioEncoder, ProprioDecoder
-from babybotreprise.training.utils import get_wandb_config, _LightningModule, ObjectVisibleChecker
+from babybotreprise.training.utils import get_wandb_config, _LightningModule, ObjectVisibleChecker, find_checkpoint
 from babybotreprise.training.autoencoder import _LitPVAutoencoder
 
 from typing import Type, List, Dict, Tuple, OrderedDict
@@ -36,7 +36,7 @@ class LitHandXposRegressor(_LightningModule):
 			logging.info("Got null load_path, skipping loading the backbone state dict")
 
 		else:
-			ckpt_path = self._find_checkpoint(load_path)
+			ckpt_path = find_checkpoint(load_path)
 
 			logging.info(f"Loading checkpoint from {ckpt_path}")
 
@@ -80,19 +80,7 @@ class LitHandXposRegressor(_LightningModule):
 
 		self.module = TensorDictSequential({"backbone": partial_backbone, "head": proj_heads})
 
-	def _find_checkpoint(self, path):
-		"""Return the full path to the **last** (not the *best*) checkpoint in the given directory."""
 
-		def epoch_num(name: str):
-			return int(name.split("=")[1].split('-')[0])
-		
-		last = sorted(filter(lambda f: f.is_dir(), os.scandir(path)), key=lambda f: epoch_num(f.name))[-1]
-
-		fullpath = os.path.join(path, last)
-
-		ckptname = sorted(filter(lambda f: f.is_file(), os.scandir(fullpath)), key=lambda f: f.name)[-1]
-
-		return os.path.join(fullpath, ckptname)
 
 	def _compute_loss(self, x: TensorDict)  -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
 
@@ -172,7 +160,6 @@ class Toy2DRegressor(LitHandXposRegressor):
 
 		return x
 	
-
 	def _compute_loss(self, x: TensorDict)  -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
 
 		loss = 0
@@ -187,6 +174,7 @@ class Toy2DRegressor(LitHandXposRegressor):
 				# to effectively have 0 backprop    
 				red_loss = (x[out_k] * 0).sum()
 			else:
+				bce_loss = nn.functional.binary_cross_entropy_with_logits()
 				unred_loss = nn.functional.l1_loss(x[tgt_k], x[out_k], reduction="none").mean(dim=-1) # avg across x,y position
 				masked_loss = unred_loss[mask] #* mask
 				#red_loss = masked_loss.sum() / mask.sum()
@@ -201,3 +189,48 @@ class Toy2DRegressor(LitHandXposRegressor):
 		
 		return loss, all_losses
 	
+
+class ToyVisibleClassifier(Toy2DRegressor):
+
+	def forward(self, x: TensorDict) -> TensorDict:
+
+		# 0. update values for masking
+		self.vis_checker.target_pos = x["toy", "xpos"]
+		self.vis_checker.eye_pos    = x["eef", self.dominant_eye+"_eye", "xpos"]
+		self.vis_checker.eye_quat   = x["eef", self.dominant_eye+"_eye", "xquat"]
+
+		# 1. project 3d onto 2d plane
+		self.vis_checker.compute_plane_projection()
+		
+		# 2. compute mask
+		self.vis_checker.compute_mask()
+
+		# 2. get ouput
+		x = self.module(x)
+
+		# 3. set the (normalized) 2D position for each frame
+		x = x.set(("toy", "pos2d"), self.vis_checker.normalized_target_pos_2d)
+
+		# 4. set the mask
+		x = x.set(("input", "mask"), self.vis_checker.mask.int().unsqueeze(1))
+
+		self.vis_checker.reset()
+
+		return x
+
+	def _compute_loss(self, x: TensorDict)  -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
+
+		loss = 0
+		all_losses = {}
+
+		tgt_mask = x["input",  "mask"].float()
+		out_mask = x["output", "mask"].float()
+
+		num_positives = tgt_mask.sum()
+		num_negatives = len(tgt_mask)-num_positives
+		class_weight = num_negatives/num_positives if num_positives > 0 else 1.0
+
+		# Loss weighted to compensate class imbalances
+		loss = nn.functional.binary_cross_entropy_with_logits(out_mask, tgt_mask, pos_weight=class_weight)
+		
+		return loss, all_losses
