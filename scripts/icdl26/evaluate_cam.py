@@ -1,0 +1,272 @@
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+from scipy import stats
+import os
+
+# ====================================================================
+# CONFIGURATION
+# ====================================================================
+CSV_PATH = "cam_attention_metrics.csv"
+OUTPUT_DIR = "paper_figures"
+BEST_RADIUS = 20  # Change this after looking at Plot 1!
+D_TYPE = "Y" # "X", "Joint", "Y"
+
+# Define a strict, colorblind-friendly palette so all plots match
+PALETTE = {
+    "Pretrained_Attentive": "#0072B2",      # Blue
+    "Pretrained_Random_Motion": "#D55E00",  # Orange
+    "Random_Init": "#009E73"                # Green
+}
+
+# Clean labels for the paper
+LABEL_MAP = {
+    "Pretrained_Attentive": "Attentive (Ours)",
+    "Pretrained_Random_Motion": "Random Motion",
+    "Random_Init": "Random Init (Deep Image Prior)"
+}
+# ====================================================================
+
+def ensure_dir():
+    if not os.path.exists(OUTPUT_DIR):
+        os.makedirs(OUTPUT_DIR)
+
+def load_and_prep_data():
+    """Loads data and creates a 'Long' format version for Seaborn."""
+    df = pd.read_csv(CSV_PATH)
+    
+    # Map the run types to clean paper labels
+    df["Run_Type_Clean"] = df["Run_Type"].map(LABEL_MAP)
+    
+    # Clean palette mapping
+    clean_palette = {LABEL_MAP[k]: v for k, v in PALETTE.items()}
+    
+    # Melt the dataframe from Wide to Long for the Radius plot
+    # We want to extract columns that start with "Density_"
+    density_cols = [c for c in df.columns if c.startswith("Density_")]
+    
+    df_long = pd.melt(
+        df, 
+        id_vars=["Run_Type_Clean", "Batch_Idx", "Hand_Toy_Pixel_Dist", "Prediction_Error_Pixels"],
+        value_vars=density_cols,
+        var_name="Condition", 
+        value_name="Density"
+    )
+    
+    # Extract the Type (Joint, X, Y) and the Radius from the column name
+    # e.g., "Density_Joint_R12" -> Type: "Joint", Radius: 12
+    df_long["Type"] = df_long["Condition"].str.extract(r'Density_([A-Za-z]+)_')
+    df_long["Radius"] = df_long["Condition"].str.extract(r'R(\d+)').astype(int)
+    
+    return df, df_long, clean_palette
+
+def generate_0_error_table(df):
+    """Generates the Mean and Std of the 2D Prediction Error."""
+    print("\n" + "="*50)
+    print("PREDICTION ERROR (PIXELS) TABLE")
+    print("="*50)
+    
+    # We drop duplicates because the wide format df has 1 row per frame
+    results = []
+    for run_type in df["Run_Type_Clean"].unique():
+        subset = df[df["Run_Type_Clean"] == run_type]
+        err_mean = subset["Prediction_Error_Pixels"].mean()
+        err_std = subset["Prediction_Error_Pixels"].std()
+        
+        results.append({
+            "Condition": run_type,
+            "Error_Mean": round(err_mean, 2),
+            "Error_Std": round(err_std, 2)
+        })
+        
+    res_df = pd.DataFrame(results)
+    print(res_df.to_markdown(index=False))
+    print("="*50)
+    res_df.to_csv(os.path.join(OUTPUT_DIR, "table0_prediction_errors.csv"), index=False)
+
+
+def plot_1_radius_sensitivity(df_long, palette):
+    """Plot 1: Mean Density vs Radius across all conditions."""
+    plt.figure(figsize=(8, 6))
+    
+    sns.lineplot(
+        data=df_long, 
+        x="Radius", 
+        y="Density", 
+        hue="Run_Type_Clean", 
+        style="Type", 
+        palette=palette,
+        markers=True,
+        dashes=False,
+        err_style="bars", # Standard error bars look cleaner than bands for this
+        errorbar=("ci", 95)
+    )
+    
+    plt.title("Sensitivity to End-Effector Radius", fontsize=14, fontweight="bold")
+    plt.xlabel("Radius (Pixels)", fontsize=12)
+    plt.ylabel("Proportion of Attention on Hand", fontsize=12)
+    plt.legend(bbox_to_anchor=(0.05, 1), loc='upper left', fontsize=12)
+    plt.grid(True, alpha=0.3)
+    plt.tight_layout()
+    
+    out_path = os.path.join(OUTPUT_DIR, "fig1_radius_sensitivity.pdf")
+    plt.savefig(out_path, format="pdf", bbox_inches="tight")
+    print(f"Saved: {out_path}")
+    plt.close()
+
+def add_stat_annotation(ax, data1, data2, x1, x2, y_h):
+    """Performs Mann-Whitney U test and draws a bracket with asterisks."""
+    # Mann-Whitney U is a non-parametric test, perfect for our bounded [0,1] data
+    stat, p = stats.mannwhitneyu(data1, data2, alternative='two-sided')
+    
+    if p < 0.001:
+        text = "***"
+    elif p < 0.01:
+        text = "**"
+    elif p < 0.05:
+        text = "*"
+    else:
+        text = "ns"
+        
+    # Draw the bracket
+    bracket_y = y_h
+    bracket_h = 0.02
+    ax.plot([x1, x1, x2, x2],[bracket_y, bracket_y+bracket_h, bracket_y+bracket_h, bracket_y], lw=1.5, c='black')
+    # Draw the text
+    ax.text((x1+x2)*.5, bracket_y+bracket_h, text, ha='center', va='bottom', color='black', fontsize=14, fontweight='bold')
+
+def plot_2_violin_distributions(df, palette, radius):
+    plt.figure(figsize=(9, 6))
+    target_col = f"Density_{D_TYPE}_R{radius}"
+    
+    # Define order to ensure brackets map correctly
+    order = [LABEL_MAP["Pretrained_Attentive"], LABEL_MAP["Pretrained_Random_Motion"], LABEL_MAP["Random_Init"]]
+    
+    ax = sns.violinplot(
+        data=df, 
+        x="Run_Type_Clean", 
+        y=target_col, 
+        palette=palette,
+        order=order,
+        cut=0, 
+        inner="quartile"
+    )
+    
+    # Calculate heights for brackets (slightly above the max value of the distributions)
+    max_val = df[target_col].max()
+    y_base = max_val + 0.05
+    
+    # Get the data arrays for the stats tests
+    data_attentive = df[df["Run_Type_Clean"] == order[0]][target_col].dropna()
+    data_random_motion = df[df["Run_Type_Clean"] == order[1]][target_col].dropna()
+    data_random_init = df[df["Run_Type_Clean"] == order[2]][target_col].dropna()
+    
+    # 1st Bracket: Attentive vs Random Motion
+    add_stat_annotation(ax, data_attentive, data_random_motion, 0, 1, y_base)
+    # 2nd Bracket: Attentive vs Random Init (drawn slightly higher)
+    add_stat_annotation(ax, data_attentive, data_random_init, 0, 2, y_base + 0.08)
+    
+    # Adjust Y-limit so brackets fit on screen
+    ax.set_ylim(0, y_base + 0.15)
+    
+    plt.title(f"{D_TYPE} Attention Distribution (Radius = {radius}px)", fontsize=14, fontweight="bold")
+    plt.xlabel("", fontsize=12)
+    plt.ylabel("Attention Density", fontsize=12)
+    plt.grid(axis='y', alpha=0.3)
+    plt.tight_layout()
+    
+    out_path = os.path.join(OUTPUT_DIR, f"fig2_{D_TYPE}_violin_R{radius}.pdf")
+    plt.savefig(out_path, format="pdf", bbox_inches="tight")
+    print(f"Saved: {out_path}")
+    plt.close()
+
+
+def plot_3_distance_vs_attention(df, palette, radius):
+    """Plot 3: Hand-Toy Distance vs Attention (Attentive Model Only)."""
+    plt.figure(figsize=(8, 6))
+    
+    #target_col = f"Density_Joint_R{radius}"
+    target_col = f"Density_{D_TYPE}_R{radius}"
+    
+    # Filter for just the Attentive model
+    attentive_label = LABEL_MAP["Pretrained_Attentive"]
+    df_att = df[df["Run_Type_Clean"] == attentive_label].copy()
+    
+    # Bin the distances so the lineplot can calculate mean/variance per bin
+    # Bins of e.g., 5 pixels. Adjust max range based on your image size (64x64 means max dist is ~90)
+    bins = np.arange(0, 100, 5) 
+    df_att['Dist_Bin'] = pd.cut(df_att['Hand_Toy_Pixel_Dist'], bins=bins, labels=bins[:-1])
+    
+    sns.regplot(
+        data=df_att,
+        x="Hand_Toy_Pixel_Dist",
+        y=target_col,
+        scatter_kws={'alpha':0.1, 's': 10, 'color': palette[attentive_label]},
+        line_kws={'color': 'black', 'linewidth': 2}
+    )
+    
+    plt.title("Egocentric Anchoring: Attention vs. Target Distance", fontsize=14, fontweight="bold")
+    plt.xlabel("Distance between Hand and Toy (Pixels)", fontsize=12)
+    plt.ylabel(f"{D_TYPE} Attention Density on Hand", fontsize=12)
+    plt.grid(True, alpha=0.3)
+    plt.tight_layout()
+    
+    out_path = os.path.join(OUTPUT_DIR, f"fig3_{D_TYPE}_distance_correlation_R{radius}.pdf")
+    plt.savefig(out_path, format="pdf", bbox_inches="tight")
+    print(f"Saved: {out_path}")
+    plt.close()
+
+def generate_4_correlation_table(df, radius):
+    """Calculates correlation between Attention on Hand and Prediction Error."""
+    print("\n" + "="*50)
+    print(f"CORRELATION TABLE (Radius = {radius}px)")
+    print("="*50)
+    
+    #target_col = f"Density_Joint_R{radius}"
+    target_col = f"Density_{D_TYPE}_R{radius}"
+    
+    results = []
+    for run_type in df["Run_Type_Clean"].unique():
+        subset = df[df["Run_Type_Clean"] == run_type]
+        
+        # Pearson (Linear correlation)
+        pearson_r, p_p = stats.pearsonr(subset[target_col], subset["Prediction_Error_Pixels"])
+        
+        # Spearman (Rank correlation, more robust to outliers)
+        spearman_r, p_s = stats.spearmanr(subset[target_col], subset["Prediction_Error_Pixels"])
+        
+        results.append({
+            "Condition": run_type,
+            "Pearson_R": round(pearson_r, 3),
+            "Pearson_p": round(p_p, 4),
+            "Spearman_R": round(spearman_r, 3),
+            "Spearman_p": round(p_s, 4)
+        })
+        
+    res_df = pd.DataFrame(results)
+    print(res_df.to_markdown(index=False))
+    print("="*50)
+    
+    # Optional: Save to CSV for easy import to LaTeX
+    res_df.to_csv(os.path.join(OUTPUT_DIR, f"table1_{D_TYPE}_correlations_R{radius}.csv"), index=False)
+
+if __name__ == "__main__":
+    ensure_dir()
+    print("Loading data...")
+    df, df_long, clean_palette = load_and_prep_data()
+
+    generate_0_error_table(df) 
+    
+    print("Generating Figure 1: Radius Sensitivity...")
+    plot_1_radius_sensitivity(df_long, clean_palette)
+    
+    print(f"Generating Figure 2: Violin Plot (using BEST_RADIUS={BEST_RADIUS})...")
+    plot_2_violin_distributions(df, clean_palette, BEST_RADIUS)
+    
+    print(f"Generating Figure 3: Distance vs Attention...")
+    plot_3_distance_vs_attention(df, clean_palette, BEST_RADIUS)
+    
+    generate_4_correlation_table(df, BEST_RADIUS)
+    
+    print("\nAll evaluations complete! Ready for LaTeX.")
