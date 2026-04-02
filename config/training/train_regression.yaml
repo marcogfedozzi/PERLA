@@ -18,6 +18,10 @@ logger:
   name: ${module.run_id}
   log_model: false
 
+datamodule:
+  shuffle_val_scenes: false
+  shuffle_test_scenes: false
+
 module:
   run_id: 7auk7f28
   project_name: simclr_tt_mono

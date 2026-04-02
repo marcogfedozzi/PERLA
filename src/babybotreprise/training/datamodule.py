@@ -111,6 +111,8 @@ class LitDataModule(pl.LightningDataModule):
 				steps_per_epoch: int = None,
 				transforms: T.Transform = None,
 				shuffle_scenes: bool = True,
+				shuffle_val_scenes: Optional[bool] = None,
+				shuffle_test_scenes: Optional[bool] = None,
 				squeeze_batch: bool = True,
 				randomize_batch_order: bool = True,
 				val_scene_params: Dict | None = None,
@@ -149,6 +151,8 @@ class LitDataModule(pl.LightningDataModule):
 		self.randomize_batch_order = randomize_batch_order
 		self.squeeze_batch = squeeze_batch
 		self.shuffle_scenes = shuffle_scenes	
+		self.shuffle_val_scenes = shuffle_val_scenes if shuffle_val_scenes is not None else shuffle_scenes	
+		self.shuffle_test_scenes = shuffle_test_scenes if shuffle_test_scenes is not None else shuffle_scenes	
 
 		self.scene_names, scene_pattern = bbr.utils.get_scene_name(**scene_params, datadir=self.datapath)
 		self.val_scene_names, val_pattern = bbr.utils.get_scene_name(**val_scene_params, datadir=self.datapath) if val_scene_params is not None else [None, None]
@@ -358,7 +362,7 @@ class LitDataModule(pl.LightningDataModule):
 
 		_global_rank = self.trainer.global_rank if self.trainer else 0
 		_world_size = self.trainer.world_size if self.trainer else 1
-		shuffle = {"train": self.shuffle_scenes, "val": self.shuffle_scenes, "test": self.shuffle_scenes} # Always true to handle the SimCLR scenario
+		shuffle = {"train": self.shuffle_scenes, "val": self.shuffle_val_scenes, "test": self.shuffle_test_scenes} # Always true to handle the SimCLR scenario
 		if stage in ("fit", "validate"):
 
 			self.replay_buffers["train"] = []
