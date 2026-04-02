@@ -1,0 +1,10 @@
+# @package _global_
+
+defaults:
+  - /module: regression_hand2d
+  - /transforms: toy
+  - /callbacks: regression_toy2d
+
+transforms:
+  log_regressed_2dpos_callback:
+    in_key_pos2d: ${tuple:"input", "eef", "left_hand", "pos2d"}
