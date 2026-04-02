@@ -1,8 +1,27 @@
-run_id: 55c092f2 # pretrained backbone
+run_id: 55c092f2 # pretrained (attn) backbone
 #run_id: e8a75401 # random backbone
+#run_id: c2039bdf # pretrained (random_multi) backbone
+
+# attn:
+run_id: ab9ecebc # 0
+run_id: cd0b5ce3 # 1
+run_id: 2d199b36 # 2
+run_id: 80fb4841 # 3
+run_id: 50c43c64 # 4
+
+# rand multi
+run_id: 8839747c # 0
+run_id: edef98b5 # 1
+run_id: c3e0b5c0 # 2
+run_id: 48b67148 # 3
+run_id: 98c40496 # 4
+
+
 project_name: regress-simclr_tt_vismono
 entity_name: marco-fedozzi
 load_path: ${hydra:runtime.cwd}/models/${project_name}/${run_id}/checkpoints/ 
 pretrained: true
+
+attn_radius: 20
 
 plot: both # x, y
