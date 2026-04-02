@@ -3,11 +3,12 @@ defaults:
   - lr_scheduler: none
   - _self_
 
-_target_: babybotreprise.training.regressor.Toy2DRegressor
+_target_: babybotreprise.training.regressor.Pos2DRegressor
 
 run_id: null
 entity_name: marco-fedozzi
 embedding_key: ${tuple:embedding,h}
+mapping_key: toy
 
 vis_checker_params:
   fovy: 60

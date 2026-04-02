@@ -734,7 +734,6 @@ class LogClassifiedVisibilityCallback(pl.Callback):
 
 		self.every_n_epochs = every_n_epochs
 		self._last_logged_epoch = 0
-		self.input_td_list = []
 
 		def check_keys(maybe_key_list):
 			out = None
@@ -754,14 +753,11 @@ class LogClassifiedVisibilityCallback(pl.Callback):
 
 	@rank_zero_only
 	def on_validation_batch_end(self, trainer, pl_module, outputs, batch: TensorDict, batch_idx, dataloader_idx = 0):
-		# take the mask
-		# store only the images with true mask element
-		self.input_td_list.append(batch.select(self.in_key_mask, self.out_key_mask).detach().cpu())
-	
+		# now we compute the confusion matrix and the precision and recall values
 
-	@rank_zero_only
-	def on_validation_epoch_start(self, trainer, pl_module):
-		self.input_td_list = []
+		self._BCM.update(batch[self.out_key_mask].detach().cpu(), batch[self.in_key_mask].detach().cpu())
+		self._BPR.update(batch[self.out_key_mask], batch[self.in_key_mask])
+
 
 	@rank_zero_only
 	def on_validation_epoch_end(self, trainer, pl_module):
@@ -771,18 +767,14 @@ class LogClassifiedVisibilityCallback(pl.Callback):
 
 		self._last_logged_epoch = trainer.current_epoch
 
-		# select randomly only nrow x ncol images to plot
-		_all_input_td: TensorDict = torch.cat(self.input_td_list)
-
-		# now we compute the confusion matrix and the precision and recall values
-		self._BCM.update(_all_input_td[self.out_key_mask], _all_input_td[self.in_key_mask])
-
-		self._BPR.update(_all_input_td[self.out_key_mask], _all_input_td[self.in_key_mask])
 
 		fig, axes = plt.subplots(1,2, figsize=(20,10))
 		
 		self._BCM.plot(ax=axes[0], labels=["not visible", "visible"])
 		self._BPR.plot(ax=axes[1], score=True)
+
+		self._BCM.reset()
+		self._BPR.reset()
 		
 		plt.tight_layout()
 		fig.canvas.draw()

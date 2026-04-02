@@ -93,7 +93,7 @@ class LitHandXposRegressor(_LightningModule):
 		
 		return loss, all_losses
 	
-class Toy2DRegressor(LitHandXposRegressor):
+class Pos2DRegressor(LitHandXposRegressor):
 	"""
 	Differntly from other implementations, here the input batch (and the loss) is masked so that only
 	those observations in which the toy is visible are kept, to avoid trying to regress to values that would
@@ -108,6 +108,7 @@ class Toy2DRegressor(LitHandXposRegressor):
 				optimizer: Type[torch.optim.Optimizer],
 				lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR], 
 				vis_checker_params: Dict = {},
+				mapping_key: str | Tuple[str, str] = "toy",
 				*args, **kwargs):
 
 		super().__init__(project_name=project_name, 
@@ -131,13 +132,17 @@ class Toy2DRegressor(LitHandXposRegressor):
 		if not self.dominant_eye:
 			raise ValueError(f"No laterality for vision observation found in the in_keys of the backbone: {self.module['backbone'].in_keys}")
 		
-				
+		assert isinstance(mapping_key, str) or isinstance(mapping_key, tuple), f"Expected the mapping key as either a string or a tuple of strings, got {type(mapping_key)} instead" 
+		self.mapping_key = mapping_key
+		self._pos3d_key = tuple(list(self.mapping_key) + ["xpos"])
+		self._pos2d_key = tuple(["input"] + list(self.mapping_key) + ["pos2d"])
+
 		self.vis_checker = ObjectVisibleChecker(**vis_checker_params)
 	
 	def forward(self, x: TensorDict) -> TensorDict:
 
 		# 0. update values for masking
-		self.vis_checker.target_pos = x["toy", "xpos"]
+		self.vis_checker.target_pos = x[self._pos3d_key]
 		self.vis_checker.eye_pos    = x["eef", self.dominant_eye+"_eye", "xpos"]
 		self.vis_checker.eye_quat   = x["eef", self.dominant_eye+"_eye", "xquat"]
 
@@ -151,7 +156,7 @@ class Toy2DRegressor(LitHandXposRegressor):
 		x = self.module(x)
 
 		# 3. set the (normalized) 2D position for each frame
-		x = x.set(("input", "toy", "pos2d"), self.vis_checker.normalized_target_pos_2d)
+		x = x.set(self._pos2d_key, self.vis_checker.normalized_target_pos_2d)
 
 		# 4. set the mask
 		x = x.set("mask", self.vis_checker.mask)
@@ -174,7 +179,6 @@ class Toy2DRegressor(LitHandXposRegressor):
 				# to effectively have 0 backprop    
 				red_loss = (x[out_k] * 0).sum()
 			else:
-				bce_loss = nn.functional.binary_cross_entropy_with_logits()
 				unred_loss = nn.functional.l1_loss(x[tgt_k], x[out_k], reduction="none").mean(dim=-1) # avg across x,y position
 				masked_loss = unred_loss[mask] #* mask
 				#red_loss = masked_loss.sum() / mask.sum()
@@ -190,7 +194,7 @@ class Toy2DRegressor(LitHandXposRegressor):
 		return loss, all_losses
 	
 
-class ToyVisibleClassifier(Toy2DRegressor):
+class ToyVisibleClassifier(Pos2DRegressor):
 
 	def forward(self, x: TensorDict) -> TensorDict:
 
