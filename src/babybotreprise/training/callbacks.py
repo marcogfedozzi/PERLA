@@ -721,6 +721,8 @@ class LogRegressed2DPosCallback(pl.Callback):
 			ax.set_title(f"x:{px} y:{py}")
 			#ax.set_title(normalized_pos2d)
 
+	
+
 
 
 class LogClassifiedVisibilityCallback(pl.Callback):

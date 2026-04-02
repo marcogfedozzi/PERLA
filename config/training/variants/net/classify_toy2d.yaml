@@ -4,3 +4,7 @@ defaults:
   - /module: classification_toy2d
   - /transforms: toy
   - /callbacks: classification_toy2d
+
+
+logger:
+  project: classify-${module.project_name}

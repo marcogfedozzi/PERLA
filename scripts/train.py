@@ -24,8 +24,6 @@ def main(cfg: DictConfig):
 	datamodule: pl.LightningDataModule  = hydra.utils.instantiate(cfg.datamodule, transforms=transforms)
 
 	callbacks = bbr.training.utils.instantiate_callbacks(cfg.callbacks)
-	print(callbacks[-1])
-	return
 
 	module: _LitAutoencoder = hydra.utils.instantiate(cfg.module)
 
