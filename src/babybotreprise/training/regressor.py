@@ -137,8 +137,10 @@ class Pos2DRegressor(LitHandXposRegressor):
 		
 		assert isinstance(mapping_key, str) or isinstance(mapping_key, tuple), f"Expected the mapping key as either a string or a tuple of strings, got {type(mapping_key)} instead" 
 		self.mapping_key = mapping_key
-		self._pos3d_key = tuple(list(self.mapping_key) + ["xpos"])
-		self._pos2d_key = tuple(["input"] + list(self.mapping_key) + ["pos2d"])
+		wrapped_mkey = list(self.mapping_key) if not isinstance(self.mapping_key, str) else [self.mapping_key]
+		
+		self._pos3d_key = tuple(wrapped_mkey + ["xpos"])
+		self._pos2d_key = tuple(["input"] + wrapped_mkey + ["pos2d"])
 
 		self.vis_checker = ObjectVisibleChecker(**vis_checker_params)
 	

@@ -11,6 +11,7 @@ import lightning as pl
 import os
 from collections import OrderedDict
 from tensordict import TensorDict
+from babybotreprise.training.utils import ObjectVisibleChecker
 
 class RegressionCAM:
 	"""
@@ -39,7 +40,6 @@ class RegressionCAM:
 		self.model.zero_grad()
 		
 		# 1. Forward pass
-		# Adjust this depending on how your Toy2DRegressor returns data
 		output_td = self.model(batch_tensor_dict) 
 		predictions = output_td["output", "toy", "pos2d"] # Shape: [Batch, 2]
 		
@@ -78,6 +78,91 @@ def convert_keylist_tuple(key_list):
 def convert_key_tuple(maybe_key_list):
 	return "${{tuple:{}}}".format(", ".join(map(str, maybe_key_list))) if not isinstance(maybe_key_list, str) else maybe_key_list
 	
+
+def get_attention_density_at_point(cam_heatmap, target_x, target_y, radius=6):
+    """
+    Calculates the proportion of total CAM activation that falls within 
+    a circular radius around a target (x,y) coordinate.
+    
+    Args:
+        cam_heatmap: 2D numpy array [H, W] normalized between 0 and 1.
+        target_x, target_y: The projected 2D coordinates of the hand/end-effector.
+        radius: Size of the neighborhood in pixels.
+        
+    Returns:
+        float: The fraction of total attention focused on this region.
+    """
+    H, W = cam_heatmap.shape
+    
+    # 1. Create a spatial grid
+    Y, X = np.ogrid[:H, :W]
+    
+    # 2. Calculate squared distance from the target point for all pixels
+    dist_sq = (X - target_x)**2 + (Y - target_y)**2
+    
+    # 3. Create a boolean mask for the circular neighborhood around the hand
+    mask = dist_sq <= radius**2
+    
+    # 4. Calculate the density (Activation in circle / Total activation)
+    activation_in_region = np.sum(cam_heatmap[mask])
+    total_activation = np.sum(cam_heatmap)
+    
+    if total_activation == 0:
+        return 0.0
+        
+    return float(activation_in_region / total_activation)
+
+
+def plot_heatmap(imgs, heatmaps, axes, pos2d=None, hand_pos2d=None, num_imgs=7, title=""):
+	for i in range(num_imgs):
+		# Original image
+		img = np.transpose(imgs[i], (1, 2, 0))
+		img = np.clip(img, 0, 1)
+		
+		# Heatmap
+		hm = heatmaps[i, 0]
+		# Resize heatmap to match image dimensions (e.g., 64x64)
+		hm_resized = cv2.resize(hm, (img.shape[1], img.shape[0]))
+		
+		# Apply colormap
+		hm_colored = cv2.applyColorMap(np.uint8(255 * hm_resized), cv2.COLORMAP_JET)
+		hm_colored = np.float32(hm_colored) / 255.0
+		
+		# Overlay
+		overlay = 0.5 * img + 0.5 * hm_colored
+
+		if pos2d is not None:
+			px, py = (pos2d[i] + 1) / 2
+			px = round(px*img.shape[1])
+			py = round(py*img.shape[0])
+
+			axes[0,i].plot(px, py, marker="*", color="r", linewidth=2)
+			axes[1,i].plot(px, py, marker="*", color="w", linewidth=2)
+
+		if hand_pos2d is not None:
+			hx, hy = (hand_pos2d[i] + 1) / 2
+			hx = round(hx*img.shape[1])
+			hy = round(hy*img.shape[0])
+			axes[0,i].plot(px, py, marker="+", color="r", linewidth=2)
+			axes[1,i].plot(px, py, marker="+", color="r", linewidth=2)
+
+			radius = 6
+			attn = get_attention_density_at_point(hm, hx, hy, radius=radius)
+			circle = plt.Circle((hx, hy), radius, color='w', fill=False, linewidth=2)
+			axes[1, i].add_patch(circle)
+			axes[1, i].text(hx + radius, hy - radius, f"{attn:.2f}", color='white', 
+						 fontsize=8, weight='bold', bbox=dict(facecolor='black', alpha=0.5, pad=1))
+		
+		axes[0, i].imshow(img)
+		axes[0, i].set_title(f"Original {i}")
+		axes[0, i].axis('off')
+		
+		axes[1, i].imshow(overlay)
+		axes[1, i].set_title(f"{title}-Coord Saliency")
+		axes[1, i].axis('off')
+
+
+
 @hydra.main(version_base="1.3.2", config_path="./config", config_name="cam")
 def main(cfg: DictConfig):
 
@@ -109,6 +194,10 @@ def main(cfg: DictConfig):
 	module_cfg.module.heads.toy_head.in_keys = convert_key_tuple(module_cfg.module.heads.toy_head.in_keys)
 	module_cfg.module.heads.toy_head.out_keys = convert_key_tuple(module_cfg.module.heads.toy_head.out_keys)
 
+	module_cfg.module._target_ = module_cfg.module._target_.replace('Toy2DRegressor', 'Pos2DRegressor')
+
+	# print(OmegaConf.to_yaml(module_cfg.module))
+
 	# print(module_cfg.module.heads.toy_head)
 
 	module: pl.LightningModule = hydra.utils.instantiate(module_cfg.module)
@@ -124,10 +213,7 @@ def main(cfg: DictConfig):
 	
 	#module.freeze() # maybe I should not freeze if I want the grads backprop
 
-	# 1. Find your last convolutional layer. 
-	# You need to pass the actual nn.Conv2d or nn.GELU module object, not a string.
-	# Example: last_conv = module.module.backbone.layers[23] 
-	# (You will need to print your model to find the exact reference to the last conv block).
+	# 1. Find the last convolutional layer. 
 	last_conv_layer = module.module["backbone"]["vis_encoder"].layers[2] # Implement this based on your arch
 
 	# --- Datamodule --- #
@@ -163,15 +249,21 @@ def main(cfg: DictConfig):
 	module_cfg.datamodule.val_scene_params.seed 	= convert_key_tuple(module_cfg.datamodule.val_scene_params.seed)
 	module_cfg.datamodule.test_scene_params.seed 	= convert_key_tuple(module_cfg.datamodule.test_scene_params.seed)
 
-
 	datamodule: pl.LightningDataModule  = hydra.utils.instantiate(module_cfg.datamodule, transforms=transforms, 
 															   train_size=2, val_size=1, test_size=1, batch_size=1024)
 	# print(datamodule.scene_names)
 
+	# NOTE: use test dataloader
+	use_test = False
 	datamodule.prepare_data()
-	datamodule.setup('fit')
+	if use_test:
+		datamodule.setup('test')
+		dl = datamodule.test_dataloader()
 
-	dl = datamodule.train_dataloader()
+	else:
+		datamodule.setup('fit')
+		dl = datamodule.train_dataloader()
+
 	batch_td: TensorDict = next(iter(dl))
 	batch_td = batch_td.to(device="cuda")
 
@@ -208,64 +300,69 @@ def main(cfg: DictConfig):
 		heatmaps = heatmaps / (heatmaps.max(dim=1, keepdim=True)[0] + 1e-8)
 		heatmaps = heatmaps.view(B, 1, H, W)
 
+	# --- Get hand 2D XPOS --- #
+	vis_checker = ObjectVisibleChecker(fovy=60, angle_threshold=30, 
+		heading=[1.0, 0.0, 0.0], front_plane_distance=0.02,
+		img_h = 64, img_w = 64
+	)
+
+	hand_3d_pos = batch_td["eef", "left_hand", "xpos"]
+	eye_pos = batch_td["eef", "left_eye", "xpos"]
+	eye_quat = batch_td["eef", "left_eye", "xquat"]
+
+	vis_checker.target_pos = hand_3d_pos
+	vis_checker.eye_pos = eye_pos
+	vis_checker.eye_quat = eye_quat
+
+	vis_checker.compute_plane_projection()
+	vis_checker.compute_mask()
+
+	hand_2d_pos = vis_checker.normalized_target_pos_2d # for similarity with toy pos, I could return non norm
+	hand_mask = vis_checker.mask
+	print(hand_2d_pos)
+	print(f"Found {hand_mask.int().sum()} images with hand in view")
+	return
+
+
+	# --- Plot HMP --- #
+
 	num_imgs = 7
 
 	# 4. Plotting
 	fig, axes = plt.subplots(4, num_imgs, figsize=(24, 10))
 
-	def plot_heatmap(imgs, heatmaps, axes, pos2d=None):
-		for i in range(num_imgs):
-			# Original image
-			img = np.transpose(imgs[i], (1, 2, 0))
-			img = np.clip(img, 0, 1)
-			
-			# Heatmap
-			hm = heatmaps[i, 0]
-			# Resize heatmap to match image dimensions (e.g., 64x64)
-			hm_resized = cv2.resize(hm, (img.shape[1], img.shape[0]))
-			
-			# Apply colormap
-			hm_colored = cv2.applyColorMap(np.uint8(255 * hm_resized), cv2.COLORMAP_JET)
-			hm_colored = np.float32(hm_colored) / 255.0
-			
-			# Overlay
-			overlay = 0.5 * img + 0.5 * hm_colored
-			
-			axes[0, i].imshow(img)
-			axes[0, i].set_title(f"Original {i}")
-			axes[0, i].axis('off')
-			
-			axes[1, i].imshow(overlay)
-			axes[1, i].set_title(f"{cfg.plot}-Coord Saliency")
-			axes[1, i].axis('off')
+	hand_n_toy_mask = hand_mask.logical_and(batch_td["mask"])
+	hand_n_notoy_mask = hand_mask.logical_and(batch_td["mask"].logical_not())
 
-			if pos2d is not None:
-				px, py = (pos2d[i] + 1) / 2
-				px = round(px*img.shape[1])
-				py = round(py*img.shape[0])
+	# Plot imgs with objects AND hands visible
+	num_pos = hand_n_toy_mask.int().sum()
+	print(f"Found {num_pos} images with both hand and toy")
+	if num_pos > 0:
 
-				axes[0,i].plot(px, py, marker="*", color="r", linewidth=2)
-				axes[1,i].plot(px, py, marker="*", color="w", linewidth=2)
-
-	# Plot imgs with objects
-
-	pos_imgs = batch_td["input", "eye_left"][batch_td["mask"]].detach().cpu().numpy()
-	pos_heat = heatmaps[batch_td["mask"]].detach().cpu().numpy()
-	pos_idxs = batch_td["input", "toy", "pos2d"][batch_td["mask"]].detach().cpu().numpy()
-
-	plot_heatmap(pos_imgs, pos_heat, axes[:2], pos_idxs)
-
-	# Plot imgs without objects
-
-	neg_imgs = batch_td["input", "eye_left"][batch_td["mask"].logical_not()].detach().cpu().numpy()
-	neg_heat = heatmaps[batch_td["mask"].logical_not()].detach().cpu().numpy()
-
-	plot_heatmap(neg_imgs, neg_heat, axes[2:])
+		pos_imgs = batch_td["input", "eye_left"][hand_n_toy_mask].detach().cpu().numpy()
+		pos_heat = heatmaps[hand_n_toy_mask].detach().cpu().numpy()
+		pos_idxs = batch_td["input", "toy", "pos2d"][hand_n_toy_mask].detach().cpu().numpy()
+		pos_hand_idxs = hand_2d_pos[hand_n_toy_mask]
 
 
+		plot_heatmap(pos_imgs, pos_heat, axes[:2], pos_idxs, pos_hand_idxs, num_imgs=num_imgs, title=cfg.plot)
 
-	plt.tight_layout()
-	plt.show()
+	# Plot imgs without objects but with hands
+	num_neg = hand_n_notoy_mask.int().sum()
+
+	print(f"Found {num_neg} images with hand but no toy")
+	if num_neg > 0:
+
+		neg_imgs = batch_td["input", "eye_left"][hand_n_notoy_mask].detach().cpu().numpy()
+		neg_heat = heatmaps[hand_n_notoy_mask].detach().cpu().numpy()
+		neg_hand_idxs = hand_2d_pos[hand_n_notoy_mask]
+
+		plot_heatmap(neg_imgs, neg_heat, axes[2:], hand_pos2d=neg_hand_idxs, num_imgs=num_imgs, title=cfg.plot)
+
+
+	if num_neg + num_pos > 0:
+		plt.tight_layout()
+		plt.show()
 
 if __name__ == "__main__":
 
