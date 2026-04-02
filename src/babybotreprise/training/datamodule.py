@@ -92,6 +92,13 @@ class WrapperReplayBufferEnsemble(ReplayBufferEnsemble):
 	def reset(self):
 		for sampler in self.sampler:
 			sampler.ran_out = True
+
+	@property
+	def ran_out(self):
+		for _s in self.sampler:
+			if _s.ran_out:
+				return True
+		return False
 	
 class LitDataModule(pl.LightningDataModule):
 	"""
