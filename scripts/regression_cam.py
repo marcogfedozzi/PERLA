@@ -5,8 +5,12 @@ import cv2
 import numpy as np
 import babybotreprise as bbr
 import hydra
-from omegaconf import DictConfig
+from omegaconf import DictConfig, open_dict, OmegaConf
+import omegaconf
 import lightning as pl
+import os
+from collections import OrderedDict
+from tensordict import TensorDict
 
 class RegressionCAM:
 	"""
@@ -48,6 +52,7 @@ class RegressionCAM:
 		
 		# 4. Calculate channel weights (Global Average Pooling of gradients)
 		# Shape:[Batch, Channels, 1, 1]
+		print(self.gradients.shape)
 		weights = torch.mean(self.gradients, dim=(2, 3), keepdim=True)
 		
 		# 5. Weighted combination of feature maps
@@ -64,7 +69,14 @@ class RegressionCAM:
 		cam = cam / (cam.max(dim=1, keepdim=True)[0] + 1e-8)
 		cam = cam.view(B, 1, self.feature_maps.shape[2], self.feature_maps.shape[3])
 		
-		return cam.cpu().numpy()
+		return cam
+	
+
+def convert_keylist_tuple(key_list):
+	return [convert_key_tuple(v) for v in key_list]
+	
+def convert_key_tuple(maybe_key_list):
+	return "${{tuple:{}}}".format(", ".join(map(str, maybe_key_list))) if not isinstance(maybe_key_list, str) else maybe_key_list
 	
 @hydra.main(version_base="1.3.2", config_path="./config", config_name="cam")
 def main(cfg: DictConfig):
@@ -72,61 +84,185 @@ def main(cfg: DictConfig):
 
 	# 1. Load the module
 	module_cfg = bbr.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, cfg.run_id)
+	module_cfg = OmegaConf.create(module_cfg)
 
-	module: pl.LightningModule = hydra.utils.instantiate(module_cfg["module"])
+	pl.seed_everything(module_cfg.seed)
+
+	# modify load_path and data_path to point to the data in this dir tree, even if they were collected in a different system
+
+	def redirect_path(path: str):
+		project_name = os.path.basename(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+		if project_name in path:
+			relative_path = path.split(project_name)[-1].lstrip(os.sep)
+			# Find project root by looking for the scripts directory parent
+			current_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+			return os.path.join(current_root, relative_path)
+		return path
+
+	if module_cfg.module.load_path is not None:
+		module_cfg.module.load_path = redirect_path(module_cfg.module.load_path)
+	module_cfg.datamodule.datapath = redirect_path(module_cfg.datamodule.datapath)
+
+	# --- Module --- #
+
+	module_cfg.module.embedding_key = convert_key_tuple(module_cfg.module.embedding_key)
+	module_cfg.module.heads.toy_head.in_keys = convert_key_tuple(module_cfg.module.heads.toy_head.in_keys)
+	module_cfg.module.heads.toy_head.out_keys = convert_key_tuple(module_cfg.module.heads.toy_head.out_keys)
+
+	# print(module_cfg.module.heads.toy_head)
+
+	module: pl.LightningModule = hydra.utils.instantiate(module_cfg.module)
 	ckpt_path = bbr.training.utils.find_checkpoint(cfg.load_path)
 
-	sd = torch.load(ckpt_path, weights_only=False)
-	module.load_state_dict(sd['state_dict'])
-	print(module)
-	return
+	if cfg.pretrained:
+		sd = torch.load(ckpt_path, weights_only=False)
+		module.load_state_dict(sd['state_dict'])
+	module = module.to(device="cuda")
+
+	# print(module.modules())
+	# print(module.module["backbone"]["vis_encoder"].layers[-1])
+	
 	#module.freeze() # maybe I should not freeze if I want the grads backprop
 
 	# 1. Find your last convolutional layer. 
 	# You need to pass the actual nn.Conv2d or nn.GELU module object, not a string.
-	# Example: last_conv = my_regressor.module.backbone.layers[23] 
+	# Example: last_conv = module.module.backbone.layers[23] 
 	# (You will need to print your model to find the exact reference to the last conv block).
-	last_conv_layer = get_last_conv_layer(my_regressor) # Implement this based on your arch
+	last_conv_layer = module.module["backbone"]["vis_encoder"].layers[2] # Implement this based on your arch
 
-	cam_extractor = RegressionCAM(my_regressor, last_conv_layer)
+	# --- Datamodule --- #
+	# Hack to convert keys bask into tuples, will need to find a better way to handle this
+
+	trsf_dict = OrderedDict()
+	ordered_trsf_list = [
+		#"to_device", # stay on cpu
+		"rename_transform_vis_target", 
+		"rename_transform_vis",
+		"select_transform",
+		"to_tensor_image",
+		"double_to_float_transform"
+	]
+
+	for name, trsf in module_cfg.transforms.items():
+		try:
+			if "in_keys" in trsf:
+				trsf.in_keys = convert_keylist_tuple(trsf.in_keys)
+			if "out_keys" in trsf:
+				trsf.out_keys = convert_keylist_tuple(trsf.out_keys)
+			
+			if "_args_" in trsf:
+				trsf._args_ = convert_keylist_tuple(trsf._args_)
+		except omegaconf.errors.ConfigAttributeError:
+			pass
+
+	trsf_dict = OmegaConf.create({name: module_cfg.transforms[name] for name in ordered_trsf_list})
+	#print(OmegaConf.to_yaml(trsf_dict))
+	transforms = bbr.training.utils.instantiate_transforms(trsf_dict)
+
+	module_cfg.datamodule.scene_params.seed 		= convert_key_tuple(module_cfg.datamodule.scene_params.seed)
+	module_cfg.datamodule.val_scene_params.seed 	= convert_key_tuple(module_cfg.datamodule.val_scene_params.seed)
+	module_cfg.datamodule.test_scene_params.seed 	= convert_key_tuple(module_cfg.datamodule.test_scene_params.seed)
+
+
+	datamodule: pl.LightningDataModule  = hydra.utils.instantiate(module_cfg.datamodule, transforms=transforms, 
+															   train_size=2, val_size=1, test_size=1, batch_size=1024)
+	# print(datamodule.scene_names)
+
+	datamodule.prepare_data()
+	datamodule.setup('fit')
+
+	dl = datamodule.train_dataloader()
+	batch_td: TensorDict = next(iter(dl))
+	batch_td = batch_td.to(device="cuda")
+
+	# print("---")
+	# print(batch_td)
+
+	# print(module)
+
+	cam_extractor = RegressionCAM(module, last_conv_layer)
 
 	# 2. Get a batch from your validation set
 	# Make sure it requires_grad so we can backpropagate!
-	for param in my_regressor.parameters():
+	for param in module.parameters():
 		param.requires_grad = True
 
 	# 3. Generate the heatmaps for the X coordinate
 	# (You can also do coordinate_idx=1 for Y)
-	heatmaps = cam_extractor.generate(batch_td, coordinate_idx=0)
+	#heatmaps = cam_extractor.generate(batch_td, coordinate_idx=0)
+	x_heatmaps = cam_extractor.generate(batch_td, coordinate_idx=0)
+	y_heatmaps = cam_extractor.generate(batch_td, coordinate_idx=1)
+
+	if cfg.plot == "x":
+		heatmaps = x_heatmaps
+
+	elif cfg.plot == "y":
+		heatmaps = y_heatmaps
+		
+	else:
+		heatmaps = x_heatmaps * y_heatmaps
+
+		B, _, H, W = heatmaps.shape
+		heatmaps = heatmaps.view(B, -1)
+		heatmaps = heatmaps - heatmaps.min(dim=1, keepdim=True)[0]
+		heatmaps = heatmaps / (heatmaps.max(dim=1, keepdim=True)[0] + 1e-8)
+		heatmaps = heatmaps.view(B, 1, H, W)
+
+	num_imgs = 7
 
 	# 4. Plotting
-	fig, axes = plt.subplots(2, 5, figsize=(15, 6))
-	imgs = batch_td["eye_left"].cpu().numpy()
+	fig, axes = plt.subplots(4, num_imgs, figsize=(24, 10))
 
-	for i in range(5):
-		# Original image
-		img = np.transpose(imgs[i], (1, 2, 0))
-		img = np.clip(img, 0, 1)
-		
-		# Heatmap
-		hm = heatmaps[i, 0]
-		# Resize heatmap to match image dimensions (e.g., 64x64)
-		hm_resized = cv2.resize(hm, (img.shape[1], img.shape[0]))
-		
-		# Apply colormap
-		hm_colored = cv2.applyColorMap(np.uint8(255 * hm_resized), cv2.COLORMAP_JET)
-		hm_colored = np.float32(hm_colored) / 255.0
-		
-		# Overlay
-		overlay = 0.5 * img + 0.5 * hm_colored
-		
-		axes[0, i].imshow(img)
-		axes[0, i].set_title(f"Original {i}")
-		axes[0, i].axis('off')
-		
-		axes[1, i].imshow(overlay)
-		axes[1, i].set_title(f"X-Coord Saliency")
-		axes[1, i].axis('off')
+	def plot_heatmap(imgs, heatmaps, axes, pos2d=None):
+		for i in range(num_imgs):
+			# Original image
+			img = np.transpose(imgs[i], (1, 2, 0))
+			img = np.clip(img, 0, 1)
+			
+			# Heatmap
+			hm = heatmaps[i, 0]
+			# Resize heatmap to match image dimensions (e.g., 64x64)
+			hm_resized = cv2.resize(hm, (img.shape[1], img.shape[0]))
+			
+			# Apply colormap
+			hm_colored = cv2.applyColorMap(np.uint8(255 * hm_resized), cv2.COLORMAP_JET)
+			hm_colored = np.float32(hm_colored) / 255.0
+			
+			# Overlay
+			overlay = 0.5 * img + 0.5 * hm_colored
+			
+			axes[0, i].imshow(img)
+			axes[0, i].set_title(f"Original {i}")
+			axes[0, i].axis('off')
+			
+			axes[1, i].imshow(overlay)
+			axes[1, i].set_title(f"{cfg.plot}-Coord Saliency")
+			axes[1, i].axis('off')
+
+			if pos2d is not None:
+				px, py = (pos2d[i] + 1) / 2
+				px = round(px*img.shape[1])
+				py = round(py*img.shape[0])
+
+				axes[0,i].plot(px, py, marker="*", color="r", linewidth=2)
+				axes[1,i].plot(px, py, marker="*", color="w", linewidth=2)
+
+	# Plot imgs with objects
+
+	pos_imgs = batch_td["input", "eye_left"][batch_td["mask"]].detach().cpu().numpy()
+	pos_heat = heatmaps[batch_td["mask"]].detach().cpu().numpy()
+	pos_idxs = batch_td["input", "toy", "pos2d"][batch_td["mask"]].detach().cpu().numpy()
+
+	plot_heatmap(pos_imgs, pos_heat, axes[:2], pos_idxs)
+
+	# Plot imgs without objects
+
+	neg_imgs = batch_td["input", "eye_left"][batch_td["mask"].logical_not()].detach().cpu().numpy()
+	neg_heat = heatmaps[batch_td["mask"].logical_not()].detach().cpu().numpy()
+
+	plot_heatmap(neg_imgs, neg_heat, axes[2:])
+
+
 
 	plt.tight_layout()
 	plt.show()

@@ -30,6 +30,7 @@ class LitHandXposRegressor(_LightningModule):
 		self.save_hyperparameters(ignore=["autoencoder", "heads"])
 
 		cfg = get_wandb_config(project_name, entity_name, run_id)
+
 		backbone: pl.LightningModule = hydra.utils.instantiate(cfg["module"])
 
 		if load_path is None:
@@ -73,6 +74,8 @@ class LitHandXposRegressor(_LightningModule):
 		# that would compute the output for the entire autoencoder,
 		# which is not necessary and would be inefficient.
 		# Instead here only the modules up until the hidden space are used.
+
+		embedding_key = tuple(embedding_key) if not isinstance(embedding_key, tuple) else embedding_key
 
 		partial_backbone: TensorDictSequential = backbone.module.select_subsequence(out_keys=[embedding_key,])
 

@@ -772,6 +772,7 @@ class LogClassifiedVisibilityCallback(pl.Callback):
 		self._last_logged_epoch = trainer.current_epoch
 
 		# select randomly only nrow x ncol images to plot
+		print(len(self.input_td_list))
 		_all_input_td: TensorDict = torch.cat(self.input_td_list)
 
 		# now we compute the confusion matrix and the precision and recall values
