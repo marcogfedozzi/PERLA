@@ -1,4 +1,8 @@
-run_id: 55c092f2
+run_id: 55c092f2 # pretrained backbone
+#run_id: e8a75401 # random backbone
 project_name: regress-simclr_tt_vismono
 entity_name: marco-fedozzi
-load_path: ${hydra:runtime.cwd}/models/${module.project_name}/${module.run_id}/checkpoints/ 
+load_path: ${hydra:runtime.cwd}/models/${project_name}/${run_id}/checkpoints/ 
+pretrained: true
+
+plot: both # x, y

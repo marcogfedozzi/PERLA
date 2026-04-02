@@ -769,7 +769,6 @@ class LogClassifiedVisibilityCallback(pl.Callback):
 
 		self._last_logged_epoch = trainer.current_epoch
 
-
 		fig, axes = plt.subplots(1,2, figsize=(20,10))
 		
 		self._BCM.plot(ax=axes[0], labels=["not visible", "visible"])
