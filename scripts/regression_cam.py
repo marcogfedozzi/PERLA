@@ -52,7 +52,6 @@ class RegressionCAM:
 		
 		# 4. Calculate channel weights (Global Average Pooling of gradients)
 		# Shape:[Batch, Channels, 1, 1]
-		print(self.gradients.shape)
 		weights = torch.mean(self.gradients, dim=(2, 3), keepdim=True)
 		
 		# 5. Weighted combination of feature maps
@@ -80,37 +79,37 @@ def convert_key_tuple(maybe_key_list):
 	
 
 def get_attention_density_at_point(cam_heatmap, target_x, target_y, radius=6):
-    """
-    Calculates the proportion of total CAM activation that falls within 
-    a circular radius around a target (x,y) coordinate.
-    
-    Args:
-        cam_heatmap: 2D numpy array [H, W] normalized between 0 and 1.
-        target_x, target_y: The projected 2D coordinates of the hand/end-effector.
-        radius: Size of the neighborhood in pixels.
-        
-    Returns:
-        float: The fraction of total attention focused on this region.
-    """
-    H, W = cam_heatmap.shape
-    
-    # 1. Create a spatial grid
-    Y, X = np.ogrid[:H, :W]
-    
-    # 2. Calculate squared distance from the target point for all pixels
-    dist_sq = (X - target_x)**2 + (Y - target_y)**2
-    
-    # 3. Create a boolean mask for the circular neighborhood around the hand
-    mask = dist_sq <= radius**2
-    
-    # 4. Calculate the density (Activation in circle / Total activation)
-    activation_in_region = np.sum(cam_heatmap[mask])
-    total_activation = np.sum(cam_heatmap)
-    
-    if total_activation == 0:
-        return 0.0
-        
-    return float(activation_in_region / total_activation)
+	"""
+	Calculates the proportion of total CAM activation that falls within 
+	a circular radius around a target (x,y) coordinate.
+	
+	Args:
+		cam_heatmap: 2D numpy array [H, W] normalized between 0 and 1.
+		target_x, target_y: The projected 2D coordinates of the hand/end-effector.
+		radius: Size of the neighborhood in pixels.
+		
+	Returns:
+		float: The fraction of total attention focused on this region.
+	"""
+	H, W = cam_heatmap.shape
+	
+	# 1. Create a spatial grid
+	Y, X = np.ogrid[:H, :W]
+	# 2. Calculate squared distance from the target point for all pixels
+	dist_sq = (X - target_x)**2 + (Y - target_y)**2
+	
+	# 3. Create a boolean mask for the circular neighborhood around the hand
+	mask = dist_sq <= radius**2
+	
+	# 4. Calculate the density (Activation in circle / Total activation)
+	activation_in_region = np.sum(cam_heatmap[mask])
+	#print(activation_in_region)
+	total_activation = np.sum(cam_heatmap)
+	
+	if total_activation == 0:
+		return 0.0
+		
+	return float(activation_in_region / total_activation)
 
 
 def plot_heatmap(imgs, heatmaps, axes, pos2d=None, hand_pos2d=None, num_imgs=7, title=""):
@@ -143,11 +142,11 @@ def plot_heatmap(imgs, heatmaps, axes, pos2d=None, hand_pos2d=None, num_imgs=7, 
 			hx, hy = (hand_pos2d[i] + 1) / 2
 			hx = round(hx*img.shape[1])
 			hy = round(hy*img.shape[0])
-			axes[0,i].plot(px, py, marker="+", color="r", linewidth=2)
-			axes[1,i].plot(px, py, marker="+", color="r", linewidth=2)
+			axes[0,i].plot(hx, hy, marker="+", color="r", linewidth=2)
+			axes[1,i].plot(hx, hy, marker="+", color="r", linewidth=2)
 
-			radius = 6
-			attn = get_attention_density_at_point(hm, hx, hy, radius=radius)
+			radius = 20
+			attn = get_attention_density_at_point(hm_resized, hx, hy, radius=radius)
 			circle = plt.Circle((hx, hy), radius, color='w', fill=False, linewidth=2)
 			axes[1, i].add_patch(circle)
 			axes[1, i].text(hx + radius, hy - radius, f"{attn:.2f}", color='white', 
@@ -249,12 +248,21 @@ def main(cfg: DictConfig):
 	module_cfg.datamodule.val_scene_params.seed 	= convert_key_tuple(module_cfg.datamodule.val_scene_params.seed)
 	module_cfg.datamodule.test_scene_params.seed 	= convert_key_tuple(module_cfg.datamodule.test_scene_params.seed)
 
+	use_test = True
+	batch_size = 4096
+
+	if use_test:
+		train_size = 1
+		test_size = 16
+	else:
+		train_size = 8
+		test_size = 1
+
 	datamodule: pl.LightningDataModule  = hydra.utils.instantiate(module_cfg.datamodule, transforms=transforms, 
-															   train_size=2, val_size=1, test_size=1, batch_size=1024)
+															   train_size=train_size, val_size=1, test_size=test_size, batch_size=batch_size)
 	# print(datamodule.scene_names)
 
 	# NOTE: use test dataloader
-	use_test = False
 	datamodule.prepare_data()
 	if use_test:
 		datamodule.setup('test')
@@ -319,10 +327,8 @@ def main(cfg: DictConfig):
 
 	hand_2d_pos = vis_checker.normalized_target_pos_2d # for similarity with toy pos, I could return non norm
 	hand_mask = vis_checker.mask
-	print(hand_2d_pos)
+	#print(hand_2d_pos)
 	print(f"Found {hand_mask.int().sum()} images with hand in view")
-	return
-
 
 	# --- Plot HMP --- #
 
@@ -334,35 +340,66 @@ def main(cfg: DictConfig):
 	hand_n_toy_mask = hand_mask.logical_and(batch_td["mask"])
 	hand_n_notoy_mask = hand_mask.logical_and(batch_td["mask"].logical_not())
 
+
 	# Plot imgs with objects AND hands visible
 	num_pos = hand_n_toy_mask.int().sum()
+	num_neg = hand_n_notoy_mask.int().sum()
+
+	if num_neg + num_pos == 0:
+		print("No images with hand found, exiting")
+		return
+
+
 	print(f"Found {num_pos} images with both hand and toy")
 	if num_pos > 0:
 
 		pos_imgs = batch_td["input", "eye_left"][hand_n_toy_mask].detach().cpu().numpy()
 		pos_heat = heatmaps[hand_n_toy_mask].detach().cpu().numpy()
 		pos_idxs = batch_td["input", "toy", "pos2d"][hand_n_toy_mask].detach().cpu().numpy()
-		pos_hand_idxs = hand_2d_pos[hand_n_toy_mask]
+		pos_hand_idxs = hand_2d_pos[hand_n_toy_mask].detach().cpu().numpy()
 
-
-		plot_heatmap(pos_imgs, pos_heat, axes[:2], pos_idxs, pos_hand_idxs, num_imgs=num_imgs, title=cfg.plot)
 
 	# Plot imgs without objects but with hands
-	num_neg = hand_n_notoy_mask.int().sum()
 
 	print(f"Found {num_neg} images with hand but no toy")
 	if num_neg > 0:
 
 		neg_imgs = batch_td["input", "eye_left"][hand_n_notoy_mask].detach().cpu().numpy()
 		neg_heat = heatmaps[hand_n_notoy_mask].detach().cpu().numpy()
-		neg_hand_idxs = hand_2d_pos[hand_n_notoy_mask]
+		neg_hand_idxs = hand_2d_pos[hand_n_notoy_mask].detach().cpu().numpy()
 
+	if cfg.plot is not None:	
+		plot_heatmap(pos_imgs, pos_heat, axes[:2], pos_idxs, pos_hand_idxs, num_imgs=num_imgs, title=cfg.plot)
 		plot_heatmap(neg_imgs, neg_heat, axes[2:], hand_pos2d=neg_hand_idxs, num_imgs=num_imgs, title=cfg.plot)
 
-
-	if num_neg + num_pos > 0:
 		plt.tight_layout()
 		plt.show()
+	
+	elif num_pos > 0:
+
+		for key, _HM in {"joint": heatmaps, "x": x_heatmaps, "y": y_heatmaps}.items():
+
+			pos_heat = _HM[hand_n_toy_mask].detach().cpu().numpy()
+
+			attn_density = np.zeros(len(pos_heat), dtype=np.float32)
+
+			for i,(hm, img, hand_idx) in enumerate(zip(pos_heat, pos_imgs, pos_hand_idxs)):
+				hm_resized = cv2.resize(hm[0], (img.shape[1], img.shape[0]))
+				hx, hy = (hand_idx + 1) / 2
+				hx = round(hx*img.shape[1])
+				hy = round(hy*img.shape[0])
+
+				attn = get_attention_density_at_point(hm_resized, hx, hy, radius=cfg.attn_radius)
+				attn_density[i] = attn
+			
+			print(f"[{key}] Attention around hand distribution for radius: {cfg.attn_radius} [visible toy, visible hand]")
+
+			print(f"Mean: {attn_density.mean()}")
+			print(f"Std: {attn_density.std()}")
+
+
+
+		
 
 if __name__ == "__main__":
 
