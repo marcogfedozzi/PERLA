@@ -34,15 +34,26 @@ RUN_DICT = {
     "Random_Init":              ["922cf4a0", "ac2a6a56", "c76fe097", "5d10e394", "24835baf"]
 }
 
-OUTPUT_CSV = "cam_attention_metrics.csv"
 # ATTN_RADIUS = 20 # Neighborhood size in pixels for the density check
 ATTN_RADII = [6, 12, 16, 20]
 
-TEST_SIZE = 128 # number of test scenes
+TEST_SIZE = 32 # 128 # number of test scenes
 BATCH_SIZE = 2048
 DATA_SEED = 42
 W = 64
 H = 64
+_w_type = "attn" #  "none", "attn", "rand_multi"
+
+if _w_type == "none":
+    WEIGHTS = None 
+
+elif _w_type == "attn":
+    WEIGHTS = [1,0,0,0,0]
+
+elif _w_type == "rand_multi":
+    WEIGHTS = [0,0,1,0,0]
+
+OUTPUT_CSV = f"cam_attention_metrics_{TEST_SIZE}_{_w_type}.csv"
 # =========================================================================
 
 class RegressionCAM:
@@ -123,8 +134,54 @@ def main(cfg: DictConfig):
 
     
     for run_type, run_ids in RUN_DICT.items():
+        logging.info(f"Loading datamodule from first run_id: {run_ids[0]}")
+        base_cfg = bbr.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, run_ids[0])
+        base_cfg = OmegaConf.create(base_cfg)
+
+        pl.seed_everything(base_cfg.seed)
+
+        trsf_dict = OrderedDict()
+        ordered_trsf_list = [
+            #"to_device", # stay on cpu
+            "rename_transform_vis_target", 
+            "rename_transform_vis",
+            "select_transform",
+            "to_tensor_image",
+            "double_to_float_transform"
+        ]
+
+        for name, trsf in base_cfg.transforms.items():
+            try:
+                if "in_keys" in trsf:
+                    trsf.in_keys = convert_keylist_tuple(trsf.in_keys)
+                if "out_keys" in trsf:
+                    trsf.out_keys = convert_keylist_tuple(trsf.out_keys)
+                
+                if "_args_" in trsf:
+                    trsf._args_ = convert_keylist_tuple(trsf._args_)
+            except omegaconf.errors.ConfigAttributeError:
+                pass
+
+        trsf_dict = OmegaConf.create({name: base_cfg.transforms[name] for name in ordered_trsf_list})
+        #print(OmegaConf.to_yaml(trsf_dict))
+        transforms = bbr.training.utils.instantiate_transforms(trsf_dict)
+
+        base_cfg.datamodule.scene_params.seed 		= convert_key_tuple(base_cfg.datamodule.scene_params.seed)
+        base_cfg.datamodule.val_scene_params.seed 	= convert_key_tuple(base_cfg.datamodule.val_scene_params.seed)
+        base_cfg.datamodule.test_scene_params.seed 	= convert_key_tuple(base_cfg.datamodule.test_scene_params.seed)
+
+        base_cfg.datamodule.test_scene_params.weights = WEIGHTS
+
+        # Init Datamodule
+        datamodule: pl.LightningDataModule = hydra.utils.instantiate(base_cfg.datamodule, transforms=transforms, 
+                                                            train_size=1, val_size=1, test_size=TEST_SIZE, 
+                                                            batch_size=BATCH_SIZE, seed=DATA_SEED)
+        datamodule.prepare_data()
+        datamodule.setup('test')
+
         for run_id in run_ids:
             logging.info(f"Processing {run_type} | Run ID: {run_id}")
+            dl = datamodule.test_dataloader()
             
             # 1. Load configuration and model
             module_cfg = bbr.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, run_id)
@@ -150,7 +207,7 @@ def main(cfg: DictConfig):
             module: pl.LightningModule = hydra.utils.instantiate(module_cfg.module)
             ckpt_path = bbr.training.utils.find_checkpoint(os.path.join(cfg.load_path, run_id, "checkpoints"))
             
-            if "Random" not in run_type: # Only load weights if it's not the random baseline
+            if "Random_Init" not in run_type: # Only load weights if it's not the DIP random baseline
                 sd = torch.load(ckpt_path, weights_only=False)
                 module.load_state_dict(sd['state_dict'])
                 
@@ -162,45 +219,6 @@ def main(cfg: DictConfig):
 
             # --- Datamodule --- #
 
-            trsf_dict = OrderedDict()
-            ordered_trsf_list = [
-                #"to_device", # stay on cpu
-                "rename_transform_vis_target", 
-                "rename_transform_vis",
-                "select_transform",
-                "to_tensor_image",
-                "double_to_float_transform"
-            ]
-
-            for name, trsf in module_cfg.transforms.items():
-                try:
-                    if "in_keys" in trsf:
-                        trsf.in_keys = convert_keylist_tuple(trsf.in_keys)
-                    if "out_keys" in trsf:
-                        trsf.out_keys = convert_keylist_tuple(trsf.out_keys)
-                    
-                    if "_args_" in trsf:
-                        trsf._args_ = convert_keylist_tuple(trsf._args_)
-                except omegaconf.errors.ConfigAttributeError:
-                    pass
-
-            trsf_dict = OmegaConf.create({name: module_cfg.transforms[name] for name in ordered_trsf_list})
-            #print(OmegaConf.to_yaml(trsf_dict))
-            transforms = bbr.training.utils.instantiate_transforms(trsf_dict)
-
-            module_cfg.datamodule.scene_params.seed 		= convert_key_tuple(module_cfg.datamodule.scene_params.seed)
-            module_cfg.datamodule.val_scene_params.seed 	= convert_key_tuple(module_cfg.datamodule.val_scene_params.seed)
-            module_cfg.datamodule.test_scene_params.seed 	= convert_key_tuple(module_cfg.datamodule.test_scene_params.seed)
-
-            module_cfg.datamodule.test_scene_params.weights = None
-
-            # Init Datamodule
-            datamodule: pl.LightningDataModule = hydra.utils.instantiate(module_cfg.datamodule, transforms=transforms, 
-																train_size=1, val_size=1, test_size=TEST_SIZE, 
-																batch_size=BATCH_SIZE, seed=DATA_SEED)
-            datamodule.prepare_data()
-            datamodule.setup('test')
-            dl = datamodule.test_dataloader()
 
             # Enable gradients for CAM
             for param in module.parameters():
@@ -290,12 +308,14 @@ def main(cfg: DictConfig):
                     # Metric B: Confounding Variables (Distance in pixels)
                     hand_toy_dist = math.sqrt((px_hand - px_toy)**2 + (py_hand - py_toy)**2)
                     pred_error_dist = math.sqrt((px_toy - px_pred)**2 + (py_toy - py_pred)**2)
+                    pred_confusion_dist = math.sqrt((px_hand - px_pred)**2 + (py_hand - py_pred)**2)
                     row_data = {
                         "Run_Type": run_type,
                         "Run_ID": run_id,
                         "Batch_Idx": batch_idx,
                         "Hand_Toy_Pixel_Dist": hand_toy_dist,
-                        "Prediction_Error_Pixels": pred_error_dist
+                        "Prediction_Error_Pixels": pred_error_dist,
+                        "Prediction_Confusion_Pixels": pred_confusion_dist,
                     }
 
                     # Dynamically add a column for each radius
@@ -309,6 +329,7 @@ def main(cfg: DictConfig):
         
                 if dl.ran_out:
                     break
+            dl.reset()
 
     # =========================================================================
     # EXPORT TO CSV

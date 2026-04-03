@@ -8,10 +8,15 @@ import os
 # ====================================================================
 # CONFIGURATION
 # ====================================================================
-CSV_PATH = "cam_attention_metrics.csv"
-OUTPUT_DIR = "paper_figures"
-BEST_RADIUS = 20  # Change this after looking at Plot 1!
+_w_type = "none"
+TEST_SIZE = 32
+
+CSV_PATH = f"cam_attention_metrics_{TEST_SIZE}_{_w_type}.csv"
+OUTPUT_DIR = f"paper_figures/run_{TEST_SIZE}_{_w_type}"
+BEST_RADIUS = 20  # Depends on the sensibility as seen in plot 1
 D_TYPE = "Y" # "X", "Joint", "Y"
+
+BACKBONE_TYPE = "Random_Init" # "Pretrained_Attentive" "Pretrained_Random_Motion", "Random_Init"
 
 # Define a strict, colorblind-friendly palette so all plots match
 PALETTE = {
@@ -24,7 +29,7 @@ PALETTE = {
 LABEL_MAP = {
     "Pretrained_Attentive": "Attentive (Ours)",
     "Pretrained_Random_Motion": "Random Motion",
-    "Random_Init": "Random Init (Deep Image Prior)"
+    "Random_Init": "Random Init (DIP)" # Deep Image Prior
 }
 # ====================================================================
 
@@ -181,43 +186,289 @@ def plot_2_violin_distributions(df, palette, radius):
     print(f"Saved: {out_path}")
     plt.close()
 
-
 def plot_3_distance_vs_attention(df, palette, radius):
-    """Plot 3: Hand-Toy Distance vs Attention (Attentive Model Only)."""
+    """Plot 3: Hand-Toy Distance vs Attention (Attentive Model Only) with Stats."""
     plt.figure(figsize=(8, 6))
     
-    #target_col = f"Density_Joint_R{radius}"
     target_col = f"Density_{D_TYPE}_R{radius}"
+    attentive_label = LABEL_MAP[BACKBONE_TYPE]
     
-    # Filter for just the Attentive model
-    attentive_label = LABEL_MAP["Pretrained_Attentive"]
-    df_att = df[df["Run_Type_Clean"] == attentive_label].copy()
+    # Filter for the Attentive model and drop NaNs to avoid math errors
+    df_att = df[df["Run_Type_Clean"] == attentive_label].dropna(subset=["Hand_Toy_Pixel_Dist", target_col])
     
-    # Bin the distances so the lineplot can calculate mean/variance per bin
-    # Bins of e.g., 5 pixels. Adjust max range based on your image size (64x64 means max dist is ~90)
-    bins = np.arange(0, 100, 5) 
-    df_att['Dist_Bin'] = pd.cut(df_att['Hand_Toy_Pixel_Dist'], bins=bins, labels=bins[:-1])
+    x_data = df_att["Hand_Toy_Pixel_Dist"]
+    y_data = df_att[target_col]
     
-    sns.regplot(
+    # 1. Calculate Pearson Correlation and p-value
+    r_val, p_val = stats.pearsonr(x_data, y_data)
+    
+    # Generate standard significance asterisks
+    if p_val < 0.001:
+        stars = "***"
+    elif p_val < 0.01:
+        stars = "**"
+    elif p_val < 0.05:
+        stars = "*"
+    else:
+        stars = "ns" # Not significant
+        
+    # 2. Draw the Scatter and Regression Line (with 95% CI band)
+    ax = sns.regplot(
         data=df_att,
         x="Hand_Toy_Pixel_Dist",
         y=target_col,
-        scatter_kws={'alpha':0.1, 's': 10, 'color': palette[attentive_label]},
-        line_kws={'color': 'black', 'linewidth': 2}
+        scatter_kws={'alpha': 0.15, 's': 15, 'color': palette[attentive_label]},
+        line_kws={'color': 'black', 'linewidth': 2.5} # Translucent band is the 95% CI
     )
     
-    plt.title("Egocentric Anchoring: Attention vs. Target Distance", fontsize=14, fontweight="bold")
+    # 3. Add a styled text box with the statistics
+    textstr = f"Pearson $r$ = {r_val:.3f} {stars}\n$p$-value = {p_val:.2e}"
+    props = dict(boxstyle='round', facecolor='white', alpha=0.8, edgecolor='gray')
+    
+    # Place text in upper right corner
+    # (If your data is heavily clustered in the top right, change 0.95 to 0.05 for top-left)
+    ax.text(0.95, 0.95, textstr, transform=ax.transAxes, fontsize=12,
+            verticalalignment='top', horizontalalignment='right', bbox=props)
+    
+    plt.title(f"{D_TYPE} Egocentric Anchoring: Attention vs. Target Distance", fontsize=14, fontweight="bold")
     plt.xlabel("Distance between Hand and Toy (Pixels)", fontsize=12)
-    plt.ylabel(f"{D_TYPE} Attention Density on Hand", fontsize=12)
+    plt.ylabel("Attention Density on Hand", fontsize=12)
     plt.grid(True, alpha=0.3)
     plt.tight_layout()
     
-    out_path = os.path.join(OUTPUT_DIR, f"fig3_{D_TYPE}_distance_correlation_R{radius}.pdf")
+    out_path = os.path.join(OUTPUT_DIR, f"fig3_{BACKBONE_TYPE}_{D_TYPE}_distance_correlation_R{radius}.pdf")
     plt.savefig(out_path, format="pdf", bbox_inches="tight")
     print(f"Saved: {out_path}")
     plt.close()
 
-def generate_4_correlation_table(df, radius):
+
+def plot_4_distance_vs_error(df, palette):
+    """Plot 3: Hand-Toy Distance vs Prediction Error Pixels with Stats."""
+    plt.figure(figsize=(8, 6))
+    
+    target_col = f"Prediction_Error_Pixels"
+    attentive_label = LABEL_MAP[BACKBONE_TYPE]
+    
+    # Filter for the Attentive model and drop NaNs to avoid math errors
+    df_att = df[df["Run_Type_Clean"] == attentive_label].dropna(subset=["Hand_Toy_Pixel_Dist", target_col])
+    
+    x_data = df_att["Hand_Toy_Pixel_Dist"]
+    y_data = df_att[target_col]
+    
+    # 1. Calculate Pearson Correlation and p-value
+    r_val, p_val = stats.pearsonr(x_data, y_data)
+    
+    # Generate standard significance asterisks
+    if p_val < 0.001:
+        stars = "***"
+    elif p_val < 0.01:
+        stars = "**"
+    elif p_val < 0.05:
+        stars = "*"
+    else:
+        stars = "ns" # Not significant
+        
+    # 2. Draw the Scatter and Regression Line (with 95% CI band)
+    ax = sns.regplot(
+        data=df_att,
+        x="Hand_Toy_Pixel_Dist",
+        y=target_col,
+        scatter_kws={'alpha': 0.15, 's': 15, 'color': palette[attentive_label]},
+        line_kws={'color': 'black', 'linewidth': 2.5} # Translucent band is the 95% CI
+    )
+    
+    # 3. Add a styled text box with the statistics
+    textstr = f"Pearson $r$ = {r_val:.3f} {stars}\n$p$-value = {p_val:.2e}"
+    props = dict(boxstyle='round', facecolor='white', alpha=0.8, edgecolor='gray')
+    
+    # Place text in upper right corner
+    # (If your data is heavily clustered in the top right, change 0.95 to 0.05 for top-left)
+    ax.text(0.95, 0.95, textstr, transform=ax.transAxes, fontsize=12,
+            verticalalignment='top', horizontalalignment='right', bbox=props)
+    
+    plt.title(f"Features Entanglement: Prediction Error vs. Target Distance", fontsize=14, fontweight="bold")
+    plt.xlabel("Distance between Hand and Toy (Pixels)", fontsize=12)
+    plt.ylabel("Prediction Error (Pixels)", fontsize=12)
+    plt.grid(True, alpha=0.3)
+    plt.tight_layout()
+    
+    out_path = os.path.join(OUTPUT_DIR, f"fig4_{BACKBONE_TYPE}_prediction_distance_correlation.pdf")
+    plt.savefig(out_path, format="pdf", bbox_inches="tight")
+    print(f"Saved: {out_path}")
+    plt.close()
+
+
+def plot_5_confusion_vs_error(df, palette):
+    """Plot 3: Prediction_Confusion_Pixels vs Prediction Error Pixels with Stats."""
+    plt.figure(figsize=(8, 6))
+    
+    target_col = f"Prediction_Error_Pixels"
+    attentive_label = LABEL_MAP[BACKBONE_TYPE]
+    
+    # Filter for the Attentive model and drop NaNs to avoid math errors
+    df_att = df[df["Run_Type_Clean"] == attentive_label].dropna(subset=["Prediction_Confusion_Pixels", target_col])
+    
+    x_data = df_att["Prediction_Confusion_Pixels"]
+    y_data = df_att[target_col]
+    
+    # 1. Calculate Pearson Correlation and p-value
+    r_val, p_val = stats.pearsonr(x_data, y_data)
+    
+    # Generate standard significance asterisks
+    if p_val < 0.001:
+        stars = "***"
+    elif p_val < 0.01:
+        stars = "**"
+    elif p_val < 0.05:
+        stars = "*"
+    else:
+        stars = "ns" # Not significant
+        
+    # 2. Draw the Scatter and Regression Line (with 95% CI band)
+    ax = sns.regplot(
+        data=df_att,
+        x="Prediction_Confusion_Pixels",
+        y=target_col,
+        scatter_kws={'alpha': 0.15, 's': 15, 'color': palette[attentive_label]},
+        line_kws={'color': 'black', 'linewidth': 2.5} # Translucent band is the 95% CI
+    )
+    
+    # 3. Add a styled text box with the statistics
+    textstr = f"Pearson $r$ = {r_val:.3f} {stars}\n$p$-value = {p_val:.2e}"
+    props = dict(boxstyle='round', facecolor='white', alpha=0.8, edgecolor='gray')
+    
+    # Place text in upper right corner
+    # (If your data is heavily clustered in the top right, change 0.95 to 0.05 for top-left)
+    ax.text(0.95, 0.95, textstr, transform=ax.transAxes, fontsize=12,
+            verticalalignment='top', horizontalalignment='right', bbox=props)
+    
+    plt.title(f"Prediction Confusion: Prediction Error vs. Confusion Error", fontsize=14, fontweight="bold")
+    plt.xlabel("Distance between Hand and Predicted Toy (Pixels)", fontsize=12)
+    plt.ylabel("Prediction Error (Pixels)", fontsize=12)
+    plt.grid(True, alpha=0.3)
+    plt.tight_layout()
+    
+    out_path = os.path.join(OUTPUT_DIR, f"fig5_{BACKBONE_TYPE}_prediction_confusion_correlation.pdf")
+    plt.savefig(out_path, format="pdf", bbox_inches="tight")
+    print(f"Saved: {out_path}")
+    plt.close()
+
+
+
+def plot_6_confusion_vs_distance(df, palette):
+    """Plot 6:  vs Prediction Error Pixels with Stats."""
+    plt.figure(figsize=(8, 6))
+    
+    target_col = f"Prediction_Confusion_Pixels"
+    attentive_label = LABEL_MAP[BACKBONE_TYPE]
+    
+    # Filter for the Attentive model and drop NaNs to avoid math errors
+    df_att = df[df["Run_Type_Clean"] == attentive_label].dropna(subset=["Hand_Toy_Pixel_Dist", target_col])
+    
+    x_data = df_att["Hand_Toy_Pixel_Dist"]
+    y_data = df_att[target_col]
+    
+    # 1. Calculate Pearson Correlation and p-value
+    r_val, p_val = stats.pearsonr(x_data, y_data)
+    
+    # Generate standard significance asterisks
+    if p_val < 0.001:
+        stars = "***"
+    elif p_val < 0.01:
+        stars = "**"
+    elif p_val < 0.05:
+        stars = "*"
+    else:
+        stars = "ns" # Not significant
+        
+    # 2. Draw the Scatter and Regression Line (with 95% CI band)
+    ax = sns.regplot(
+        data=df_att,
+        x="Hand_Toy_Pixel_Dist",
+        y=target_col,
+        scatter_kws={'alpha': 0.15, 's': 15, 'color': palette[attentive_label]},
+        line_kws={'color': 'black', 'linewidth': 2.5} # Translucent band is the 95% CI
+    )
+    
+    # 3. Add a styled text box with the statistics
+    textstr = f"Pearson $r$ = {r_val:.3f} {stars}\n$p$-value = {p_val:.2e}"
+    props = dict(boxstyle='round', facecolor='white', alpha=0.8, edgecolor='gray')
+    
+    # Place text in upper right corner
+    # (If your data is heavily clustered in the top right, change 0.95 to 0.05 for top-left)
+    ax.text(0.95, 0.95, textstr, transform=ax.transAxes, fontsize=12,
+            verticalalignment='top', horizontalalignment='right', bbox=props)
+    
+    plt.title(f"Confusion Distance: Confusion Error vs. Target Distance", fontsize=14, fontweight="bold")
+    plt.xlabel("Distance between Hand and Toy (Pixels)", fontsize=12)
+    plt.ylabel("Distance between Hand and Predicted Toy (Pixels)", fontsize=12)
+    plt.grid(True, alpha=0.3)
+    plt.tight_layout()
+    
+    out_path = os.path.join(OUTPUT_DIR, f"fig6_{BACKBONE_TYPE}_confusion_distance_correlation.pdf")
+    plt.savefig(out_path, format="pdf", bbox_inches="tight")
+    print(f"Saved: {out_path}")
+    plt.close()
+
+
+def plot_7_error_vs_attention(df, palette, radius):
+    """Plot 7: Prediction Error vs Attention (Attentive Model Only) with Stats."""
+    plt.figure(figsize=(8, 6))
+    
+    target_col = f"Density_{D_TYPE}_R{radius}"
+    attentive_label = LABEL_MAP[BACKBONE_TYPE]
+    
+    # Filter for the Attentive model and drop NaNs to avoid math errors
+    df_att = df[df["Run_Type_Clean"] == attentive_label].dropna(subset=["Prediction_Error_Pixels", target_col])
+    
+    x_data = df_att["Prediction_Error_Pixels"]
+    y_data = df_att[target_col]
+    
+    # 1. Calculate Pearson Correlation and p-value
+    r_val, p_val = stats.pearsonr(x_data, y_data)
+    
+    # Generate standard significance asterisks
+    if p_val < 0.001:
+        stars = "***"
+    elif p_val < 0.01:
+        stars = "**"
+    elif p_val < 0.05:
+        stars = "*"
+    else:
+        stars = "ns" # Not significant
+        
+    # 2. Draw the Scatter and Regression Line (with 95% CI band)
+    ax = sns.regplot(
+        data=df_att,
+        x="Prediction_Error_Pixels",
+        y=target_col,
+        scatter_kws={'alpha': 0.15, 's': 15, 'color': palette[attentive_label]},
+        line_kws={'color': 'black', 'linewidth': 2.5} # Translucent band is the 95% CI
+    )
+    
+    # 3. Add a styled text box with the statistics
+    textstr = f"Pearson $r$ = {r_val:.3f} {stars}\n$p$-value = {p_val:.2e}"
+    props = dict(boxstyle='round', facecolor='white', alpha=0.8, edgecolor='gray')
+    
+    # Place text in upper right corner
+    # (If your data is heavily clustered in the top right, change 0.95 to 0.05 for top-left)
+    ax.text(0.95, 0.95, textstr, transform=ax.transAxes, fontsize=12,
+            verticalalignment='top', horizontalalignment='right', bbox=props)
+    
+    plt.title(f"{D_TYPE} Egocentric Anchoring: Attention vs. Prediction Error", fontsize=14, fontweight="bold")
+    plt.xlabel("Prediction Error (Pixels)", fontsize=12)
+    plt.ylabel("Attention Density on Hand", fontsize=12)
+    plt.grid(True, alpha=0.3)
+    plt.tight_layout()
+    
+    out_path = os.path.join(OUTPUT_DIR, f"fig7_{BACKBONE_TYPE}_{D_TYPE}_distance_error_R{radius}.pdf")
+    plt.savefig(out_path, format="pdf", bbox_inches="tight")
+    print(f"Saved: {out_path}")
+    plt.close()
+
+
+
+def generate_8_correlation_table(df, radius):
     """Calculates correlation between Attention on Hand and Prediction Error."""
     print("\n" + "="*50)
     print(f"CORRELATION TABLE (Radius = {radius}px)")
@@ -251,6 +502,7 @@ def generate_4_correlation_table(df, radius):
     # Optional: Save to CSV for easy import to LaTeX
     res_df.to_csv(os.path.join(OUTPUT_DIR, f"table1_{D_TYPE}_correlations_R{radius}.csv"), index=False)
 
+
 if __name__ == "__main__":
     ensure_dir()
     print("Loading data...")
@@ -267,6 +519,19 @@ if __name__ == "__main__":
     print(f"Generating Figure 3: Distance vs Attention...")
     plot_3_distance_vs_attention(df, clean_palette, BEST_RADIUS)
     
-    generate_4_correlation_table(df, BEST_RADIUS)
+    print(f"Generating Figure 4: Distance vs Error...")
+    plot_4_distance_vs_error(df, clean_palette)
+    
+    print(f"Generating Figure 5: Confusion vs Error...")
+    plot_5_confusion_vs_error(df, clean_palette)
+
+    print(f"Generating Figure 6: Distance vs Confusion...")
+    plot_6_confusion_vs_distance(df, clean_palette)
+
+    print(f"Generating Figure 7: Attention vs Error...")
+    plot_7_error_vs_attention(df, clean_palette, BEST_RADIUS)
+    
+    generate_8_correlation_table(df, BEST_RADIUS)
+
     
     print("\nAll evaluations complete! Ready for LaTeX.")
