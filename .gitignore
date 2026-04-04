@@ -29,6 +29,7 @@ build
 
 *.jpg
 *.png
+paper_figures/
 
 ## Large Files ##
 
