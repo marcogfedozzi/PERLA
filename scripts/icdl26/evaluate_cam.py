@@ -9,14 +9,17 @@ import os
 # CONFIGURATION
 # ====================================================================
 _w_type = "none"
-TEST_SIZE = 32
+TEST_SIZE = 128
 
 CSV_PATH = f"cam_attention_metrics_{TEST_SIZE}_{_w_type}.csv"
 OUTPUT_DIR = f"paper_figures/run_{TEST_SIZE}_{_w_type}"
 BEST_RADIUS = 20  # Depends on the sensibility as seen in plot 1
 D_TYPE = "Y" # "X", "Joint", "Y"
 
-BACKBONE_TYPE = "Random_Init" # "Pretrained_Attentive" "Pretrained_Random_Motion", "Random_Init"
+FONTSIZE = 16
+TITLE_FONTSIZE = 18
+
+BACKBONE_TYPE = "Pretrained_Attentive" # "Pretrained_Attentive" "Pretrained_Random_Motion", "Random_Init"
 
 # Define a strict, colorblind-friendly palette so all plots match
 PALETTE = {
@@ -26,10 +29,15 @@ PALETTE = {
 }
 
 # Clean labels for the paper
+#LABEL_MAP = {
+#    "Pretrained_Attentive": "Attentive (Ours)",
+#    "Pretrained_Random_Motion": "Random Motion",
+#    "Random_Init": "Random Init (DIP)" # Deep Image Prior
+#}
 LABEL_MAP = {
-    "Pretrained_Attentive": "Attentive (Ours)",
-    "Pretrained_Random_Motion": "Random Motion",
-    "Random_Init": "Random Init (DIP)" # Deep Image Prior
+    "Pretrained_Attentive": "Canalized Pretraining",
+    "Pretrained_Random_Motion": "Agnostic Pretraining",
+    "Random_Init": "Untrained Baseline"
 }
 # ====================================================================
 
@@ -108,10 +116,10 @@ def plot_1_radius_sensitivity(df_long, palette):
         errorbar=("ci", 95)
     )
     
-    plt.title("Sensitivity to End-Effector Radius", fontsize=14, fontweight="bold")
-    plt.xlabel("Radius (Pixels)", fontsize=12)
-    plt.ylabel("Proportion of Attention on Hand", fontsize=12)
-    plt.legend(bbox_to_anchor=(0.05, 1), loc='upper left', fontsize=12)
+    plt.title("Sensitivity to End-Effector Radius", fontsize=TITLE_FONTSIZE, fontweight="bold")
+    plt.xlabel("Radius (Pixels)", fontsize=FONTSIZE)
+    plt.ylabel("Proportion of Attention on Hand", fontsize=FONTSIZE)
+    plt.legend(bbox_to_anchor=(0.05, 1), loc='upper left', fontsize=FONTSIZE)
     plt.grid(True, alpha=0.3)
     plt.tight_layout()
     
@@ -139,7 +147,7 @@ def add_stat_annotation(ax, data1, data2, x1, x2, y_h):
     bracket_h = 0.02
     ax.plot([x1, x1, x2, x2],[bracket_y, bracket_y+bracket_h, bracket_y+bracket_h, bracket_y], lw=1.5, c='black')
     # Draw the text
-    ax.text((x1+x2)*.5, bracket_y+bracket_h, text, ha='center', va='bottom', color='black', fontsize=14, fontweight='bold')
+    ax.text((x1+x2)*.5, bracket_y+bracket_h, text, ha='center', va='bottom', color='black', fontsize=TITLE_FONTSIZE, fontweight='bold')
 
 def plot_2_violin_distributions(df, palette, radius):
     plt.figure(figsize=(9, 6))
@@ -173,12 +181,14 @@ def plot_2_violin_distributions(df, palette, radius):
     add_stat_annotation(ax, data_attentive, data_random_init, 0, 2, y_base + 0.08)
     
     # Adjust Y-limit so brackets fit on screen
-    ax.set_ylim(0, y_base + 0.15)
+    ax.set_ylim(0, y_base + 0.20)
     
-    plt.title(f"{D_TYPE} Attention Distribution (Radius = {radius}px)", fontsize=14, fontweight="bold")
-    plt.xlabel("", fontsize=12)
-    plt.ylabel("Attention Density", fontsize=12)
+    plt.title(f"{D_TYPE} Attention Distribution (Radius = {radius}px)", fontsize=TITLE_FONTSIZE, fontweight="bold")
+    plt.xlabel("", fontsize=FONTSIZE)
+    plt.ylabel("Attention Density", fontsize=FONTSIZE)
     plt.grid(axis='y', alpha=0.3)
+    ax.xaxis.set_tick_params(labelsize=FONTSIZE)
+    ax.yaxis.set_tick_params(labelsize=FONTSIZE)
     plt.tight_layout()
     
     out_path = os.path.join(OUTPUT_DIR, f"fig2_{D_TYPE}_violin_R{radius}.pdf")
@@ -227,12 +237,12 @@ def plot_3_distance_vs_attention(df, palette, radius):
     
     # Place text in upper right corner
     # (If your data is heavily clustered in the top right, change 0.95 to 0.05 for top-left)
-    ax.text(0.95, 0.95, textstr, transform=ax.transAxes, fontsize=12,
+    ax.text(0.95, 0.95, textstr, transform=ax.transAxes, fontsize=FONTSIZE,
             verticalalignment='top', horizontalalignment='right', bbox=props)
     
-    plt.title(f"{D_TYPE} Egocentric Anchoring: Attention vs. Target Distance", fontsize=14, fontweight="bold")
-    plt.xlabel("Distance between Hand and Toy (Pixels)", fontsize=12)
-    plt.ylabel("Attention Density on Hand", fontsize=12)
+    plt.title(f"{D_TYPE} Egocentric Anchoring: Attention vs. Target Distance", fontsize=TITLE_FONTSIZE, fontweight="bold")
+    plt.xlabel("Distance between Hand and Toy (Pixels)", fontsize=FONTSIZE)
+    plt.ylabel("Attention Density on Hand", fontsize=FONTSIZE)
     plt.grid(True, alpha=0.3)
     plt.tight_layout()
     
@@ -283,12 +293,12 @@ def plot_4_distance_vs_error(df, palette):
     
     # Place text in upper right corner
     # (If your data is heavily clustered in the top right, change 0.95 to 0.05 for top-left)
-    ax.text(0.95, 0.95, textstr, transform=ax.transAxes, fontsize=12,
+    ax.text(0.95, 0.95, textstr, transform=ax.transAxes, fontsize=FONTSIZE,
             verticalalignment='top', horizontalalignment='right', bbox=props)
     
-    plt.title(f"Features Entanglement: Prediction Error vs. Target Distance", fontsize=14, fontweight="bold")
-    plt.xlabel("Distance between Hand and Toy (Pixels)", fontsize=12)
-    plt.ylabel("Prediction Error (Pixels)", fontsize=12)
+    plt.title(f"Features Entanglement: Prediction Error vs. Target Distance", fontsize=TITLE_FONTSIZE, fontweight="bold")
+    plt.xlabel("Distance between Hand and Toy (Pixels)", fontsize=FONTSIZE)
+    plt.ylabel("Prediction Error (Pixels)", fontsize=FONTSIZE)
     plt.grid(True, alpha=0.3)
     plt.tight_layout()
     
@@ -339,12 +349,12 @@ def plot_5_confusion_vs_error(df, palette):
     
     # Place text in upper right corner
     # (If your data is heavily clustered in the top right, change 0.95 to 0.05 for top-left)
-    ax.text(0.95, 0.95, textstr, transform=ax.transAxes, fontsize=12,
+    ax.text(0.95, 0.95, textstr, transform=ax.transAxes, fontsize=FONTSIZE,
             verticalalignment='top', horizontalalignment='right', bbox=props)
     
-    plt.title(f"Prediction Confusion: Prediction Error vs. Confusion Error", fontsize=14, fontweight="bold")
-    plt.xlabel("Distance between Hand and Predicted Toy (Pixels)", fontsize=12)
-    plt.ylabel("Prediction Error (Pixels)", fontsize=12)
+    plt.title(f"Prediction Confusion: Prediction Error vs. Confusion Error", fontsize=TITLE_FONTSIZE, fontweight="bold")
+    plt.xlabel("Distance between Hand and Predicted Toy (Pixels)", fontsize=FONTSIZE)
+    plt.ylabel("Prediction Error (Pixels)", fontsize=FONTSIZE)
     plt.grid(True, alpha=0.3)
     plt.tight_layout()
     
@@ -396,12 +406,12 @@ def plot_6_confusion_vs_distance(df, palette):
     
     # Place text in upper right corner
     # (If your data is heavily clustered in the top right, change 0.95 to 0.05 for top-left)
-    ax.text(0.95, 0.95, textstr, transform=ax.transAxes, fontsize=12,
+    ax.text(0.95, 0.95, textstr, transform=ax.transAxes, fontsize=FONTSIZE,
             verticalalignment='top', horizontalalignment='right', bbox=props)
     
-    plt.title(f"Confusion Distance: Confusion Error vs. Target Distance", fontsize=14, fontweight="bold")
-    plt.xlabel("Distance between Hand and Toy (Pixels)", fontsize=12)
-    plt.ylabel("Distance between Hand and Predicted Toy (Pixels)", fontsize=12)
+    plt.title(f"Confusion Distance: Confusion Error vs. Target Distance", fontsize=TITLE_FONTSIZE, fontweight="bold")
+    plt.xlabel("Distance between Hand and Toy (Pixels)", fontsize=FONTSIZE)
+    plt.ylabel("Distance between Hand and Predicted Toy (Pixels)", fontsize=FONTSIZE)
     plt.grid(True, alpha=0.3)
     plt.tight_layout()
     
@@ -452,12 +462,12 @@ def plot_7_error_vs_attention(df, palette, radius):
     
     # Place text in upper right corner
     # (If your data is heavily clustered in the top right, change 0.95 to 0.05 for top-left)
-    ax.text(0.95, 0.95, textstr, transform=ax.transAxes, fontsize=12,
+    ax.text(0.95, 0.95, textstr, transform=ax.transAxes, fontsize=FONTSIZE,
             verticalalignment='top', horizontalalignment='right', bbox=props)
     
-    plt.title(f"{D_TYPE} Egocentric Anchoring: Attention vs. Prediction Error", fontsize=14, fontweight="bold")
-    plt.xlabel("Prediction Error (Pixels)", fontsize=12)
-    plt.ylabel("Attention Density on Hand", fontsize=12)
+    plt.title(f"{D_TYPE} Egocentric Anchoring: Attention vs. Prediction Error", fontsize=TITLE_FONTSIZE, fontweight="bold")
+    plt.xlabel("Prediction Error (Pixels)", fontsize=FONTSIZE)
+    plt.ylabel("Attention Density on Hand", fontsize=FONTSIZE)
     plt.grid(True, alpha=0.3)
     plt.tight_layout()
     
@@ -466,9 +476,55 @@ def plot_7_error_vs_attention(df, palette, radius):
     print(f"Saved: {out_path}")
     plt.close()
 
+def plot_8_violin_error(df, palette):
+    plt.figure(figsize=(9, 6))
+    target_col = "Prediction_Error_Pixels"
+    
+    # Define order to ensure brackets map correctly
+    order = [LABEL_MAP["Pretrained_Attentive"], LABEL_MAP["Pretrained_Random_Motion"], LABEL_MAP["Random_Init"]]
+    
+    ax = sns.violinplot(
+        data=df, 
+        x="Run_Type_Clean", 
+        y=target_col, 
+        palette=palette,
+        order=order,
+        cut=0, 
+        inner="quartile"
+    )
+    
+    # Calculate heights for brackets (slightly above the max value of the distributions)
+    max_val = df[target_col].max()
+    y_base = max_val + 5
+    
+    # Get the data arrays for the stats tests
+    data_attentive = df[df["Run_Type_Clean"] == order[0]][target_col].dropna()
+    data_random_motion = df[df["Run_Type_Clean"] == order[1]][target_col].dropna()
+    data_random_init = df[df["Run_Type_Clean"] == order[2]][target_col].dropna()
+    
+    # 1st Bracket: Attentive vs Random Motion
+    add_stat_annotation(ax, data_attentive, data_random_motion, 0, 1, y_base)
+    # 2nd Bracket: Attentive vs Random Init (drawn slightly higher)
+    add_stat_annotation(ax, data_attentive, data_random_init, 0, 2, y_base + 8)
+    
+    # Adjust Y-limit so brackets fit on screen
+    ax.set_ylim(0, y_base + 15)
+    
+    plt.title(f"Regression Error Distribution (Pixels)", fontsize=TITLE_FONTSIZE, fontweight="bold")
+    plt.xlabel("", fontsize=FONTSIZE)
+    plt.ylabel("Regression Error", fontsize=FONTSIZE)
+    plt.grid(axis='y', alpha=0.3)
+    plt.tight_layout()
+    
+    out_path = os.path.join(OUTPUT_DIR, f"fig8_violin_error.pdf")
+    plt.savefig(out_path, format="pdf", bbox_inches="tight")
+    print(f"Saved: {out_path}")
+    plt.close()
 
 
-def generate_8_correlation_table(df, radius):
+
+
+def generate_9_correlation_table(df, radius):
     """Calculates correlation between Attention on Hand and Prediction Error."""
     print("\n" + "="*50)
     print(f"CORRELATION TABLE (Radius = {radius}px)")
@@ -530,8 +586,11 @@ if __name__ == "__main__":
 
     print(f"Generating Figure 7: Attention vs Error...")
     plot_7_error_vs_attention(df, clean_palette, BEST_RADIUS)
+
+    print(f"Generating Figure 8: Violin Error...")
+    plot_8_violin_error(df, clean_palette)
     
-    generate_8_correlation_table(df, BEST_RADIUS)
+    generate_9_correlation_table(df, BEST_RADIUS)
 
     
     print("\nAll evaluations complete! Ready for LaTeX.")

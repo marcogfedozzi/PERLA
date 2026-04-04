@@ -37,12 +37,12 @@ RUN_DICT = {
 # ATTN_RADIUS = 20 # Neighborhood size in pixels for the density check
 ATTN_RADII = [6, 12, 16, 20]
 
-TEST_SIZE = 32 # 128 # number of test scenes
+TEST_SIZE = 128 # 128 # number of test scenes
 BATCH_SIZE = 2048
 DATA_SEED = 42
 W = 64
 H = 64
-_w_type = "attn" #  "none", "attn", "rand_multi"
+_w_type = "none" #  "none", "attn", "rand_multi"
 
 if _w_type == "none":
     WEIGHTS = None 
@@ -132,52 +132,52 @@ def main(cfg: DictConfig):
 
     vis_checker = ObjectVisibleChecker(fovy=60, angle_threshold=30, img_h=H, img_w=W)
 
-    
+    example_run = RUN_DICT["Random_Init"][0]
+    logging.info(f"Loading datamodule from first run_id: {example_run}")
+    base_cfg = bbr.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, example_run)
+    base_cfg = OmegaConf.create(base_cfg)
+
+    pl.seed_everything(base_cfg.seed)
+
+    trsf_dict = OrderedDict()
+    ordered_trsf_list = [
+        #"to_device", # stay on cpu
+        "rename_transform_vis_target", 
+        "rename_transform_vis",
+        "select_transform",
+        "to_tensor_image",
+        "double_to_float_transform"
+    ]
+
+    for name, trsf in base_cfg.transforms.items():
+        try:
+            if "in_keys" in trsf:
+                trsf.in_keys = convert_keylist_tuple(trsf.in_keys)
+            if "out_keys" in trsf:
+                trsf.out_keys = convert_keylist_tuple(trsf.out_keys)
+            
+            if "_args_" in trsf:
+                trsf._args_ = convert_keylist_tuple(trsf._args_)
+        except omegaconf.errors.ConfigAttributeError:
+            pass
+
+    trsf_dict = OmegaConf.create({name: base_cfg.transforms[name] for name in ordered_trsf_list})
+    #print(OmegaConf.to_yaml(trsf_dict))
+    transforms = bbr.training.utils.instantiate_transforms(trsf_dict)
+
+    base_cfg.datamodule.scene_params.seed 		= convert_key_tuple(base_cfg.datamodule.scene_params.seed)
+    base_cfg.datamodule.val_scene_params.seed 	= convert_key_tuple(base_cfg.datamodule.val_scene_params.seed)
+    base_cfg.datamodule.test_scene_params.seed 	= convert_key_tuple(base_cfg.datamodule.test_scene_params.seed)
+
+    base_cfg.datamodule.test_scene_params.weights = WEIGHTS
+
+    # Init Datamodule
+    datamodule: pl.LightningDataModule = hydra.utils.instantiate(base_cfg.datamodule, transforms=transforms, 
+                                                        train_size=1, val_size=1, test_size=TEST_SIZE, 
+                                                        batch_size=BATCH_SIZE, seed=DATA_SEED)
+    datamodule.prepare_data()
+    datamodule.setup('test')
     for run_type, run_ids in RUN_DICT.items():
-        logging.info(f"Loading datamodule from first run_id: {run_ids[0]}")
-        base_cfg = bbr.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, run_ids[0])
-        base_cfg = OmegaConf.create(base_cfg)
-
-        pl.seed_everything(base_cfg.seed)
-
-        trsf_dict = OrderedDict()
-        ordered_trsf_list = [
-            #"to_device", # stay on cpu
-            "rename_transform_vis_target", 
-            "rename_transform_vis",
-            "select_transform",
-            "to_tensor_image",
-            "double_to_float_transform"
-        ]
-
-        for name, trsf in base_cfg.transforms.items():
-            try:
-                if "in_keys" in trsf:
-                    trsf.in_keys = convert_keylist_tuple(trsf.in_keys)
-                if "out_keys" in trsf:
-                    trsf.out_keys = convert_keylist_tuple(trsf.out_keys)
-                
-                if "_args_" in trsf:
-                    trsf._args_ = convert_keylist_tuple(trsf._args_)
-            except omegaconf.errors.ConfigAttributeError:
-                pass
-
-        trsf_dict = OmegaConf.create({name: base_cfg.transforms[name] for name in ordered_trsf_list})
-        #print(OmegaConf.to_yaml(trsf_dict))
-        transforms = bbr.training.utils.instantiate_transforms(trsf_dict)
-
-        base_cfg.datamodule.scene_params.seed 		= convert_key_tuple(base_cfg.datamodule.scene_params.seed)
-        base_cfg.datamodule.val_scene_params.seed 	= convert_key_tuple(base_cfg.datamodule.val_scene_params.seed)
-        base_cfg.datamodule.test_scene_params.seed 	= convert_key_tuple(base_cfg.datamodule.test_scene_params.seed)
-
-        base_cfg.datamodule.test_scene_params.weights = WEIGHTS
-
-        # Init Datamodule
-        datamodule: pl.LightningDataModule = hydra.utils.instantiate(base_cfg.datamodule, transforms=transforms, 
-                                                            train_size=1, val_size=1, test_size=TEST_SIZE, 
-                                                            batch_size=BATCH_SIZE, seed=DATA_SEED)
-        datamodule.prepare_data()
-        datamodule.setup('test')
 
         for run_id in run_ids:
             logging.info(f"Processing {run_type} | Run ID: {run_id}")
