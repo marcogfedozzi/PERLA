@@ -247,11 +247,11 @@ class ObjectVisibleChecker():
 		
 		r_eye_mat = batch_wxyz_to_rot_mat(r_eye_quat)
 
-		r_tgt_direction, tgt_distance = self._relative_tgt_direction(r_tgt_pos, r_eye_pos)
+		self._r_tgt_direction, self._tgt_distance = self._relative_tgt_direction(r_tgt_pos, r_eye_pos)
 
 		# Get heading 
-		e_tgt_direction = torch.bmm(r_eye_mat.permute(0,2,1), r_tgt_direction[..., None])
-		e_tgt_vector = e_tgt_direction*tgt_distance[...,None]
+		e_tgt_direction = torch.bmm(r_eye_mat.permute(0,2,1), self._r_tgt_direction[..., None])
+		e_tgt_vector = e_tgt_direction * self._tgt_distance[...,None]
 
 		e_tgt_x = e_tgt_vector[:, 0]
 
@@ -394,6 +394,27 @@ class ObjectVisibleChecker():
 	@normalized_target_pos_2d.setter
 	def normalized_target_pos_2d(self, normalized_target_pos_2d: torch.Tensor):
 		raise ValueError("Setting normalized target position 2D directily is not allowed")
+	
+
+	@property
+	def relative_target_direction(self) -> torch.Tensor:
+		if self._r_tgt_direction is None:
+			raise ValueError("Relative target direction is not set")
+		return self._r_tgt_direction
+	
+	@relative_target_direction.setter
+	def relative_target_direction(self, r_tgt_direction: torch.Tensor):
+		raise ValueError("Setting relative target direction directily is not allowed")
+	
+	@property
+	def relative_target_vector(self) -> torch.Tensor:
+		if self._r_tgt_direction is None or self._tgt_distance is None:
+			raise ValueError("Relative target vector is not set")
+		return self._r_tgt_direction * self._tgt_distance
+	
+	@relative_target_vector.setter
+	def relative_target_vector(self, r_tgt_vector: torch.Tensor):
+		raise ValueError("Setting relative target vector directily is not allowed")
 	
 
 # --- Lightning --- #

@@ -39,7 +39,7 @@ RUN_DICT = {
 # ATTN_RADIUS = 20 # Neighborhood size in pixels for the density check
 ATTN_RADII = [6, 12, 16, 20]
 
-TEST_SIZE = 128 # 128 # number of test scenes
+TEST_SIZE = 256 # 128 # number of test scenes
 BATCH_SIZE = 2048
 DATA_SEED = 42
 W = 64
@@ -169,9 +169,10 @@ def main(cfg: DictConfig):
 
     base_cfg.datamodule.scene_params.seed 		= convert_key_tuple(base_cfg.datamodule.scene_params.seed)
     base_cfg.datamodule.val_scene_params.seed 	= convert_key_tuple(base_cfg.datamodule.val_scene_params.seed)
-    base_cfg.datamodule.test_scene_params.seed 	= convert_key_tuple(base_cfg.datamodule.test_scene_params.seed)
+    #base_cfg.datamodule.test_scene_params.seed 	= convert_key_tuple(base_cfg.datamodule.test_scene_params.seed)
+    base_cfg.datamodule.test_scene_params.seed 	= (200,299)
 
-    base_cfg.datamodule.test_scene_params.weights = WEIGHTS
+    base_cfg.datamodule.test_scene_params.seed = WEIGHTS
 
     # Init Datamodule
     datamodule: pl.LightningDataModule = hydra.utils.instantiate(base_cfg.datamodule, transforms=transforms, 
