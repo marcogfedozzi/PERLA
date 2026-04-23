@@ -9,6 +9,7 @@ run_id: null
 entity_name: marco-fedozzi
 embedding_key: ${tuple:embedding,h}
 mapping_key: toy
+train_backbone: false
 
 vis_checker_params:
   fovy: 60

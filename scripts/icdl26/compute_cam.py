@@ -29,9 +29,11 @@ from babybotreprise.training.utils import ObjectVisibleChecker
 # Populate this dictionary with your run IDs. 
 # Format: {"Label_for_Plotting":["wandb_run_id_1", "wandb_run_id_2", ...]}
 RUN_DICT = {
-    "Pretrained_Attentive":     ["ab9ecebc", "cd0b5ce3", "2d199b36", "80fb4841", "50c43c64"],
-    "Pretrained_Random_Motion": ["8839747c", "edef98b5", "c3e0b5c0", "48b67148", "98c40496"],
-    "Random_Init":              ["922cf4a0", "ac2a6a56", "c76fe097", "5d10e394", "24835baf"]
+    "Pretrained_Canalizing":    ["ab9ecebc", "cd0b5ce3", "2d199b36", "80fb4841", "50c43c64"],
+    "Pretrained_Agnostic":      ["8839747c", "edef98b5", "c3e0b5c0", "48b67148", "98c40496"],
+    "Untrained_Baseline":       ["922cf4a0", "ac2a6a56", "c76fe097", "5d10e394", "24835baf"],
+    "Supervised_Canalizing":    ["b0023eae", "f0775d86", "22092b63", "65d13b5e", "84d0382e"],
+    "Supervised_Agnostic":      ["0d6b8c89", "0e69d338", "6eb64f67", "24b991a3", "84d0382e"]
 }
 
 # ATTN_RADIUS = 20 # Neighborhood size in pixels for the density check
@@ -132,7 +134,7 @@ def main(cfg: DictConfig):
 
     vis_checker = ObjectVisibleChecker(fovy=60, angle_threshold=30, img_h=H, img_w=W)
 
-    example_run = RUN_DICT["Random_Init"][0]
+    example_run = RUN_DICT["Untrained_Baseline"][0]
     logging.info(f"Loading datamodule from first run_id: {example_run}")
     base_cfg = bbr.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, example_run)
     base_cfg = OmegaConf.create(base_cfg)
@@ -316,6 +318,8 @@ def main(cfg: DictConfig):
                         "Hand_Toy_Pixel_Dist": hand_toy_dist,
                         "Prediction_Error_Pixels": pred_error_dist,
                         "Prediction_Confusion_Pixels": pred_confusion_dist,
+                        "Position_Toy_x": px_toy,
+                        "Position_Toy_y": py_toy,
                     }
 
                     # Dynamically add a column for each radius

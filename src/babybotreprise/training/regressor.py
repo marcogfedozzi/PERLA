@@ -23,6 +23,7 @@ class LitHandXposRegressor(_LightningModule):
 				heads: Dict[str, TensorDictModule],
 				optimizer: Type[torch.optim.Optimizer],
 				lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR], 
+				train_backbone: bool = False,
 				*args, **kwargs):
 		
 		super().__init__(optimizer=optimizer, lr_scheduler=lr_scheduler)
@@ -49,8 +50,12 @@ class LitHandXposRegressor(_LightningModule):
 				sd = torch.load(ckpt_path, weights_only=False)
 
 			backbone.load_state_dict(sd['state_dict'])
-			
-		backbone.freeze()
+		
+		if not train_backbone:
+			if load_path is not None:
+				logging.warning(f"Resuming training from {load_path}: note that this will update the backbone weights.")
+				
+			backbone.freeze()
 
 		self.out_keys = []
 

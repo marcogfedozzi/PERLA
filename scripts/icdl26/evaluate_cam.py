@@ -19,25 +19,29 @@ D_TYPE = "Y" # "X", "Joint", "Y"
 FONTSIZE = 16
 TITLE_FONTSIZE = 18
 
-BACKBONE_TYPE = "Pretrained_Attentive" # "Pretrained_Attentive" "Pretrained_Random_Motion", "Random_Init"
+BACKBONE_TYPE = "Supervised_Agnostic" # "Pretrained_Canalizing" "Pretrained_Agnostic", "Untrained_Baseline", "Supervised_Canalizing", "Supervised_Agnostic"
 
 # Define a strict, colorblind-friendly palette so all plots match
 PALETTE = {
-    "Pretrained_Attentive": "#0072B2",      # Blue
-    "Pretrained_Random_Motion": "#D55E00",  # Orange
-    "Random_Init": "#009E73"                # Green
+    "Pretrained_Canalizing":    "#0072B2",  # Blue
+    "Pretrained_Agnostic":      "#D55E00",  # Orange
+    "Untrained_Baseline":       "#009E73",  # Green
+    "Supervised_Canalizing":    "#A75ED8",  # Purple
+    "Supervised_Agnostic":      "#E74D38"   # Red
 }
 
 # Clean labels for the paper
 #LABEL_MAP = {
-#    "Pretrained_Attentive": "Attentive (Ours)",
-#    "Pretrained_Random_Motion": "Random Motion",
-#    "Random_Init": "Random Init (DIP)" # Deep Image Prior
+#    "Pretrained_Canalizing": "Attentive (Ours)",
+#    "Pretrained_Agnostic": "Random Motion",
+#    "Untrained_Baseline": "Random Init (DIP)" # Deep Image Prior
 #}
 LABEL_MAP = {
-    "Pretrained_Attentive": "Canalized Pretraining",
-    "Pretrained_Random_Motion": "Agnostic Pretraining",
-    "Random_Init": "Untrained Baseline"
+    "Pretrained_Canalizing":    "Pretrained Canalizing",
+    "Pretrained_Agnostic":      "Pretrained Agnostic",
+    "Untrained_Baseline":       "Untrained Baseline",
+    "Supervised_Canalizing":    "Supervised Canalizing",
+    "Supervised_Agnostic":      "Supervised Agnostic"
 }
 # ====================================================================
 
@@ -150,11 +154,13 @@ def add_stat_annotation(ax, data1, data2, x1, x2, y_h):
     ax.text((x1+x2)*.5, bracket_y+bracket_h, text, ha='center', va='bottom', color='black', fontsize=TITLE_FONTSIZE, fontweight='bold')
 
 def plot_2_violin_distributions(df, palette, radius):
-    plt.figure(figsize=(9, 6))
+    plt.figure(figsize=(14, 6))
     target_col = f"Density_{D_TYPE}_R{radius}"
     
     # Define order to ensure brackets map correctly
-    order = [LABEL_MAP["Pretrained_Attentive"], LABEL_MAP["Pretrained_Random_Motion"], LABEL_MAP["Random_Init"]]
+    order = [LABEL_MAP["Pretrained_Canalizing"], LABEL_MAP["Pretrained_Agnostic"], 
+             LABEL_MAP["Untrained_Baseline"], 
+             LABEL_MAP["Supervised_Canalizing"], LABEL_MAP["Supervised_Agnostic"]]
     
     ax = sns.violinplot(
         data=df, 
@@ -171,17 +177,23 @@ def plot_2_violin_distributions(df, palette, radius):
     y_base = max_val + 0.05
     
     # Get the data arrays for the stats tests
-    data_attentive = df[df["Run_Type_Clean"] == order[0]][target_col].dropna()
-    data_random_motion = df[df["Run_Type_Clean"] == order[1]][target_col].dropna()
-    data_random_init = df[df["Run_Type_Clean"] == order[2]][target_col].dropna()
+    data_p_canalizing   = df[df["Run_Type_Clean"] == order[0]][target_col].dropna()
+    data_p_agnostic     = df[df["Run_Type_Clean"] == order[1]][target_col].dropna()
+    data_u_baseline     = df[df["Run_Type_Clean"] == order[2]][target_col].dropna()
+    data_s_canalizing   = df[df["Run_Type_Clean"] == order[3]][target_col].dropna()
+    data_s_agnostic     = df[df["Run_Type_Clean"] == order[4]][target_col].dropna()
     
-    # 1st Bracket: Attentive vs Random Motion
-    add_stat_annotation(ax, data_attentive, data_random_motion, 0, 1, y_base)
-    # 2nd Bracket: Attentive vs Random Init (drawn slightly higher)
-    add_stat_annotation(ax, data_attentive, data_random_init, 0, 2, y_base + 0.08)
+    # 1st Bracket: Canalizing vs Agnostic
+    add_stat_annotation(ax, data_p_canalizing, data_p_agnostic, 0, 1, y_base)
+    # 2nd Bracket: Canalizing vs Untrained (drawn slightly higher)
+    add_stat_annotation(ax, data_p_canalizing, data_u_baseline, 0, 2, y_base + 0.08)
+    # 2nd Bracket: Canalizing vs Supervised Canalizing (drawn slightly higher)
+    add_stat_annotation(ax, data_p_canalizing, data_s_canalizing, 0, 3, y_base + 0.16)
+    # 2nd Bracket: Canalizing vs Supervised Agnostic (drawn slightly higher)
+    add_stat_annotation(ax, data_p_canalizing, data_s_agnostic, 0, 4, y_base + 0.24)
     
     # Adjust Y-limit so brackets fit on screen
-    ax.set_ylim(0, y_base + 0.20)
+    ax.set_ylim(0, y_base + 0.4)
     
     plt.title(f"{D_TYPE} Attention Distribution (Radius = {radius}px)", fontsize=TITLE_FONTSIZE, fontweight="bold")
     plt.xlabel("", fontsize=FONTSIZE)
@@ -481,7 +493,7 @@ def plot_8_violin_error(df, palette):
     target_col = "Prediction_Error_Pixels"
     
     # Define order to ensure brackets map correctly
-    order = [LABEL_MAP["Pretrained_Attentive"], LABEL_MAP["Pretrained_Random_Motion"], LABEL_MAP["Random_Init"]]
+    order = [LABEL_MAP["Pretrained_Canalizing"], LABEL_MAP["Pretrained_Agnostic"], LABEL_MAP["Untrained_Baseline"]]
     
     ax = sns.violinplot(
         data=df, 
@@ -500,12 +512,12 @@ def plot_8_violin_error(df, palette):
     # Get the data arrays for the stats tests
     data_attentive = df[df["Run_Type_Clean"] == order[0]][target_col].dropna()
     data_random_motion = df[df["Run_Type_Clean"] == order[1]][target_col].dropna()
-    data_random_init = df[df["Run_Type_Clean"] == order[2]][target_col].dropna()
+    data_Untrained_Baseline = df[df["Run_Type_Clean"] == order[2]][target_col].dropna()
     
     # 1st Bracket: Attentive vs Random Motion
     add_stat_annotation(ax, data_attentive, data_random_motion, 0, 1, y_base)
     # 2nd Bracket: Attentive vs Random Init (drawn slightly higher)
-    add_stat_annotation(ax, data_attentive, data_random_init, 0, 2, y_base + 8)
+    add_stat_annotation(ax, data_attentive, data_Untrained_Baseline, 0, 2, y_base + 8)
     
     # Adjust Y-limit so brackets fit on screen
     ax.set_ylim(0, y_base + 15)
@@ -591,6 +603,5 @@ if __name__ == "__main__":
     plot_8_violin_error(df, clean_palette)
     
     generate_9_correlation_table(df, BEST_RADIUS)
-
     
     print("\nAll evaluations complete! Ready for LaTeX.")
