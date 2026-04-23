@@ -62,6 +62,8 @@ lightning_logs
 rename.py
 main.py
 
+paper_figures
+
 ## Local Utils ##
 
 mount_data.sh
