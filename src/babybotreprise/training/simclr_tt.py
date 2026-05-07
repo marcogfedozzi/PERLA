@@ -653,12 +653,14 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
 		self.save_hyperparameters({
 			"lr_scheduler": lr_scheduler,
 			"detach_k_net": detach_k_net})
+
+		self._detach_k_net = detach_k_net
 		# initialize weight dict for branches
 		self._init_W(W)
 
 		self.q_net = self._make_qnet(**kwargs)
 
-		self.k_net = self._make_knet(self.q_net, detach_k_net, **kwargs)
+		self.k_net = self._make_knet(self.q_net, **kwargs)
 		
 
 	def _init_W(self, W: Optional[Dict]):
@@ -689,16 +691,9 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
 	def _make_qnet(self, **kwargs) -> TensorDictModule:
 		raise NotImplementedError("_make_qnet not implemented for _Lit_SimCLR_TT_Twin")
 	
-	def _make_knet(self, q_net: TensorDictModule, detach_k_net: bool, **kwargs) -> TensorDictModule:
-		if detach_k_net:
-			k_net = copy.deepcopy(q_net)
-			for param in k_net.parameters():
-				param.requires_grad = False
-		
-		else:
-			k_net = self.q_net
+	def _make_knet(self, q_net: TensorDictModule, **kwargs) -> TensorDictModule:
 
-		return k_net
+		return q_net
 	
 	@property
 	def module(self):
@@ -719,6 +714,10 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
 
 		x_k = TensorDict(batch_size=x.batch_size, device=x.device)
 		x_k["input"] = x["target"]
+
+		if self._detach_k_net:
+			x_k = x_k.detach()
+
 		x_k, idx_unshuffle = self._shuffle_batch(x_k) # shuffle for making use of BN
 
 		x = self.q_net(x)
@@ -1000,12 +999,23 @@ class LitVisPPC_Cross_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 
 		return TensorDictSequential(_modules)
 
-	def _make_knet(self, q_net: TensorDictModule, detach_k_net: bool, **kwargs) -> TensorDictModule:
+	def _make_knet(self, q_net: TensorDictModule, **kwargs) -> TensorDictModule:
 		# K net has only the unimodal branches
 
 		k_net = q_net.select_subsequence(out_keys=[("embedding", self.BRANCH_KEYS["vis"][0]),("embedding", self.BRANCH_KEYS["ppc"][0])])
 
-		return super()._make_knet(k_net, detach_k_net, **kwargs)
+		if kwargs.get("ema_decay", -1) > 0:
+			k_net = AveragedModel(
+				k_net,
+				multi_avg_fn=get_ema_multi_avg_fn(decay=kwargs["ema_decay"])
+			)
+
+		return super()._make_knet(k_net, **kwargs)
+	
+	
+	def on_before_zero_grad(self, optimizer):
+		for k_n, q_n in zip(self.k_net, self.q_net):
+			k_n.update_parameters(q_n)
 
 
 class LitVisBinocular_SimCLR_TT(_Lit_SimCLR_TT_Twin):

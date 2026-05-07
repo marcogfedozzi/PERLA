@@ -28,6 +28,17 @@ def main(cfg: DictConfig):
 
 	module: _LitAutoencoder = hydra.utils.instantiate(cfg.module)
 
+	print(module.q_net)
+	print("---")
+	print(module.k_net)
+	
+	for q_n in module.q_net:
+		print(q_n)
+	for k_n in module.k_net:
+		print(k_n)
+
+	return
+
 	# Init model lazy modules
 	if cfg.compile_model:
 		module.compile()
@@ -37,8 +48,6 @@ def main(cfg: DictConfig):
 	trainer: pl.Trainer = hydra.utils.instantiate(cfg.trainer, callbacks=callbacks, logger=logger)
 
 	trainer.fit(module, datamodule=datamodule)
-
-	trainer.hoo
 
 	try:
 		trainer.test(module, datamodule=datamodule, ckpt_path="best")
