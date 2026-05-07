@@ -89,10 +89,24 @@ class WrapperReplayBufferEnsemble(ReplayBufferEnsemble):
 		batch = batch.reshape(-1)
 		return batch
 	
+	def reset(self):
+		for sampler in self.sampler:
+			sampler.ran_out = True
+
+	@property
+	def ran_out(self):
+		for _s in self.sampler:
+			if _s.ran_out:
+				return True
+		return False
+	
 class LitDataModule(pl.LightningDataModule):
 	"""
 	Data module for loading the dataset.
 	"""
+
+	DEFAULT_RB_PARAMS = dict(sample_from_all=True)
+
 	def __init__(self, 
 				scene_params: Dict, test_scene_params: Dict,
 				datapath: str,
@@ -104,6 +118,8 @@ class LitDataModule(pl.LightningDataModule):
 				steps_per_epoch: int = None,
 				transforms: T.Transform = None,
 				shuffle_scenes: bool = True,
+				shuffle_val_scenes: Optional[bool] = None,
+				shuffle_test_scenes: Optional[bool] = None,
 				squeeze_batch: bool = True,
 				randomize_batch_order: bool = True,
 				val_scene_params: Dict | None = None,
@@ -112,6 +128,9 @@ class LitDataModule(pl.LightningDataModule):
 				test_size: int | None = None,
 				permute_scenes: bool = True,
 				sample_weights_table: Dict = {}, 
+				train_replay_buffer_params: Dict = {},
+				validation_replay_buffer_params: Dict = {},
+				test_replay_buffer_params: Dict = {},
 				seed: int = 0):
 		"""
 		Args:
@@ -138,8 +157,9 @@ class LitDataModule(pl.LightningDataModule):
 		self.prefetch = prefetch
 		self.randomize_batch_order = randomize_batch_order
 		self.squeeze_batch = squeeze_batch
-		self.shuffle_scenes = shuffle_scenes
-
+		self.shuffle_scenes = shuffle_scenes	
+		self.shuffle_val_scenes = shuffle_val_scenes if shuffle_val_scenes is not None else shuffle_scenes	
+		self.shuffle_test_scenes = shuffle_test_scenes if shuffle_test_scenes is not None else shuffle_scenes	
 
 		self.scene_names, scene_pattern = bbr.utils.get_scene_name(**scene_params, datadir=self.datapath)
 		self.val_scene_names, val_pattern = bbr.utils.get_scene_name(**val_scene_params, datadir=self.datapath) if val_scene_params is not None else [None, None]
@@ -176,7 +196,7 @@ class LitDataModule(pl.LightningDataModule):
 
 		if test_size is not None:
 			assert test_size > 0, "max_test_sizes must be positive"
-			assert len(self.test_scene_names) > test_size, f"Not enough test scenes available; got {len(self.test_scene_names)}, requested {test_size}"
+			assert len(self.test_scene_names) >= test_size, f"Not enough test scenes available; got {len(self.test_scene_names)}, requested {test_size}"
 
 			self.test_scene_names = _maybe_shuffle(_maybe_sample(self.test_scene_names, test_size))
 			logging.debug(f"Using only the first {test_size} test scenes")
@@ -184,7 +204,7 @@ class LitDataModule(pl.LightningDataModule):
 		if self.val_scene_names is not None and val_size is not None:
 			assert val_size > 0, "max_val_sizes must be positive"
 			assert len(self.val_scene_names) > 0, "No validation scenes available to limit"
-			assert len(self.val_scene_names) > val_size, f"Not enough validation scenes available; got {len(self.val_scene_names)}, requested {val_size}"
+			assert len(self.val_scene_names) >= val_size, f"Not enough validation scenes available; got {len(self.val_scene_names)}, requested {val_size}"
 
 			self.val_scene_names = _maybe_shuffle(_maybe_sample(self.val_scene_names, val_size))
 			logging.debug(f"Using only the first {val_size} validation scenes")
@@ -195,14 +215,14 @@ class LitDataModule(pl.LightningDataModule):
 			if self.val_scene_names is None and val_size is not None:
 				# Val is not specified and will be split from train each epoch
 				#
-				assert len(self.scene_names) > (train_size + val_size), f"Not enough training scenes to limit both training and validation sets; got {len(self.scene_names)}, requested {train_size + val_size}"
+				assert len(self.scene_names) >= (train_size + val_size), f"Not enough training scenes to limit both training and validation sets; got {len(self.scene_names)}, requested {train_size + val_size}"
 				self.val_scene_names = _maybe_shuffle(_maybe_sample(self.scene_names[train_size:], val_size))
 				self.scene_names = _maybe_shuffle(_maybe_sample(self.scene_names, train_size))
 
 				logging.debug(f"Using only the first {train_size} training scenes and {val_size} validation scenes")
 
 			else:
-				assert len(self.scene_names) > train_size, f"Not enough training scenes available; got {len(self.scene_names)}, requested {train_size}"
+				assert len(self.scene_names) >= train_size, f"Not enough training scenes available; got {len(self.scene_names)}, requested {train_size}"
 				self.scene_names = _maybe_shuffle(_maybe_sample(self.scene_names, train_size))
 				logging.debug(f"Using only the first {train_size} training scenes")
 
@@ -210,11 +230,24 @@ class LitDataModule(pl.LightningDataModule):
 
 		self._check_batch_size()
 
+		# --- Transforms --- #
 
+		self.transforms = transforms
+
+		# --- Replay Buffers --- #
 
 		self.replay_buffers: Dict[str, List[ReplayBuffer]] = {"train": [], "val": [], "test": []}
 
-		self.transforms = transforms
+		self.replay_buffers_params = {}
+		self.replay_buffers_params["batch_size"] 			= self._batch_size
+		self.replay_buffers_params["steps_per_epoch"] 		= self.steps_per_epoch
+		self.replay_buffers_params["squeeze_ensemble"] 		= self.squeeze_batch
+		self.replay_buffers_params["randomize_ensemble"] 	= self.randomize_batch_order
+		self.replay_buffers_params["transform"] 			= self.transforms
+
+		self.train_replay_buffer_params = self.DEFAULT_RB_PARAMS if not train_replay_buffer_params else train_replay_buffer_params
+		self.val_replay_buffer_params = self.DEFAULT_RB_PARAMS if not validation_replay_buffer_params else validation_replay_buffer_params
+		self.test_replay_buffer_params = self.DEFAULT_RB_PARAMS if not test_replay_buffer_params else test_replay_buffer_params
 
 		# -- Define data storage path -- #
 
@@ -336,7 +369,7 @@ class LitDataModule(pl.LightningDataModule):
 
 		_global_rank = self.trainer.global_rank if self.trainer else 0
 		_world_size = self.trainer.world_size if self.trainer else 1
-		shuffle = {"train": self.shuffle_scenes, "val": self.shuffle_scenes, "test": self.shuffle_scenes} # Always true to handle the SimCLR scenario
+		shuffle = {"train": self.shuffle_scenes, "val": self.shuffle_val_scenes, "test": self.shuffle_test_scenes} # Always true to handle the SimCLR scenario
 		if stage in ("fit", "validate"):
 
 			self.replay_buffers["train"] = []
@@ -428,24 +461,25 @@ class LitDataModule(pl.LightningDataModule):
 		return self.operate_on_batch(batch)
 
 	def train_dataloader(self) -> TRAIN_DATALOADERS:
-		# Note: with torch.cat as collate_fn we lose iormation on which scene the data comes from
-		# which is preferred for training
-		return WrapperReplayBufferEnsemble(*self.replay_buffers["train"], 
-									 batch_size=self._batch_size, steps_per_epoch=self.steps_per_epoch,
-									 sample_from_all=True, transform=self.transforms,
-									 squeeze_ensemble=self.squeeze_batch, randomize_ensemble=self.randomize_batch_order)
+		return WrapperReplayBufferEnsemble(
+			*self.replay_buffers["train"], 
+			**self.replay_buffers_params, 
+			**self.train_replay_buffer_params
+		)
 	
 	def val_dataloader(self) -> TRAIN_DATALOADERS:
-		return WrapperReplayBufferEnsemble(*self.replay_buffers["val"], 
-									 batch_size=self._batch_size, steps_per_epoch=self.steps_per_epoch,
-									 sample_from_all=True, transform=self.transforms,
-									 squeeze_ensemble=self.squeeze_batch, randomize_ensemble=self.randomize_batch_order)
+		return WrapperReplayBufferEnsemble(
+			*self.replay_buffers["val"], 
+			**self.replay_buffers_params, 
+			**self.val_replay_buffer_params
+		)
 	
 	def test_dataloader(self) -> TRAIN_DATALOADERS:
-		return WrapperReplayBufferEnsemble(*self.replay_buffers["test"], 
-									 batch_size=self._batch_size, steps_per_epoch=self.steps_per_epoch,
-									 sample_from_all=True, transform=self.transforms,
-									 squeeze_ensemble=self.squeeze_batch, randomize_ensemble=self.randomize_batch_order)
+		return WrapperReplayBufferEnsemble(
+			*self.replay_buffers["test"], 
+			**self.replay_buffers_params, 
+			**self.test_replay_buffer_params
+		)
 
 
 	def __del__(self):

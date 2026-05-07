@@ -1,0 +1,14 @@
+double_to_float_transform:
+  _target_: torchrl.envs.transforms.DoubleToFloat
+  _convert_: partial
+
+  in_keys:
+    - ${tuple:"input","eye_left"}
+    - ${tuple:"input","eye_right"}
+    - ${tuple:"target","eye_left"}
+    - ${tuple:"target","eye_right"}
+    - observation
+    - eef
+    - targets
+    - toy
+  

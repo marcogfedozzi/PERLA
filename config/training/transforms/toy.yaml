@@ -1,0 +1,10 @@
+defaults:
+  - todevice
+  - rename/vistargets@_here_
+  - rename/visonly@_here_
+
+  - select/toy@_here_
+  - imgaug/totensorimage@_here_
+  - double2float/toy@_here_
+
+  - _self_

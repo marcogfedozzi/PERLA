@@ -351,6 +351,7 @@ class MoCo_TT_Loss(_Contrastive_Loss):
 
 		return self.criterion(logits, labels)
 	
+###################################################################
 
 class _Lit_SimCLR_TT(_LightningModule):
 	def __init__(self, 
@@ -657,14 +658,8 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
 
 		self.q_net = self._make_qnet(**kwargs)
 
-		# Q: should I give the possibility to detach k_net?
-		if detach_k_net:
-			self.k_net = copy.deepcopy(self.q_net)
-			for param in self.k_net.parameters():
-				param.requires_grad = False
+		self.k_net = self._make_knet(self.q_net, detach_k_net, **kwargs)
 		
-		else:
-			self.k_net = self.q_net
 
 	def _init_W(self, W: Optional[Dict]):
 		"""Initialize `self.W`.
@@ -693,6 +688,17 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
 
 	def _make_qnet(self, **kwargs) -> TensorDictModule:
 		raise NotImplementedError("_make_qnet not implemented for _Lit_SimCLR_TT_Twin")
+	
+	def _make_knet(self, q_net: TensorDictModule, detach_k_net: bool, **kwargs) -> TensorDictModule:
+		if detach_k_net:
+			k_net = copy.deepcopy(q_net)
+			for param in k_net.parameters():
+				param.requires_grad = False
+		
+		else:
+			k_net = self.q_net
+
+		return k_net
 	
 	@property
 	def module(self):
@@ -774,6 +780,9 @@ class LitPPC_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 	SimCLR for proprioception through time.
 	"""
 
+	BRANCH_KEYS = {"ppc": ("zq","zk")}
+
+
 	def __init__(self,
 				 ppc_encoder: nn.Module,
 				 projector: nn.Module,
@@ -843,7 +852,7 @@ class LitVisPPC_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 						 ppc_encoder=ppc_encoder, ppc_projector=ppc_projector, ppc_key=ppc_key,
 						 vis2shared_projector=vis2shared_projector, ppc2shared_projector=ppc2shared_projector,
 						 intermodal_weight=intermodal_weight, intramodal_weight=intramodal_weight,
-						 W=W
+						 W=W,
 						 **kwargs)
 		
 	
@@ -883,6 +892,120 @@ class LitVisPPC_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 			})   
 
 		return TensorDictSequential(_modules)
+	
+
+class LitVisPPC_Cross_SimCLR_TT(_Lit_SimCLR_TT_Twin):
+	"""
+	SimCLR for proprioception + vision through time, across vision and propriocepion.
+
+	The idea is to merge the embeddings of both modalities and align the projected version of this multimodal signal
+	to the projection of the "next" step from the secondary network.
+	"""
+
+	# TODO: check that the secondary modality in the multimodal branch is actually used, and that the net
+	# does not simply use the same modality as the target one, reverting to the unimodal branch.
+	
+	BRANCH_KEYS = {
+			"vis": ("zvq","zvk"),
+			"ppc": ("zpq","zpk"),
+			"multi_vis": ("zvsq","zvk"), # TODO: check also performance in which another projection branch is used for "next" unimodal signal
+			"multi_ppc": ("zpsq","zpk")
+	}
+
+	UNI_KEYS = ["vis", "ppc"]
+	MUL_KEYS = ["multi_vis", "multi_ppc"]
+
+	
+	def __init__(self, 
+				loss: _Contrastive_Loss, 
+				lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR], 
+				optimizer: Type[torch.optim.Optimizer], 
+				vis_encoder: nn.Module,
+				vis_projector: nn.Module,
+				ppc_encoder: nn.Module,
+				ppc_projector: nn.Module,
+				multi2vis_projector: nn.Module,
+				multi2ppc_projector: nn.Module,
+				ppc_key: str = "qpos",
+				dominant_eye: str = "left",
+				detach_k_net = False,
+				intramodal_weight: float = 1.0,
+				intermodal_weight: float = 1.0,
+				**kwargs):
+				  
+		W = {}
+		W.update({b: intramodal_weight for b in self.UNI_KEYS})
+		W.update({b: intermodal_weight for b in self.MUL_KEYS})
+
+		super().__init__(loss=loss, lr_scheduler=lr_scheduler, optimizer=optimizer, detach_k_net=detach_k_net,
+						 vis_encoder=vis_encoder, vis_projector=vis_projector, dominant_eye=dominant_eye,
+						 ppc_encoder=ppc_encoder, ppc_projector=ppc_projector, ppc_key=ppc_key,
+						 multi2vis_projector=multi2vis_projector, multi2ppc_projector=multi2ppc_projector,
+						 intermodal_weight=intermodal_weight, intramodal_weight=intramodal_weight,
+						 W=W,
+						 **kwargs)
+		
+	def _make_qnet(self, 
+				   vis_encoder, vis_projector, dominant_eye,
+				   ppc_encoder, ppc_projector, ppc_key,
+				   multi2vis_projector, multi2ppc_projector,
+				   module_wrapper=None, **kwargs):
+		
+		# Since each branch has a different input key, a sequential module will manage routing inputs automatically.
+		_modules = OrderedDict()
+
+		# --- Vision --- #
+
+		# Vision branch + intra modality projector
+		_vis_proj = vis_projector if self.W["vis"] != 0 else None
+		_modules.update(
+			get_eye_encoder(vis_encoder, _vis_proj,
+				module_wrapper=module_wrapper, dominant_eye=dominant_eye, h_suffix="vq", z_suffix="vq")
+		)
+
+		# --- Proprioception --- #
+
+		# Proprioception branch + intra modality projector
+		_ppc_proj = ppc_projector if self.W["ppc"] != 0 else None
+		_modules.update(
+			get_ppc_encoder(ppc_encoder, _ppc_proj,
+				module_wrapper=module_wrapper, ppc_key=ppc_key, h_suffix="pq", z_suffix="pq")
+		)
+
+		# --- Multimodal Concat (q) --- #
+
+		_modules.update({
+			"multimodal_concat_q": TensorDictModule(
+				lambda vis, ppc : torch.cat((vis, ppc), 1), 
+				in_keys=[("embedding", "hvq"), ("embedding", "hpq")],
+				out_keys=[("embedding", "hvpq")])
+		})
+		
+		# --- Multimodal Projection (vis) --- #
+
+		# Vsion-to-proprio inter-modality projector
+		if multi2vis_projector is not None and self.W["multi_vis"] != 0:
+			_modules.update({
+				"multi2vis_projector": TensorDictModule(multi2vis_projector, in_keys=[("embedding", "hvpq")], out_keys=[("embedding", "zvsq")]),
+			})
+
+		# --- Multimodal Projection (ppc) --- #
+
+		# Proprio-to-vision inter-modality projector
+		
+		if multi2ppc_projector is not None and self.W["multi_ppc"] != 0:
+			_modules.update({
+				"multi2ppc_projector": TensorDictModule(multi2ppc_projector, in_keys=[("embedding", "hvpq")], out_keys=[("embedding", "zpsq")]),
+			})   
+
+		return TensorDictSequential(_modules)
+
+	def _make_knet(self, q_net: TensorDictModule, detach_k_net: bool, **kwargs) -> TensorDictModule:
+		# K net has only the unimodal branches
+
+		k_net = q_net.select_subsequence(out_keys=[("embedding", self.BRANCH_KEYS["vis"][0]),("embedding", self.BRANCH_KEYS["ppc"][0])])
+
+		return super()._make_knet(k_net, detach_k_net, **kwargs)
 
 
 class LitVisBinocular_SimCLR_TT(_Lit_SimCLR_TT_Twin):
@@ -1112,6 +1235,7 @@ class LitVis_SimCLR_TT_EMA(_Lit_SimCLR_TT):
 
 		self.dominant_eye = dominant_eye
 
+		# TODO: refine this to use make_q_net and make_k_net
 
 		self.q_net = TensorDictSequential(
 			*get_eye_encoder(vis_encoder, projector,

@@ -1,0 +1,9 @@
+# @package _global_
+
+defaults:
+  - /module: regression_toy3d
+  - /transforms: toy
+  - /callbacks: regression_toy2d
+
+callbacks:
+  log_regressed_2dpos_callback: null # silence callback

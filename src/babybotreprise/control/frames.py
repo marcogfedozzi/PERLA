@@ -12,6 +12,7 @@ from functools import partial
 from scipy.spatial.transform import Rotation as R
 
 from abc import ABC
+from babybotreprise.control.utils import wxyz_to_rot_mat
 
 class iFrame(ABC):
 	
@@ -195,7 +196,7 @@ class ControllableFrame(Frame):
 
 	@property
 	def xpos(self) -> NDArray:
-		return self.env.data.xpos[self.body_id]
+		return self.env.data.mocap_pos[self.mocap_id]
 
 	@xpos.setter
 	def xpos(self, xpos: NDArray):
@@ -203,10 +204,13 @@ class ControllableFrame(Frame):
 
 	@property
 	def xmat(self) -> NDArray:
-		return self.env.data.xmat[self.body_id].reshape(3,3)
+		#return self.env.data.xmat[self.body_id].reshape(3,3)
+		# NOTE: passing from quaternion to rotation matrix is quite simple, we can use a lightweight function for that.
+		return wxyz_to_rot_mat(self.env.data.mocap_quat[self.mocap_id])
 	
 	@xmat.setter
 	def xmat(self, xmat: NDArray):
+		# NOTE: passing from rotation matrix to quaternion is not obvious, so we use scipy's Rotation class to do it for us.
 		self.env.data.mocap_quat[self.mocap_id] = me_utils.quat_wfirst(R.from_matrix(xmat.reshape(3,3)).as_quat())
 	
 	@property

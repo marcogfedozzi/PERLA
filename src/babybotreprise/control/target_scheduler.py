@@ -171,7 +171,9 @@ class AttentionTargetScheduler(TargetScheduler):
 
 			if indexes.shape[0] > 0:
 				_, point = self.env.vision.get_3D_point(indexes[0,0], indexes[0,1], self.dominant_eye)
+				
 				point = self._bind_point(point)
+
 				self.attn_win.append(point)
 			
 		self.v1hs.set_previous_image(img)

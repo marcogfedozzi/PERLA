@@ -1,4 +1,4 @@
-__all__ = ["instantiate_transforms", "instantiate_callbacks", "instantiate_logger", "_LightningModule", "init_transforms"]
+__all__ = ["instantiate_transforms", "instantiate_callbacks", "instantiate_logger", "_LightningModule", "init_transforms", "find_checkpoint"]
 
 import hydra
 import torchrl.envs.transforms as T
@@ -12,6 +12,8 @@ from tensordict.nn import TensorDictModule
 import babybotreprise as bbr
 from typing import Type, Tuple, Callable
 from functools import partial
+import math
+import os
 
 # See: https://github.com/ashleve/lightning-hydra-template/blob/main/src/utils/instantiators.py
 
@@ -112,10 +114,6 @@ def instantiate_logger(cfg: DictConfig, module: pl.LightningModule = None):
 	logger = hydra.utils.instantiate(cfg.logger, _partial_=True)
 
 	logger = logger(config=OmegaConf.to_container(cfg, resolve=True))
-	
-	# TODO: add module to watch only after its initialization
-	if module is not None and cfg.logger.get("log_model", False):
-		logger.watch(module, log_freq=500)
 
 	return logger
 
@@ -152,6 +150,271 @@ def get_wandb_config(project_name: str, entity_name: str, run_id: str) -> DictCo
 	run = api.run(f"{entity_name}/{project_name}/{run_id}")
 	return run.config
 
+def find_checkpoint(path):
+	"""Return the full path to the **last** (not the *best*) checkpoint in the given directory."""
+
+	def epoch_num(name: str):
+		return int(name.split("=")[1].split('-')[0])
+	
+	last = sorted(filter(lambda f: f.is_dir(), os.scandir(path)), key=lambda f: epoch_num(f.name))[-1]
+
+	fullpath = os.path.join(path, last)
+
+	ckptname = sorted(filter(lambda f: f.is_file(), os.scandir(fullpath)), key=lambda f: f.name)[-1]
+
+	return os.path.join(fullpath, ckptname)
+
+# --- Point in View check --- #
+
+def batch_wxyz_to_rot_mat(q):
+	# q is shape [Batch, 4] in (w, x, y, z) format
+	w, x, y, z = q[..., 0], q[..., 1], q[..., 2], q[..., 3]
+	R = torch.stack([
+			1 - 2*(y**2 + z**2), 2*(x*y - z*w),     2*(x*z + y*w),
+			2*(x*y + z*w),       1 - 2*(x**2 + z**2), 2*(y*z - x*w),
+			2*(x*z - y*w),       2*(y*z + x*w),       1 - 2*(x**2 + y**2)
+	], dim=1).reshape(-1, 3, 3)
+	return R
+
+class ObjectVisibleChecker():
+	"""
+	An object used to check whether a 3D point, defined w.r.t. the root of MIMo,
+	is visible.
+	"""
+
+	# TODO: give the ability to choose between angle distance and presence in the image
+	# TODO: make it more modular later on if needed
+
+	def __init__(self, fovy=60, angle_threshold=30, 
+			  heading=[1.0, 0.0, 0.0], front_plane_distance=0.02,
+			  img_h = 64, img_w = 64):
+		"""
+		If angle_threshold is None use presence the image instead of radial distance from optical axis.
+		"""
+
+		self.fovy = fovy
+		self.H = img_h
+		self.W = img_w
+
+		self._lims = torch.tensor([img_w,img_h]).unsqueeze(0) # [1, 2]
+
+		if angle_threshold > fovy/2:
+			logging.warning(f"Expected the angle from the frustrum [{angle_threshold}] to be smaller than half the fovy [{fovy}].\n" +\
+				   "Beware the object might lie outside the frame")
+		self.angle_threshold = angle_threshold
+
+		self.heading = torch.as_tensor(heading, dtype=torch.float32)
+
+		self.ray_scale = 0.5 / math.tan( math.radians(fovy)/2)
+
+		self.fpd = front_plane_distance
+		self._tgt_pos:  	torch.Tensor = None
+		self._eye_pos:  	torch.Tensor = None
+		self._eye_quat: 	torch.Tensor = None
+		self._mask: 		torch.BoolTensor = None
+
+		self._tgt_pos_2d: torch.Tensor = None
+		self._proj_angle: torch.Tensor = None
+
+	def compute_radial_distance(self):
+
+		r_tgt_pos = self._tgt_pos
+		r_eye_pos = self._eye_pos
+		r_eye_quat = self._eye_quat
+		
+		r_eye_mat = batch_wxyz_to_rot_mat(r_eye_quat)
+
+		r_tgt_direction, _ = self._relative_tgt_direction(r_tgt_pos, r_eye_pos)
+
+		r_heading = torch.bmm(r_eye_mat, self.heading.view(1, 3,1).expand(int(self.eye_pos.shape[0]), 3, 1).to(device=r_eye_mat.device)).squeeze() # (N,3) heading of the eye in root coordinates
+
+		cos_angle = (r_heading * r_tgt_direction).sum(dim=-1) # scalar product (projection) between the heading and the toy direction
+
+		rad_angle = torch.acos(cos_angle.clamp(-1.0, 1.0)) # clamping just for extra safety?
+		deg_angle = rad_angle * 180.0 / torch.pi
+
+		self._proj_angle = deg_angle
+
+	def compute_plane_projection(self):
+
+		r_tgt_pos = self._tgt_pos
+		r_eye_pos = self._eye_pos
+		r_eye_quat = self._eye_quat
+		
+		r_eye_mat = batch_wxyz_to_rot_mat(r_eye_quat)
+
+		self._r_tgt_direction, self._tgt_distance = self._relative_tgt_direction(r_tgt_pos, r_eye_pos)
+
+		# Get heading 
+		e_tgt_direction = torch.bmm(r_eye_mat.permute(0,2,1), self._r_tgt_direction[..., None])
+		e_tgt_vector = e_tgt_direction * self._tgt_distance[...,None]
+
+		e_tgt_x = e_tgt_vector[:, 0]
+
+		self._in_front = e_tgt_x.squeeze() > self.fpd
+
+		# NOTE: this computation is only needed if angle_threshold is not set,
+		# OR if we want to later return the 2D coordinates of the mapped points.
+		# For now let's assume we always want the 2D points. Causes little overhead.
+
+		cx = self.W / 2.0
+		cy = self.H / 2.0
+
+		e_tgt_y = e_tgt_vector[:, 1]
+		e_tgt_z = e_tgt_vector[:, 2]
+		focal_length = self.ray_scale * self.H  
+
+		denom = torch.clip(e_tgt_x-self.fpd, 1e-6)
+		x_tgt = (cx - focal_length * (e_tgt_y / denom)).squeeze()  # y goes left -> negative pixel x
+		y_tgt = (cy - focal_length * (e_tgt_z / denom)).squeeze()  # z goes up -> negative pixel y
+
+		self._tgt_pos_2d = torch.round(torch.stack([x_tgt, y_tgt], dim=-1)) # [B, 2]
+
+	def compute_mask(self):
+		"""
+		Get the current batched observations and generate a mask, masking out
+		the elements in which the toy object is not visible.
+		Resort to using angle projection if possible, when both information are computed.
+		"""
+
+		self._mask: torch.BoolTensor
+
+		if self._proj_angle is not None:
+			self._mask = (self._proj_angle < self.angle_threshold)
+
+		elif self._tgt_pos_2d is not None:
+			x_tgt = self._tgt_pos_2d[:,0]
+			y_tgt = self._tgt_pos_2d[:,1]
+
+			in_frame_x = (x_tgt >= 0) & (x_tgt < self.W)
+			in_frame_y = (y_tgt >= 0) & (y_tgt < self.H)
+
+			self._mask = (self._in_front & in_frame_x & in_frame_y).squeeze()
+		
+		else:
+			raise ValueError("Either `compute_radial_distance` or `compute_plane_projection` should be called before computing the mask to populate the correct values")
+
+	def _relative_tgt_direction(self, r_tgt_pos, r_eye_pos):
+		
+		# Get vector from eye to target
+		r_tgt_vector = r_tgt_pos - r_eye_pos
+
+		tgt_distance = torch.linalg.norm(r_tgt_vector, dim=-1, keepdim=True)
+
+		r_tgt_direction = r_tgt_vector / (tgt_distance + 1e-8) # relative to root frame
+
+		return r_tgt_direction, tgt_distance
+	
+
+	def reset(self):
+		self._tgt_pos = None
+		self._eye_pos = None
+		self._eye_quat = None
+		self._mask = None
+		self._tgt_pos_2d = None
+		self._proj_angle = None
+		self._in_front = None
+
+	@property
+	def target_pos(self):
+		if self._tgt_pos is None:
+			raise ValueError("Target position is not set")
+		return self._tgt_pos
+	
+	@target_pos.setter
+	def target_pos(self, target_pos: torch.Tensor):
+		self._tgt_pos =  target_pos.to(dtype=torch.float32)
+
+	@property
+	def eye_pos(self):
+		if self._eye_pos is None:
+			raise ValueError("Eye position is not set")
+		return self._eye_pos
+	
+	@eye_pos.setter
+	def eye_pos(self, eye_pos: torch.Tensor):
+		self._eye_pos =  eye_pos.to(dtype=torch.float32)
+
+	@property
+	def eye_quat(self):
+		if self._eye_quat is None:
+			raise ValueError("Eye quaternion is not set")
+		return self._eye_quat
+	
+	@eye_quat.setter
+	def eye_quat(self, eye_quat: torch.Tensor):
+		self._eye_quat =  eye_quat.to(dtype=torch.float32)
+
+	@property
+	def mask(self):
+		if self._mask is None:
+			raise ValueError("Mask is not set")
+		return self._mask
+	
+	@mask.setter
+	def mask(self, mask: torch.BoolTensor):
+		raise ValueError("Setting the mask directly is not allowed")
+	
+	@property
+	def projection_angle(self):
+		if self._proj_angle is None:
+			raise ValueError("Projection angle not was not computed (yet?)")
+		return self._proj_angle
+	
+	@projection_angle.setter
+	def projection_angle(self, projection_angle: torch.Tensor):
+		raise ValueError("Setting the projection angle directly is not allowed")
+
+	@property
+	def target_pos_2d(self) -> torch.Tensor:
+
+		if self._tgt_pos_2d is None:
+			raise ValueError("Target position 2D is not set")
+		return self._tgt_pos_2d
+	
+	@target_pos_2d.setter
+	def target_pos_2d(self, target_pos_2d: torch.Tensor):
+		raise ValueError("Setting target position 2D directily is not allowed")
+	
+	@property
+	def normalized_target_pos_2d(self) -> torch.Tensor:
+		"""
+		Return the normalized position of the target in the 2D eye frame
+		
+		Note that only the valid points will stay within the [-1, 1] range,
+		while invalid points will lie outside of it.
+		"""
+
+		return 2 * self.target_pos_2d / self._lims.to(device=self.target_pos_2d.device) - 1
+	
+	@normalized_target_pos_2d.setter
+	def normalized_target_pos_2d(self, normalized_target_pos_2d: torch.Tensor):
+		raise ValueError("Setting normalized target position 2D directily is not allowed")
+	
+
+	@property
+	def relative_target_direction(self) -> torch.Tensor:
+		if self._r_tgt_direction is None:
+			raise ValueError("Relative target direction is not set")
+		return self._r_tgt_direction
+	
+	@relative_target_direction.setter
+	def relative_target_direction(self, r_tgt_direction: torch.Tensor):
+		raise ValueError("Setting relative target direction directily is not allowed")
+	
+	@property
+	def relative_target_vector(self) -> torch.Tensor:
+		if self._r_tgt_direction is None or self._tgt_distance is None:
+			raise ValueError("Relative target vector is not set")
+		return self._r_tgt_direction * self._tgt_distance
+	
+	@relative_target_vector.setter
+	def relative_target_vector(self, r_tgt_vector: torch.Tensor):
+		raise ValueError("Setting relative target vector directily is not allowed")
+	
+
+# --- Lightning --- #
+
 class _LightningModule(pl.LightningModule):
 	"""A base class for Lightning modules with a custom logger."""
 
@@ -171,19 +434,21 @@ class _LightningModule(pl.LightningModule):
 		self.training_step 		= partial(self._step, stage="train", _maybe_optim=self._optim)
 		self.validation_step 	= partial(self._step, stage="val")
 		self.test_step 			= partial(self._step, stage="test")
-		
+	
 	def setup(self, stage):
 
 		logging.debug(f"### Module setup for stage {stage} ###")
 
-		if stage == "fit":
-			dl = self.trainer.datamodule.train_dataloader()
-		elif stage == "validate":
+		dl: pl.LightningDataModule
+		#if stage == "fit":
+		#	dl = self.trainer.datamodule.train_dataloader()
+		if stage in ["fit", "validate"]:
 			dl = self.trainer.datamodule.val_dataloader()
 		elif stage == "test":
 			dl = self.trainer.datamodule.test_dataloader()
 
 		batch: TensorDict = next(iter(dl))
+
 		logging.debug(f"\tBatch Collected: {batch.shape}")
 		logging.debug(batch)
 
@@ -192,15 +457,25 @@ class _LightningModule(pl.LightningModule):
 		device = next(iter(self.parameters())).device
 		batch = batch.to(device)
 
-		self.forward(batch) # init lazy modules
+		with torch.no_grad():
+			self.forward(batch) # init lazy modules
 		logging.debug(f"\tForward pass executed")
 		logging.debug(self)
+
+		# reset dl
+		#ex = False
+		#for idx, x in enumerate(dl):
+		#	for sid, sampler in enumerate(dl.sampler):
+		#		if sampler.ran_out:
+		#			ex = True
+		#	if ex: break
+
+		#print("======================")
 
 		return super().setup(stage)
 	
 	def _step(self, batch: TensorDict, batch_idx, stage: str, 
 		   		_maybe_optim: Callable[[torch.Tensor], None] = lambda loss: None) -> Dict[str, torch.Tensor]:
-	#def _step(self, batch: TensorDict, batch_idx: int, stage: str) -> Dict[str, torch.Tensor]:
 		"""Generic step for training, validation and testing."""
 
 		batch = self(batch)

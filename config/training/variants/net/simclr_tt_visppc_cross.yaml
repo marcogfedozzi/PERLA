@@ -1,0 +1,21 @@
+# @package _global_
+
+defaults:
+  - /module: simclr_tt_visppc_cross
+  - /transforms: simclr_tt_visppc_aug
+  - /callbacks: simclr_tt_visppc
+
+logger:
+  project: simclr_tt_visppc_cross
+
+datamodule:
+  batch_size: 256
+
+callbacks:
+  log_similarity_callback:
+    every_n_epochs: 10
+    keys_to_compare: 
+    - ["vq", "vk"]  
+    - ["pq", "pk"]
+    - ["vsq","vk"]
+    - ["psq","pk"]

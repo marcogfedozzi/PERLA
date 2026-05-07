@@ -1,0 +1,8 @@
+defaults:
+  - early_stop
+  - lr_monitor
+  - checkpoint
+  - progressbar
+#  - logstats
+  - log2dpos
+  - _self_

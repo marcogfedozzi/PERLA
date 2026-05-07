@@ -9,3 +9,6 @@ dominant_eye: left
 
 logger:
   project: simclr_tt_vismono
+
+log_generated_video_callback:
+  every_n_epochs: 100

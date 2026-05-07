@@ -257,7 +257,8 @@ class MultiRandomResizedCrop(torchrl.envs.transforms.Transform):
 		td_shape = tensordict.batch_size
 
 		tensordict = tensordict.reshape(-1) # if batch_size is 2D (e.g. multiple replay buffers) resized_crop complains
-
+		#with tensordict.view(-1) as tdt:
+		# 
 		for in_key, out_key in zip(self.in_keys, self.out_keys):
 
 			out = tensordict.get(in_key, None)

@@ -1,0 +1,10 @@
+# @package _global_
+
+datamodule:
+  scene_params:
+    fs: null
+
+  sample_weights_table:
+    fs:
+      10: 0.8
+      100: 0.2

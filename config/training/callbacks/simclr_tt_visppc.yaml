@@ -1,4 +1,5 @@
 defaults:
+  - logmodel
   - early_stop
   - loginputvideo
   - lr_monitor

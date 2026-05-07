@@ -10,6 +10,7 @@ from omegaconf import DictConfig
 
 import logging
 
+
 @hydra.main(version_base="1.3.2", config_path="../config/training", config_name="default")
 def main(cfg: DictConfig):
 	bbr.utils.set_logging(cfg.loglevel)
@@ -36,6 +37,8 @@ def main(cfg: DictConfig):
 	trainer: pl.Trainer = hydra.utils.instantiate(cfg.trainer, callbacks=callbacks, logger=logger)
 
 	trainer.fit(module, datamodule=datamodule)
+
+	trainer.hoo
 
 	try:
 		trainer.test(module, datamodule=datamodule, ckpt_path="best")

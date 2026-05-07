@@ -4,12 +4,17 @@ defaults:
   - rename/visonly@_here_
 
   - select/eef@_here_
-  - imgaug/default@_here_
+  #- imgaug/default@_here_
+
+  - imgaug/totensorimage@_here_
+  - imgaug/blur@_here_
+  - imgaug/randomrcrop@_here_
+  - imgaug/colorjitter_opt@_here_
 
   - double2float/eef@_here_
-  - extract_proprio/v1_all@_here_
+ # - extract_proprio/v1_all@_here_
 
-  - rename/ppctargets@_here_
+  #- rename/ppctargets@_here_
   
   - rename/eef@_here_
   - _self_

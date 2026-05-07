@@ -1,0 +1,5 @@
+log_classified_visible_callback:
+  _target_: babybotreprise.training.callbacks.LogClassifiedVisibilityCallback
+  _convert_: partial 
+  every_n_epochs: 5
+  in_key_mask: ${tuple:"input", "mask"}

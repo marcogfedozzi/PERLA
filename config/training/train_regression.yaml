@@ -18,6 +18,10 @@ logger:
   name: ${module.run_id}
   log_model: false
 
+datamodule:
+  shuffle_val_scenes: false
+  shuffle_test_scenes: false
+
 module:
   run_id: 7auk7f28
   project_name: simclr_tt_mono
@@ -30,13 +34,13 @@ trainer:
   default_root_dir: ${hydra:runtime.cwd}/rgr_models/
   #fast_dev_run: 100
   min_epochs: 100
-  max_epochs: 100
+  max_epochs: 300
   
 hydra:
-  sweeper:
-    params:
-      seed: range(0,3)
-      datamodule/scene_params/weights: attn,rand_multi
+  #sweeper:
+  #  params:
+  #    seed: range(0,3)
+  #    datamodule/scene_params/weights: attn,rand_multi
       # module.run_id: 7auk7f28,txe3zwzl, g5xpiwyn, njbbuej6
       # module.run_id: [3x4ssgxk, 7hhsx2uo, ckop71ml, fbzy0i14, hwsnqbyj, , q1o5iw3i, , vpszm1is, whhw0wfh, 7auk7f28, av4r2h3w, efmwqw52, , lwz68epg, pafkq79w, qnii4zk8, uteksvc7, w3hmgwzv]
 

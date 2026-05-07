@@ -1,7 +1,5 @@
 import torch
-from torch import Tensor
 from tensordict import TensorDict
-from tensordict.nn import TensorDictModule
 import lightning.pytorch as pl
 
 import numpy as np
@@ -17,8 +15,8 @@ from babybotreprise.training.simclr_tt import _Lit_SimCLR_TT_Twin
 import logging
 from PIL import Image, ImageDraw, ImageFont
 import torch.nn.functional as F
-
-
+import torchmetrics
+from torchmetrics.classification import BinaryConfusionMatrix, BinaryPrecisionRecallCurve
 
 
 class LogGeneratedVideoCallback(pl.Callback):
@@ -101,8 +99,8 @@ class LogGeneratedVideoCallback(pl.Callback):
 
 			return N_max, h_max, w_max
 
-		with torch.no_grad():
-			input_td = pl_module(input_td)
+		#with torch.no_grad():
+		#	input_td = pl_module(input_td)
 
 		for ref in self._to_log:
 			if ref not in input_td:
@@ -291,10 +289,20 @@ class LogStatsCallback(pl.Callback):
 			for k in pl_module.module.in_keys:
 				self._in_keys.append(k)
 
-		_local_batch = batch.detach().select(*self._in_keys).reshape(-1)
+		#_local_batch = batch.detach().select(*self._in_keys).reshape(-1)
+		_local_batch = batch.detach().cpu().reshape(-1)
+
+		to_take = self._t
+
+		# Use the selection mask, if present
+		if "mask" in _local_batch.keys():
+			_local_batch = _local_batch[_local_batch["mask"]]
+
+			to_take = min(self._t, len(_local_batch))
+
 		idxs = torch.randperm(_local_batch.shape[0])
 
-		self._val_buffer.append(_local_batch[idxs[:self._t]]) # take T random samples to avoid OOM
+		self._val_buffer.append(_local_batch[idxs[:to_take]]) # take T random samples to avoid OOM
 
 	@rank_zero_only
 	def on_validation_epoch_end(self, trainer, pl_module: _LightningModule):
@@ -302,11 +310,6 @@ class LogStatsCallback(pl.Callback):
 		val_td: TensorDict = torch.cat(self._val_buffer, dim=0) # this consumes too much CUDA memory 
 		self._val_buffer = []
 		
-		with torch.no_grad():
-			val_td = pl_module(val_td)
-			# Here I should compute the output of the model on the validation set
-			# BUT I would mess with the frozen backbone if I call model.eval() and then model.train()
-			# 
 		_data = []
 		for k in self._in_keys + self._out_keys:
 			_data.append(self._data_stats(val_td, k))
@@ -347,6 +350,8 @@ class LogPacMap(pl.Callback):
 
 	@rank_zero_only
 	def on_validation_batch_end(self, trainer, pl_module, outputs, batch, batch_idx, dataloader_idx = 0):
+		
+
 		for key in outputs.keys():
 			if not key.startswith("features_"):
 				continue
@@ -355,15 +360,19 @@ class LogPacMap(pl.Callback):
 				continue
 
 			tgt_key = key[:-1] + "k"
+
+			# Only keep keys that are in both q and k ("now" and "next")
+			if not tgt_key in outputs:
+				continue
+
 			if not key in self.features_q:
 				self.features_q[key] = []
 				self.features_k[tgt_key] = []
 
-			if not tgt_key in outputs:
-				continue
 
 			self.features_q[key].append(outputs[key].detach().cpu().numpy())
 			self.features_k[tgt_key].append(outputs[tgt_key].detach().cpu().numpy())
+
 	@rank_zero_only
 	def on_validation_epoch_end(self, trainer, pl_module):
 		
@@ -427,6 +436,7 @@ class LogPacMap(pl.Callback):
 	
 	@rank_zero_only
 	def on_validation_epoch_start(self, trainer, pl_module):
+
 		self.features_q = {}
 		self.features_k = {}
 
@@ -601,3 +611,204 @@ class LogSimilarityMetricsCallback(pl.Callback):
 	
 	def on_train_epoch_start(self, trainer, pl_module):
 		return self.on_x_epoch_start(trainer, pl_module, "train")
+	
+class LogRegressed2DPosCallback(pl.Callback):
+	"""
+	A callback module that logs the view of one of the eyes, displaying the
+	2D position of a target and generated point on it. This could represent
+	either the target of attention or the controlled toy.
+	"""
+	
+	def __init__(self, every_n_epochs=1, nrows=5, ncols=5, 
+			  in_key_pos2d: str | Tuple[str] = ("input", "toy", "pos2d"), 
+			  in_key_plot: str | Tuple[str] = ("input", "eye_left"),
+			  ):
+		
+		self.every_n_epochs = every_n_epochs
+		self._last_logged_epoch = 0
+		self.input_td_list = []
+
+		self.nrows = nrows
+		self.ncols = ncols
+
+		def check_keys(maybe_key_list):
+			out = None
+			if isinstance(maybe_key_list, (tuple, list)):
+				k = list(maybe_key_list)
+				assert k[0] == "input", f"Expected keys to contain a sequence of strings, the first being `input`, found {maybe_key_list} instead"
+				k[0] = "output"
+				out = tuple(k)
+			
+			return maybe_key_list, out
+		
+		self.in_key_pos2d, self.out_key_pos2d = check_keys(in_key_pos2d)
+
+		self.in_key_plot = in_key_plot
+
+	@rank_zero_only
+	def on_validation_batch_end(self, trainer, pl_module, outputs, batch: TensorDict, batch_idx, dataloader_idx = 0):
+		# take the mask
+		# store only the images with true mask element
+		self.input_td_list.append(batch[batch["mask"]].detach().cpu())
+	
+
+	@rank_zero_only
+	def on_validation_epoch_start(self, trainer, pl_module):
+		self.input_td_list = []
+
+	@rank_zero_only
+	def on_validation_epoch_end(self, trainer, pl_module):
+		
+		if trainer.current_epoch - self._last_logged_epoch < self.every_n_epochs:
+			return
+
+		self._last_logged_epoch = trainer.current_epoch
+
+		# select randomly only nrow x ncol images to plot
+		_all_input_td: TensorDict = torch.cat(self.input_td_list)
+		#sub_input_td = _all_input_td[torch.randperm(len(_all_input_td))[:self.nrows*self.ncols]]
+		sub_input_td = _all_input_td[:self.nrows*self.ncols]
+
+		imgs = sub_input_td[self.in_key_plot].numpy() # [B, H, W, 3]
+
+		fig, axes = plt.subplots(self.nrows, self.ncols, figsize=(10,10))
+		for i, ax in enumerate(axes.flatten()):
+				if i >= len(imgs):
+					break
+				ax.axis('off')
+				img = imgs[i]
+				# Convert (C,H,W) to (H,W,C) if needed
+				if img.ndim == 3 and img.shape[0] in (1, 3):
+					img = np.transpose(img, (1, 2, 0))
+					if img.shape[2] == 1:
+						img = img[:, :, 0]
+				# Clip values to [0,1] if floats
+				if img.dtype != np.uint8:
+					img = np.clip(img, 0.0, 1.0)
+
+				ax.axis("off")
+				ax.axis("equal")
+				ax.set_xticks([])
+				ax.set_yticks([])
+
+				ax.imshow(img, cmap='gray' if img.ndim == 2 or (img.ndim == 3 and (img.shape[2] == 1)) else None)
+				self.draw_point(ax, img, sub_input_td[self.in_key_pos2d][i].numpy(), 'r', write_title=True)
+
+				if self.out_key_pos2d is not None and \
+					self.out_key_pos2d in sub_input_td.keys(include_nested=True, leaves_only=True):
+
+					self.draw_point(ax, img, sub_input_td[self.out_key_pos2d][i].numpy(), 'b')
+
+		plt.tight_layout()
+
+		fig.canvas.draw()
+		
+		trainer.logger.log_image(
+			"val/pos2d", 
+			[PIL.Image.frombytes(
+				'RGBA', 
+				fig.canvas.get_width_height(),
+				fig.canvas.buffer_rgba()),
+			], 
+			step=trainer.global_step
+		)
+
+
+	def draw_point(self, ax, img, normalized_pos2d, color, write_title=False):
+		h, w = img.shape[:2]
+		
+		# Get pixels
+		px, py = (normalized_pos2d + 1) / 2
+		px = round(px*w)
+		py = round(py*h)
+
+		# Draw
+		ax.plot(px, py, marker="*", color=color, linewidth=2)
+		if write_title:
+			ax.set_title(f"x:{px} y:{py}")
+			#ax.set_title(normalized_pos2d)
+
+	
+
+
+
+class LogClassifiedVisibilityCallback(pl.Callback):
+	"""
+	A callback module that logs the view of one of the eyes, displaying the
+	2D position of a target and generated point on it. This could represent
+	either the target of attention or the controlled toy.
+	"""
+	
+	def __init__(self, every_n_epochs=1, in_key_mask: str | Tuple[str] = ("input", "mask")):
+
+		self.every_n_epochs = every_n_epochs
+		self._last_logged_epoch = 0
+
+		def check_keys(maybe_key_list):
+			out = None
+			if isinstance(maybe_key_list, (tuple, list)):
+				k = list(maybe_key_list)
+				assert k[0] == "input", f"Expected keys to contain a sequence of strings, the first being `input`, found {maybe_key_list} instead"
+				k[0] = "output"
+				out = tuple(k)
+			
+			return maybe_key_list, out
+		
+		self.in_key_mask, self.out_key_mask = check_keys(in_key_mask)
+
+		self._BCM = BinaryConfusionMatrix()
+		self._BPR = BinaryPrecisionRecallCurve()
+
+
+	@rank_zero_only
+	def on_validation_batch_end(self, trainer, pl_module, outputs, batch: TensorDict, batch_idx, dataloader_idx = 0):
+		# now we compute the confusion matrix and the precision and recall values
+
+		self._BCM.update(batch[self.out_key_mask].detach().cpu(), batch[self.in_key_mask].detach().cpu())
+		self._BPR.update(batch[self.out_key_mask], batch[self.in_key_mask])
+
+
+	@rank_zero_only
+	def on_validation_epoch_end(self, trainer, pl_module):
+		
+		if trainer.current_epoch - self._last_logged_epoch < self.every_n_epochs:
+			return
+
+		self._last_logged_epoch = trainer.current_epoch
+
+		fig, axes = plt.subplots(1,2, figsize=(20,10))
+		
+		self._BCM.plot(ax=axes[0], labels=["not visible", "visible"])
+		self._BPR.plot(ax=axes[1], score=True)
+
+		self._BCM.reset()
+		self._BPR.reset()
+		
+		plt.tight_layout()
+		fig.canvas.draw()
+		
+		trainer.logger.log_image(
+			"val/visible", 
+			[PIL.Image.frombytes(
+				'RGBA', 
+				fig.canvas.get_width_height(),
+				fig.canvas.buffer_rgba()),
+			], 
+			step=trainer.global_step
+		)
+
+class LogModel(pl.Callback):
+	"""Start watching the module only after its setup."""
+
+	def __init__(self, log, log_freq, log_graph):
+		self._log = log
+		self._log_freq = log_freq
+		self._log_graph = log_graph
+
+	def on_fit_start(self, trainer, pl_module):
+		try:
+			logging.info("The Logger is starting to watch the module.")
+			trainer.logger.watch(pl_module, log=self._log, log_freq=self._log_freq, log_graph=self._log_graph)
+			
+		except Exception as e:
+			logging.warning(f"Failed to log model with {e}")

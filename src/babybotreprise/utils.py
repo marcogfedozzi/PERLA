@@ -77,6 +77,7 @@ def register_resolvers():
 			return "_".join(map(lambda x: str(x).replace('.', ''), v))
 		
 
+	OmegaConf.register_new_resolver("mult", 	lambda x, y: x * y)
 	OmegaConf.register_new_resolver("deg2rad", 	lambda x: float(np.deg2rad(x)))
 	OmegaConf.register_new_resolver("type", 	lambda x: hydra.utils.get_object(x))
 	OmegaConf.register_new_resolver("cls", 		lambda x: hydra.utils.get_class(x))
@@ -309,6 +310,8 @@ def sample_from_subsets(scene_list: List[str], N: int, weights_table: Dict[Any, 
 
 			samples_for_set[p_name][p_value] += 1
 			tot_sampled += 1
+
+	logging.debug(f"Scenes to sample {samples_for_set}")
 	
 	# random sample from each subset
 	for p_name in subsets.keys():
