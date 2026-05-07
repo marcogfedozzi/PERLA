@@ -10,8 +10,9 @@
         "bbr-phase0-collect.sif": true,
         "bbr-phase0-train.sif": true,
         ".smbcredentials": true,
+        "nohup.out": true,
         ".venv": true,
-        "nohup.out": true
+        "outputs": true
     },
     "files.watcherExclude": {
         "data": true,
@@ -32,14 +33,13 @@
         "bbr-phase0-collect.sif": true,
         "bbr-phase0-train.sif": true,
         ".smbcredentials": true,
-        ".venv": true,
         "uv.lock": true,
-        "nohup.out": true
+        "nohup.out": true,
+        ".venv" : true
     },
     "python.analysis.exclude": [
         "**/__pycache__",
         "./.git",
-        "./.venv",
         "./data",
         "./data_local",
         "./outputs",
@@ -57,12 +57,13 @@
         "./results", 
         "**/node_modules", "**/.*",
         "uv.lock",
-        "nohup.out"
+        "nohup.out", 
+        "wandb",
+        ".venv"
     ],
     "python.analysis.ignore": [
         "**/__pycache__",
         "./.git",
-        "./.venv",
         "./data",
         "./data_local",
         "./outputs",
@@ -79,11 +80,16 @@
         "./room_textures",
         "./results",
         "uv.lock",
-        "nohup.out"
+        "nohup.out",
+        "wandb",
+        ".venv"
     ],
     "python.analysis.diagnosticSeverityOverrides": {
         "reportShadowedImports": false
     },
-    "python-envs.defaultEnvManager": "ms-python.python:venv",
-    "python-envs.defaultPackageManager": "ms-python.python:pip"
+    "python.analysis.extraPaths": [
+        ".",
+        "./MIMo"
+    ],
+    //"python.defaultInterpreterPath": "./.venv/bin/python"
 }

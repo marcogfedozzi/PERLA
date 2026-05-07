@@ -9,7 +9,6 @@ import numpy as np
 from hydra import compose, initialize
 from omegaconf import OmegaConf, DictConfig
 
-import mimoEnv.utils as me_utils
 from matplotlib.colors import TABLEAU_COLORS as COLORS
 import hydra
 from tqdm import tqdm
@@ -37,9 +36,29 @@ import logging
 
 markers = {"head": 'o', "left_hand": 'x', "right_hand": '+'}
 
-SAVE_VIDEO = True
+SAVE_VIDEO = False
 
-def read_points(scene_name: str, pos_type: str, is_world_coords: bool = True, step=1, datadir="data") -> Tuple[Dict[str, NDArray], NDArray]:
+def wxyz_to_rot_mat(q):
+	# q is shape [Batch, 4] in (w, x, y, z) format
+	w, x, y, z = q[..., 0], q[..., 1], q[..., 2], q[..., 3]
+	R = np.stack([
+			1 - 2*(y**2 + z**2), 2*(x*y - z*w),     2*(x*z + y*w),
+			2*(x*y + z*w),       1 - 2*(x**2 + z**2), 2*(y*z - x*w),
+			2*(x*z - y*w),       2*(y*z + x*w),       1 - 2*(x**2 + y**2)
+	], axis=-1).reshape(-1, 3, 3)
+	return R
+
+def to_frame(a_P: torch.Tensor, b_O_a: torch.Tensor, b_R_a: torch.Tensor):
+	"""
+	Change of coordinate frames, from {a} to {b}.  
+
+	a_P: the position of point P as seen from the starting frame {a}  
+	b_O_a: the position of the origin frame {a} as seen in the arrival frame {b}  
+	b_R_a: the rotation of frame {a} w.r.t. frame {b}  
+	"""
+	return np.matmul(b_R_a, a_P) + b_O_a
+
+def read_points(scene_name: str, pos_type: str, is_world_coords: bool = False, to_world_coords: bool = False, step=1, datadir="data", data_keys=("head", "left_hand", "right_hand")) -> Tuple[Dict[str, NDArray], NDArray]:
 	file_dir = os.path.dirname(os.path.abspath(__file__))
 	scene_path = os.path.join(file_dir, "..",  datadir, scene_name)
 
@@ -59,24 +78,43 @@ def read_points(scene_name: str, pos_type: str, is_world_coords: bool = True, st
 	aux_data = torch.load(os.path.join(scene_path, "aux_data.pt"), weights_only=False)
 
 	room_size = aux_data["room_size"]
+	w_mimoloc_xpos = aux_data["mimo_pos"]
+	w_mimoloc_xquat = aux_data["mimo_quat"]
+	w_mimoloc_rot = wxyz_to_rot_mat(w_mimoloc_xquat)
 
-	points = {k: np.zeros((ceil(len(buffer)/step), 3), dtype=np.float32) for k in ("head", "left_hand", "right_hand")}
+	num_points = ceil(len(buffer)/step)
+	#print(f"Found {num_points} num points")
 
-	#if is_world_coords:
-	env = bbr.utils.make_env(cfg)
-	env.rollout(100) # stabilize the sim
+	if data_keys:
+		points = {k: np.zeros((num_points, 3), dtype=np.float32) for k in data_keys}
+	else:
+		points = np.zeros((num_points, 3), dtype=np.float32)
+
+	if is_world_coords:
+		env = bbr.utils.make_env(cfg)
+		env.rollout(100) # stabilize the sim
 
 	for i, batch in enumerate(buffer):
-		if i == 0:
-			batch[pos_type][0] = batch[pos_type][1] # first element has uninitialized values
+		#if i == 0:
+		#	if step > 1:
+		#		batch[pos_type][0] = batch[pos_type][1] # first element has uninitialized values
+		#	else:
+		#		continue
 
-		for k in points.keys():
-			xpos = batch[pos_type, k, "xpos"].numpy()[0]
-			if is_world_coords:
-				xpos = me_utils.world_pos_to_body(env.data, xpos, me_utils.get_body_id(env.model, body_name="mimo_location"))
+		if data_keys:
+			for k in points.keys():
+				xpos = batch[pos_type, k, "xpos"].numpy()[0]
+				if is_world_coords:
+					# TODO: change this using simple matrix rotation
+					xpos = me_utils.world_pos_to_body(env.data, xpos, me_utils.get_body_id(env.model, body_name="mimo_location"))
+				
+				elif to_world_coords:
+					xpos = to_frame(a_P=xpos, b_O_a=w_mimoloc_xpos, b_R_a=w_mimoloc_rot)
+				points[k][i] = xpos
+		else:
+			xpos = batch[pos_type, "xpos"].numpy()[0]
 
-			points[k][i] = xpos
-
+			points[i] = xpos
 
 	buffer.empty()
 	del buffer
@@ -88,13 +126,16 @@ def read_points(scene_name: str, pos_type: str, is_world_coords: bool = True, st
 
 	return points, room_size
 
-def read_target(scene_name: str, step: int = 1, datadir=""):
-	return read_points(scene_name, "targets", is_world_coords=False, step=step, datadir=datadir)
+def read_target(scene_name: str, step: int = 1, datadir="", to_world_coords=False):
+	return read_points(scene_name, "targets", is_world_coords=False, to_world_coords=to_world_coords, step=step, datadir=datadir)
 
-def read_eef(scene_name: str, step: int = 1, datadir=""):
-	return read_points(scene_name, "eef", is_world_coords=False, step=step, datadir=datadir)
+def read_eef(scene_name: str, step: int = 1, datadir="", to_world_coords=False):
+	return read_points(scene_name, "eef", is_world_coords=False, step=step, datadir=datadir, to_world_coords=to_world_coords)
 
-def plot_points(ax: Axes, read_func, scene_params: Dict, start=0, step=1, datadir=""):
+def read_toys(scene_name: str, step: int = 1, datadir="", to_world_coords=False):
+	return read_points(scene_name, "toy", is_world_coords=False, step=step, datadir=datadir, data_keys=None, to_world_coords=to_world_coords)
+
+def plot_points(ax: Axes, read_func, scene_params: Dict, start=0, step=1, datadir="", to_world_coords=False):
 	#room_sizes = []
 
 	d = scene_params.copy()
@@ -112,16 +153,34 @@ def plot_points(ax: Axes, read_func, scene_params: Dict, start=0, step=1, datadi
 			with tqdm(total=len(scene_names), desc="Scene loop") as pbar2:
 				for scene_name in scene_names:
 
-					eef, room_size = read_func(scene_name, step, datadir)
+					points, room_size = read_func(scene_name, step, datadir, to_world_coords)
 					#room_sizes.append(room_size)
-					
-					for k, v in eef.items():
-						v_ = v[start:]
+					try:
+						for k, v in points.items():
+							v_ = v[start:]
+							if to_world_coords:
+								x =  v[..., 0]
+								y =  v[..., 1]
+								z =  v[..., 2]
+							else: # Different orientation of the root frame w.r.t. world one
+								x = -v[..., 2]
+								y =  v[..., 1]
+								z =  v[..., 0]
+								
+							#print(f"---\n{k}: {len(v_)} items\n---")
+							ax.scatter(
+								x, y, z, 
+								c=c,
+								alpha=0.2,
+								marker=markers[k]
+							)
+					except AttributeError:
+						v_ = points[start:]
+						#print(f"---\n{k}: {len(v_)} items\n---")
 						ax.scatter(
 							-v_[:, 2], v_[:, 1], v_[:, 0], 
 							c=c,
 							alpha=0.2,
-							marker=markers[k]
 						)
 				
 					pbar2.update()
@@ -133,32 +192,43 @@ def main(cfg: DictConfig):
 	logging.warning(cfg.video.save)
 
 	fig = plt.figure(figsize=(12, 6))
-	ax = [None, None]
+	ax = [None, None, None]
 
-	ax[0] = fig.add_subplot(1, 2, 1, projection='3d')
-	ax[1] = fig.add_subplot(1, 2, 2, projection='3d')
+	ax[0] = fig.add_subplot(1, 3, 1, projection='3d')
+	ax[1] = fig.add_subplot(1, 3, 2, projection='3d')
+	ax[2] = fig.add_subplot(1, 3, 3, projection='3d')
 	ax[0].set_title("EEF positions")
 	ax[1].set_title("Targets positions")
+	ax[2].set_title("Toys positions")
 
-	
 	fig.suptitle(f"Seeds {cfg.scene_params.seed}")
 	
 	logging.info(f"Scene params: {cfg.scene_params}")
 
 	# -- EEF -- #
-
 	plot_points(ax[0], read_func=read_eef, scene_params=dict(cfg.scene_params), datadir=cfg.datadir, **cfg.plot_params)
 
-	ax[0].set_xlim(-0.5, 0.5)
-	ax[0].set_ylim(-0.5, 0.5)
-	ax[0].set_zlim( 0.0, 0.5)
+	ax[0].set_xlim(-1.0, 1.0)
+	ax[0].set_ylim(-1.0, 1.0)
+	ax[0].set_zlim( 0.0, 1.0)
+	#ax[0].set_xlim(-0.5, 0.5)
+	#ax[0].set_ylim(-0.5, 0.5)
+	#ax[0].set_zlim( 0.0, 0.5)
 
 	# -- TARGETS -- #
 
-	plot_points(ax[1], read_func=read_target, scene_params=dict(cfg.scene_params), datadir=cfg.datadir, **cfg.plot_params)
-	ax[1].set_xlim(-1.0, 1.0)
-	ax[1].set_ylim(-1.0, 1.0)
-	ax[1].set_zlim( 0.0, 1.0)
+	plot_points(ax[1], read_func=read_target, scene_params=dict(cfg.scene_params), datadir=cfg.datadir, to_world_coords=True, **cfg.plot_params)
+	ax[1].set_xlim(-3.0, 3.0)
+	ax[1].set_ylim(-3.0, 3.0)
+	ax[1].set_zlim( 0.0, 3.0)
+
+	
+	# -- TOYS -- #
+	plot_points(ax[2], read_func=read_toys, scene_params=dict(cfg.scene_params), datadir=cfg.datadir, to_world_coords=True, **cfg.plot_params)
+	ax[2].set_xlim(-1.0, 1.0)
+	ax[2].set_ylim(-1.0, 1.0)
+	ax[2].set_zlim( 0.0, 1.0)
+
 	# -- Plot Opts -- #
 
 	for _ax in ax:
@@ -172,7 +242,6 @@ def main(cfg: DictConfig):
 		_ax.set_xlabel("x")
 		_ax.set_ylabel("y")
 		_ax.set_zlabel("z")
-
 		
 		_ax.set_aspect('equal')
 
@@ -206,6 +275,8 @@ def main(cfg: DictConfig):
 		ani = FuncAnimation(fig, update, frames=range(0, 360, 1))
 		ani.save(save_path, writer=cfg.video.writer, fps=cfg.video.fps)
 
+	else:
+		plt.show()
 
 
 	#rs = np.stack(room_sizes, axis=0)

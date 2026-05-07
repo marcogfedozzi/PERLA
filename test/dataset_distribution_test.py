@@ -41,7 +41,7 @@ def main(cfg: DictConfig):
 	
 	print(f"10ms: {count50/len(datamodule.scene_names)} | 100ms: {count500/len(datamodule.scene_names)}")
 
-	return
+	#return
 
 	datamodule.setup("fit")
 
