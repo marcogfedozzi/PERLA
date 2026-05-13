@@ -8,6 +8,8 @@ trainer:
   devices: -1
   num_nodes: 1
   check_val_every_n_epoch: 5
+  min_epochs: 50
+  max_epochs: 50
 
 datamodule:
   train_size: 4

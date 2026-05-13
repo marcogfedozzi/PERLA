@@ -3,3 +3,5 @@ log_pacmap_callback:
   every_n_epochs: 25
   pacmap_kwargs:
     save_tree: true
+
+  fit_together: true

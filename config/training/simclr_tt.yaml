@@ -4,6 +4,7 @@ defaults:
   - override module/optimizer: adam
   - override module/lr_scheduler: none
   - override variants/net: simclr_tt_vis
+  - override variants: default
 
 
 compile_model: false
@@ -13,7 +14,5 @@ activation_fn: # more reliable from sweep
 
 embedding_size: 64 # no significant difference observed between 64,128,256 in sweep, going for smallest to reduce complexity
 
-trainer:
-  min_epochs: 100
-  max_epochs: 300
+
 

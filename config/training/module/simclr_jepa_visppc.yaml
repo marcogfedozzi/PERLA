@@ -1,0 +1,37 @@
+defaults:
+  - vis_encoder: default
+  - ppc_encoder: default
+  - optimizer: adam
+  - optimizer@projector_optimizer: adam
+  - projector@vis_predictor: small
+  - projector@ppc_predictor: small
+  - lr_scheduler: none
+  - cltt_loss_fn@loss: simclr_loss
+  - _self_
+
+_target_: babybotreprise.training.simclr_tt.LitVisPPC_SimCLR_JEPA
+
+dominant_eye: left
+ppc_key: qpos # actuation, limits, qpos, torque, velocity
+
+detach_k_net: true
+
+# optimizer choices
+optimizer:
+  lr: 1e-4
+
+projector_optimizer:
+  lr: 1e-3
+
+intramodal_weight: 1.0
+intermodal_weight: 1.0
+
+k_net_ema_decay: 0.99
+
+vis_predictor:
+  out_features: ${embedding_size}
+  in_features: null
+
+ppc_predictor:
+  out_features: ${module.vis_predictor.out_features}
+  in_features: null

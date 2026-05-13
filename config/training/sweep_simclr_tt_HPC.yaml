@@ -18,6 +18,10 @@ parameters:
     distribution: log_uniform_values
     min: 0.01
     max: 0.5
+
+    
+  activation_fn._target_: # more reliable from sweep
+    values: [torch.nn.GELU, torch.nn.ReLU]
   
   #module/cltt_loss_fn@module.loss:
   #  values: [simclr_loss, moco_loss]
@@ -41,10 +45,12 @@ command:
   - +hpc=quick
   - trainer.num_nodes=1
   - trainer.devices=1
-  - logger.project=hpc-smiclr_tt
+  - logger.project=hpc-smiclr_tt_cross
   - datamodule.batch_size=128
-  - module.intramodal_weight=0
-  - variants/net=simclr_tt_visppc_aug
+  - variants/net=simclr_tt_visppc_cross
+  - variant/frame_skip=mix
   - variants=lean
+  - datamodule.train_replay_buffer_params.sample_from_all=false
+  - +datamodule.train_replay_buffer_params.num_buffer_sampled=4
   - --config-name
   - simclr_tt

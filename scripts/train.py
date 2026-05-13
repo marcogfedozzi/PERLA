@@ -7,7 +7,7 @@ from babybotreprise.training.autoencoder import _LitAutoencoder
 
 import hydra
 from omegaconf import DictConfig
-
+from tensordict.nn import TensorDictModule
 import logging
 
 
@@ -27,17 +27,6 @@ def main(cfg: DictConfig):
 	callbacks = bbr.training.utils.instantiate_callbacks(cfg.callbacks)
 
 	module: _LitAutoencoder = hydra.utils.instantiate(cfg.module)
-
-	print(module.q_net)
-	print("---")
-	print(module.k_net)
-	
-	for q_n in module.q_net:
-		print(q_n)
-	for k_n in module.k_net:
-		print(k_n)
-
-	return
 
 	# Init model lazy modules
 	if cfg.compile_model:

@@ -354,6 +354,8 @@ class MoCo_TT_Loss(_Contrastive_Loss):
 ###################################################################
 
 class _Lit_SimCLR_TT(_LightningModule):
+	FCN_NAME = "projector"
+
 	def __init__(self, 
 				 loss: _Contrastive_Loss,
 				 lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR],
@@ -500,7 +502,7 @@ class _Lit_SimCLR_TT(_LightningModule):
 			if not param.requires_grad:
 				continue
 
-			if "projector" in name:
+			if self.FCN_NAME in name:
 				proj_params.append(param)
 			
 			else: # put everything that does not match the "projector" in the same param group of the encoder
@@ -646,6 +648,7 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
 			optimizer: Type[torch.optim.Optimizer],
 			detach_k_net: bool = False,
 			W: Optional[Dict] = None,
+			k_net_ema_decay: Optional[float] = None,
 			**kwargs):
 		
 		super().__init__(loss=loss, lr_scheduler=lr_scheduler, optimizer=optimizer, **kwargs)
@@ -657,11 +660,42 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
 		self._detach_k_net = detach_k_net
 		# initialize weight dict for branches
 		self._init_W(W)
-
-		self.q_net = self._make_qnet(**kwargs)
-
-		self.k_net = self._make_knet(self.q_net, **kwargs)
 		
+		self._is_k_net_ema = k_net_ema_decay is not None and k_net_ema_decay > 0
+
+		self.q_net: TensorDictModule = self._make_qnet(**kwargs)
+
+		self.k_net: TensorDictModule = self._make_knet(self.q_net, k_net_ema_decay, **kwargs)
+
+		self._q_net_ema_ref = self.q_net # Q used as reference for EMA updates of K net
+		# (can differ from q_net when k_net is not an exact copy of q_net)
+
+	def _step_return(self, loss: torch.Tensor, batch: TensorDict) -> Dict[str, torch.Tensor]:
+		# Generic version for any number of modalities
+
+		out = {}
+
+		#evaluated_keys = set()
+
+		for tgt_pair in self.BRANCH_KEYS.values():
+			out.update({f"target_{key}": batch["embedding", key].detach().cpu() for key in tgt_pair})
+			#evaluated_keys.update(k for k in tgt_pair)
+
+		for key in batch[("embedding",)].keys():
+			#if key in evaluated_keys: # skip targets to avoid repetition
+			#	continue
+			
+			_type = "features" if key[0] == 'h' else 'projection'
+
+			out[_type+"_"+key] = batch[("embedding", key)].detach().cpu()
+			
+			#evaluated_keys.update(key)
+
+		out.update({"trajectory": batch[("index","buffer_ids")].detach().cpu(), "index": batch[("index","index")].detach().cpu()})
+		out.update({"loss": loss})
+		
+		return out
+	
 
 	def _init_W(self, W: Optional[Dict]):
 		"""Initialize `self.W`.
@@ -691,9 +725,29 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
 	def _make_qnet(self, **kwargs) -> TensorDictModule:
 		raise NotImplementedError("_make_qnet not implemented for _Lit_SimCLR_TT_Twin")
 	
-	def _make_knet(self, q_net: TensorDictModule, **kwargs) -> TensorDictModule:
+	def _make_knet(self, q_net: TensorDictModule, ema_decay=None, **kwargs) -> TensorDictModule:
+		# K net has only the unimodal branches
 
-		return q_net
+		if ema_decay is not None and ema_decay > 0:
+			k_net = AveragedModel(
+				q_net,
+				multi_avg_fn=get_ema_multi_avg_fn(decay=ema_decay)
+			)
+
+		elif self._detach_k_net:
+			# do not detach the original q_net, create a copy
+			k_net = copy.deepcopy(q_net)
+		else:
+			k_net = q_net
+
+		# NOTE: can set params due to lazy modules. Detaching is nevertheless handeld in the forward method.
+		#if self._detach_k_net:
+		#	# WARN: could unfreeze if "train" is ever called on the whole SimCLR instance. 
+		#	# Keep the "torch.no_grad" in the forward to be sure. 
+		#	for param in k_net.parameters():
+		#		param.requires_grad_(False)
+
+		return k_net
 	
 	@property
 	def module(self):
@@ -749,6 +803,15 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
 
 		# combine with weights; mirror averaging used by LitVisPPC_SimCLR_TT
 		return loss, metrics_losses
+	
+	def on_before_optimizer_step(self, optimizer):
+		if self._is_k_net_ema:
+			self._k_net_update()
+		
+	def _k_net_update(self):
+		"""Update the parameters of the k_net if needed"""
+
+		self.k_net.update_parameters(self._q_net_ema_ref)
 
 	
 class LitVis_SimCLR_TT(_Lit_SimCLR_TT_Twin):
@@ -916,21 +979,23 @@ class LitVisPPC_Cross_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 
 	
 	def __init__(self, 
-				loss: _Contrastive_Loss, 
-				lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR], 
-				optimizer: Type[torch.optim.Optimizer], 
-				vis_encoder: nn.Module,
-				vis_projector: nn.Module,
-				ppc_encoder: nn.Module,
-				ppc_projector: nn.Module,
-				multi2vis_projector: nn.Module,
-				multi2ppc_projector: nn.Module,
-				ppc_key: str = "qpos",
-				dominant_eye: str = "left",
-				detach_k_net = False,
-				intramodal_weight: float = 1.0,
-				intermodal_weight: float = 1.0,
-				**kwargs):
+			loss: _Contrastive_Loss, 
+			lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR], 
+			optimizer: Type[torch.optim.Optimizer], 
+			vis_encoder: nn.Module,
+			vis_projector: nn.Module,
+			ppc_encoder: nn.Module,
+			ppc_projector: nn.Module,
+			multi2vis_projector: nn.Module,
+			multi2ppc_projector: nn.Module,
+			projector_optimizer: Type[torch.optim.Optimizer] = None,
+			ppc_key: str = "qpos",
+			dominant_eye: str = "left",
+			detach_k_net = False,
+			intramodal_weight: float = 1.0,
+			intermodal_weight: float = 1.0,
+			k_net_ema_decay: Optional[float] = None,
+			**kwargs):
 				  
 		W = {}
 		W.update({b: intramodal_weight for b in self.UNI_KEYS})
@@ -941,8 +1006,9 @@ class LitVisPPC_Cross_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 						 ppc_encoder=ppc_encoder, ppc_projector=ppc_projector, ppc_key=ppc_key,
 						 multi2vis_projector=multi2vis_projector, multi2ppc_projector=multi2ppc_projector,
 						 intermodal_weight=intermodal_weight, intramodal_weight=intramodal_weight,
-						 W=W,
+						 W=W, k_net_ema_decay=k_net_ema_decay,
 						 **kwargs)
+		
 		
 	def _make_qnet(self, 
 				   vis_encoder, vis_projector, dominant_eye,
@@ -955,7 +1021,7 @@ class LitVisPPC_Cross_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 
 		# --- Vision --- #
 
-		# Vision branch + intra modality projector
+		# Vision branch + predictor projector
 		_vis_proj = vis_projector if self.W["vis"] != 0 else None
 		_modules.update(
 			get_eye_encoder(vis_encoder, _vis_proj,
@@ -964,7 +1030,7 @@ class LitVisPPC_Cross_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 
 		# --- Proprioception --- #
 
-		# Proprioception branch + intra modality projector
+		# Proprioception branch + prediction projector
 		_ppc_proj = ppc_projector if self.W["ppc"] != 0 else None
 		_modules.update(
 			get_ppc_encoder(ppc_encoder, _ppc_proj,
@@ -999,23 +1065,14 @@ class LitVisPPC_Cross_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 
 		return TensorDictSequential(_modules)
 
-	def _make_knet(self, q_net: TensorDictModule, **kwargs) -> TensorDictModule:
+	def _make_knet(self, q_net: TensorDictModule, ema_decay=None, **kwargs) -> TensorDictModule:
 		# K net has only the unimodal branches
 
-		k_net = q_net.select_subsequence(out_keys=[("embedding", self.BRANCH_KEYS["vis"][0]),("embedding", self.BRANCH_KEYS["ppc"][0])])
+		self._q_net_ema_ref = q_net.select_subsequence(out_keys=[("embedding", self.BRANCH_KEYS["vis"][0]),("embedding", self.BRANCH_KEYS["ppc"][0])])
 
-		if kwargs.get("ema_decay", -1) > 0:
-			k_net = AveragedModel(
-				k_net,
-				multi_avg_fn=get_ema_multi_avg_fn(decay=kwargs["ema_decay"])
-			)
+		k_net = self._q_net_ema_ref
 
-		return super()._make_knet(k_net, **kwargs)
-	
-	
-	def on_before_zero_grad(self, optimizer):
-		for k_n, q_n in zip(self.k_net, self.q_net):
-			k_n.update_parameters(q_n)
+		return super()._make_knet(k_net, ema_decay, **kwargs)
 
 
 class LitVisBinocular_SimCLR_TT(_Lit_SimCLR_TT_Twin):
@@ -1221,62 +1278,145 @@ class LitVisPPC_Diff_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 		return (self.intra_w*(_vis_loss + _ppc_loss) + self.inter_w*(_vis_ppc_diff_loss)) / 3, metrics
 
 ########################################################
-	
-class LitVis_SimCLR_TT_EMA(_Lit_SimCLR_TT):
+
+class LitVisPPC_SimCLR_JEPA(_Lit_SimCLR_TT_Twin):
+	BRANCH_KEYS = {
+			"vis": ("zvq","hvk"),
+			"ppc": ("zpq","hpk"),
+	}
+
+	FCN_NAME = "predictor"
+
 	def __init__(self, 
-				 vis_encoder: nn.Module,
-				 projector: nn.Module,
-				 loss: _Contrastive_Loss,
-				 optimizer: Type[torch.optim.Optimizer], 
-				 lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR], 
-				 ema_decay: float = 0.999,
-				 dominant_eye: str = "left",
-				 **kwargs):
+			loss: _Contrastive_Loss, 
+			lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR], 
+			optimizer: Type[torch.optim.Optimizer], 
+			vis_encoder: nn.Module,
+			vis_predictor: nn.Module,
+			ppc_encoder: nn.Module,
+			ppc_predictor: nn.Module,
+			ppc_key: str = "qpos",
+			dominant_eye: str = "left",
+			detach_k_net = False,
+			intramodal_weight: float = 1.0,
+			intermodal_weight: float = 1.0,
+			k_net_ema_decay: Optional[float] = None,
+			**kwargs):
 
-		super().__init__(loss=loss, lr_scheduler=lr_scheduler, optimizer=optimizer, **kwargs)
+		super().__init__(loss=loss, lr_scheduler=lr_scheduler, optimizer=optimizer, detach_k_net=detach_k_net,
+						 vis_encoder=vis_encoder, dominant_eye=dominant_eye, 
+						 ppc_encoder=ppc_encoder, ppc_key=ppc_key,
+						 intermodal_weight=intermodal_weight, intramodal_weight=intramodal_weight,
+						 k_net_ema_decay=k_net_ema_decay,
+						 **kwargs)
 
-		self.save_hyperparameters({
-			"optimizer": optimizer, "lr_scheduler": lr_scheduler,
-			"loss": loss, "ema_decay": ema_decay,
-			"dominant_eye": dominant_eye})
+		self.f_net: TensorDictModule = self._make_fnet(vis_predictor, ppc_predictor)
+	
 
-		self.loss = loss
-		self._optim = optimizer
+	def _make_qnet(self, 
+				   vis_encoder, dominant_eye,
+				   ppc_encoder, ppc_key,
+				   module_wrapper=None, **kwargs):
+		
+		# Since each branch has a different input key, a sequential module will manage routing inputs automatically.
+		_modules = OrderedDict()
 
-		self.dominant_eye = dominant_eye
-
-		# TODO: refine this to use make_q_net and make_k_net
-
-		self.q_net = TensorDictSequential(
-			*get_eye_encoder(vis_encoder, projector,
-								 module_wrapper=None, 
-								 dominant_eye=dominant_eye, suffix="q"),
+		# --- Vision Encoder --- #
+		_modules.update(
+			get_eye_encoder(vis_encoder, projector=None,
+				module_wrapper=module_wrapper, dominant_eye=dominant_eye, suffix="vq")
 		)
 
-		self.k_net = TensorDictSequential(
-			*get_eye_encoder(vis_encoder, projector,
-								 module_wrapper=partial(AveragedModel, multi_avg_fn=get_ema_multi_avg_fn(decay=ema_decay)), 
-								 dominant_eye=dominant_eye, suffix="k"),
+		# --- Prorioception Encoder --- #
+		_modules.update(
+			get_ppc_encoder(ppc_encoder, projector=None,
+				module_wrapper=module_wrapper, ppc_key=ppc_key, suffix="pq")
 		)
 
-		for param in self.k_net.parameters():
-			param.requires_grad = False
+
+		return TensorDictSequential(_modules)
+
+	def _make_knet(self, q_net: TensorDictModule, ema_decay=None, **kwargs) -> TensorDictModule:
+		# K net has only the unimodal branches
+
+		self._q_net_ema_ref = q_net.select_subsequence(out_keys=[("embedding", "hvq"),("embedding", "hpq")])
+
+		k_net = self._q_net_ema_ref
+
+		return super()._make_knet(k_net, ema_decay, **kwargs)
+
+	def _make_fnet(self, vis_predictor, ppc_predictor):
+		_modules = OrderedDict()
+		
+		# --- Time Diff --- #
+
+		_modules.update({
+			"vis_diff": TensorDictModule(
+				lambda vis, ppc : torch.cat((vis, ppc), 1), 
+				in_keys=[("embedding", "hvq"), ("embedding", "hvk")],
+				out_keys=[("embedding", "hv_diff")])
+		})
+		_modules.update({
+			"ppc_diff": TensorDictModule(
+				lambda vis, ppc : torch.cat((vis, ppc), 1), 
+				in_keys=[("embedding", "hpq"), ("embedding", "hpk")],
+				out_keys=[("embedding", "hp_diff")])
+		})
+
+		
+		# --- Multimodal Concat --- #
+
+		_modules.update({
+			"vis_concat": TensorDictModule(
+				lambda vis, ppc : torch.cat((vis, ppc), 1), 
+				in_keys=[("embedding", "hvq"), ("embedding", "hp_diff")],
+				out_keys=[("embedding", "hvf")])
+		})
+
+
+		_modules.update({
+			"ppc_concat": TensorDictModule(
+				lambda vis, ppc : torch.cat((vis, ppc), 1), 
+				in_keys=[("embedding", "hpq"), ("embedding", "hv_diff")],
+				out_keys=[("embedding", "hpf")])
+		})
+		
+		# --- Multimodal Prediction --- #
+
+		# Predict next vision observation
+		_modules.update({
+			"vis_predictor": TensorDictModule(vis_predictor, in_keys=[("embedding", "hvf")], out_keys=[("embedding", "zvq")]),
+		})
+
+		# Predict next proprioceptive observation
+		_modules.update({
+			"ppc_predictor": TensorDictModule(ppc_predictor, in_keys=[("embedding", "hpf")], out_keys=[("embedding", "zpq")]),
+		})
+
+		return TensorDictSequential(_modules)
 
 	def forward(self, x: TensorDict):
 
-		x = self.q_net(x)
+		# Get encoding by q_net and k_net
+		x = super().forward(x)
 
-		with torch.no_grad():
-			x, idx_unshuffle = self._batch_shuffle_ddp(x)
-			x = self.k_net(x)
-			x = self._batch_unshuffle_ddp(x, idx_unshuffle)
-			
+		x = self.f_net(x)
+
 		return x
 	
-	def on_before_zero_grad(self, optimizer):
-		for k_n, q_n in zip(self.k_net, self.q_net):
-			k_n.update_parameters(q_n)
+	def setup(self, stage):
+		self.f_net = self.f_net.to(self.device)
 
+		return super().setup(stage)
+
+	
+	@property
+	def module(self):
+		return TensorDictModule({
+			"encoder": self.q_net,
+			"predictor": self.f_net
+		})
+	
 
 ################ 
 	
@@ -1313,7 +1453,7 @@ def main():
 		optimizer=torch.optim.Adam
 	)
 	"""
-	module = LitVis_SimCLR_TT_EMA(
+	module = LitVis_SimCLR_TT(
 		vis_encoder=VisionEncoder(
 			input_channels=3, embedding_size=64, hidden_channels=[64, 128],
 			activation_fn=nn.ReLU,

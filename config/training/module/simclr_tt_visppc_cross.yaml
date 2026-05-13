@@ -28,6 +28,8 @@ projector_optimizer:
 intramodal_weight: 1.0
 intermodal_weight: 1.0
 
+k_net_ema_decay: 0.99
+
 vis_projector:
   out_features: 128
 

@@ -1,0 +1,20 @@
+# @package _global_
+
+defaults:
+  - /module: simclr_jepa_visppc
+  - /transforms: simclr_tt_visppc_aug
+  - /callbacks: simclr_tt_visppc
+
+logger:
+  project: simclr_jepa_visppc
+
+datamodule:
+  batch_size: 256
+
+embedding_size: 128
+
+callbacks:
+  log_similarity_callback:
+    keys_to_compare: 
+    - ["zvq", "hvk"]  
+    - ["zpq", "hpk"]

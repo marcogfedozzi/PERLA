@@ -1,0 +1,18 @@
+defaults:
+  - logmodel
+  - early_stop
+  - lr_monitor
+  - checkpoint
+  - progressbar
+  - logpacmap
+  - logsimilarity
+  - eval_multimodal
+  - _self_
+
+log_similarity_callback:
+    every_n_epochs: 10
+    keys_to_compare: 
+    - ["vq", "vk"]  
+    - ["pq", "pk"]
+    - ["vsq","vk"]
+    - ["psq","pk"]

@@ -12,3 +12,7 @@ datamodule:
   train_size: 16
   val_size: 16
   test_size: 4
+
+trainer:
+  min_epochs: 100
+  max_epochs: 100

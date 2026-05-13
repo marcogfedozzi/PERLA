@@ -335,7 +335,7 @@ class LogPacMap(pl.Callback):
 	https://pypi.org/project/pacmap/
 	"""
 	
-	def __init__(self, every_n_epochs: int = 1, pacmap_kwargs={}, fit_first_only=False):
+	def __init__(self, every_n_epochs: int = 1, pacmap_kwargs={}, fit_first_only=False, fit_together=False):
 		super().__init__()
 		import pacmap # delay import until needed
 
@@ -347,10 +347,12 @@ class LogPacMap(pl.Callback):
 		self.features_k = {}
 		self._last_logged_epoch = 0
 		self.fit_first_only = fit_first_only
+		self.fit_together = fit_together
 
 	@rank_zero_only
 	def on_validation_batch_end(self, trainer, pl_module, outputs, batch, batch_idx, dataloader_idx = 0):
-		
+		print(outputs["index"])		
+		print(outputs["trajectory"])		
 
 		for key in outputs.keys():
 			if not key.startswith("features_"):
@@ -384,47 +386,80 @@ class LogPacMap(pl.Callback):
 		self.features_q = {k: np.concatenate(v, axis=0) for k, v in self.features_q.items()}
 		self.features_k = {k: np.concatenate(v, axis=0) for k, v in self.features_k.items()}
 
-		# Fit the concatenation of all features_q OR fit only one modality and transform the others?
-		# IT makes less sense to try and fit all features together, as they likely differ (in the beginning) and we
-		# would "average out" these differences in the representation.
-		# So we fit only one modality and transform the others.
-		# Here we pick the first modality available.
 
 		repr_q = {}
 		repr_k = {}
 
-		if self.fit_first_only:
-			fitting_q = next(iter(self.features_q.values()))
-
+		if self.fit_together:
+			all_q = np.concatenate(list(self.features_q.values()))
 			embedding = self.pacmap()
-			embedding.fit(fitting_q)
+
+			embedding.fit(all_q)
+			
 			for k, v in self.features_q.items():
 				repr_q[k] = embedding.transform(v)
 			for k, v in self.features_k.items():
 				repr_k[k] = embedding.transform(v)
 
+			self._log_multi_pacmap(trainer, repr_q, repr_k)
+
 		else:
-			for q, v in self.features_q.items():
-				k = q[:-1] + "k"
+			# Fit the concatenation of all features_q OR fit only one modality and transform the others?
+			# IT makes less sense to try and fit all features together, as they likely differ (in the beginning) and we
+			# would "average out" these differences in the representation.
+			# So we fit only one modality and transform the others.
+			# Here we pick the first modality available.
+			if self.fit_first_only:
+				fitting_q = next(iter(self.features_q.values()))
+
 				embedding = self.pacmap()
-				embedding.fit(v)
-				repr_q[q] = embedding.transform(v)	
-				repr_k[k] = embedding.transform(self.features_k[k])
-				
+				embedding.fit(fitting_q)
+				for k, v in self.features_q.items():
+					repr_q[k] = embedding.transform(v)
+				for k, v in self.features_k.items():
+					repr_k[k] = embedding.transform(v)
 
-		for k, rq in repr_q.items():
-			self._log_pacmap(trainer, rq, repr_k[k[:-1]+"k"], key=k)
+			else:
+				for q, v in self.features_q.items():
+					k = q[:-1] + "k"
+					embedding = self.pacmap()
+					embedding.fit(v)
+					repr_q[q] = embedding.transform(v)	
+					repr_k[k] = embedding.transform(self.features_k[k])
+					
 
+			for k, rq in repr_q.items():
+				self._log_pacmap(trainer, rq, repr_k[k[:-1]+"k"], key=k)
+
+	def _log_multi_pacmap(self, trainer, repr_q, repr_k):
 		
+			fig, ax = plt.subplots(1,1)
+			ax.axis("off")
+			ax.axis("equal")
+			ax.set_xticks([])
+			ax.set_yticks([])
+
+			for (k, rq), mark in zip(repr_q.items(), ('.','x', 'd', 's')): # ('o', 'X', 'D', 's')
+				self._draw_pacmap(ax, rq, repr_k[k[:-1]+"k"], marker=mark, key=k)
+			
+			ax.legend()
+			fig.canvas.draw()
+
+			trainer.logger.log_image("val/PaCMAP/", 
+				[PIL.Image.frombytes('RGBA', fig.canvas.get_width_height(),
+					fig.canvas.buffer_rgba()),],
+					step=trainer.global_step,
+			)
 
 	def _log_pacmap(self, trainer, repr_q, repr_k, key:str):
 		fig, ax = plt.subplots(1,1)
-		ax.scatter(repr_q[:, 0], repr_q[:, 1], s=1, c=np.arange(repr_q.shape[0]), cmap=plt.get_cmap("Blues"), alpha=0.5)
-		ax.scatter(repr_k[:, 0], repr_k[:, 1], s=1, c=np.arange(repr_k.shape[0]), cmap=plt.get_cmap("Oranges"), alpha=0.5)
+		self._draw_pacmap(ax, repr_q, repr_k, key=key)
 		ax.axis("off")
 		ax.axis("equal")
 		ax.set_xticks([])
 		ax.set_yticks([])
+
+		ax.legend()
 
 		fig.canvas.draw()
 
@@ -433,6 +468,15 @@ class LogPacMap(pl.Callback):
 				fig.canvas.buffer_rgba()),],
 				step=trainer.global_step,
 		)
+
+	def _draw_pacmap(self, ax, repr_q, repr_k, marker='o', key=None):
+
+		
+		label = key.split('_')[-1] if key else ''
+		
+		ax.scatter(repr_q[:, 0], repr_q[:, 1], marker=marker, s=5, c=np.arange(repr_q.shape[0]), cmap=plt.get_cmap("Blues"), alpha=0.5, label=label)
+		ax.scatter(repr_k[:, 0], repr_k[:, 1], marker=marker, s=5, c=np.arange(repr_k.shape[0]), cmap=plt.get_cmap("Oranges"), alpha=0.5, label='next_'+label)
+
 	
 	@rank_zero_only
 	def on_validation_epoch_start(self, trainer, pl_module):
@@ -444,6 +488,8 @@ class LogSimilarityMatrixCallback(pl.Callback):
 	"""
 	Logs similarity matrices between features of different modalities.
 	"""
+
+	TARGET_PREFIX = "target_"
 	
 	def __init__(self, every_n_epochs: int = 1, keys_to_compare: List[Tuple[str]] = [], max_display: Optional[int] = None):
 		super().__init__()
@@ -467,17 +513,18 @@ class LogSimilarityMatrixCallback(pl.Callback):
 			return  # only log from the first batch to avoid OOM
 		
 		for key in outputs.keys():
+			
 
-			if not key.startswith("projection_"):
+			if not key.startswith(self.TARGET_PREFIX):
 				continue
 
-			clean_key = key.split("projection_")[1]
+			clean_key = key.split(self.TARGET_PREFIX)[1]
 
 			if not clean_key in self._all_keys:
 				continue
 
 			self.features[clean_key] = outputs[key].detach().cpu()
-
+		
 	@rank_zero_only
 	def on_validation_epoch_end(self, trainer, pl_module):
 		
@@ -730,8 +777,6 @@ class LogRegressed2DPosCallback(pl.Callback):
 
 	
 
-
-
 class LogClassifiedVisibilityCallback(pl.Callback):
 	"""
 	A callback module that logs the view of one of the eyes, displaying the
@@ -812,3 +857,79 @@ class LogModel(pl.Callback):
 			
 		except Exception as e:
 			logging.warning(f"Failed to log model with {e}")
+
+class EvalMultiModality(pl.Callback):
+
+	def __init__(self, vis_key: str, ppc_key: str):
+
+		self._vis_key = vis_key
+		self._ppc_key = ppc_key
+
+		self._batch = None
+	
+	@rank_zero_only
+	def on_validation_batch_end(self, trainer, pl_module, outputs, batch, batch_idx, dataloader_idx = 0):
+		if dataloader_idx > 0:
+			return
+		
+		self._batch = batch.detach()
+
+	@rank_zero_only
+	def on_validation_epoch_end(self, trainer, pl_module):
+		
+		#if trainer.current_epoch - self._last_logged_epoch < self.every_n_epochs:
+		#	return
+		#
+		#self._last_logged_epoch = trainer.current_epoch
+
+
+		similarities = {}
+
+		with torch.no_grad():
+			# Multmodal symilarity
+			similarities["Base-Vis"] = F.cosine_similarity(self._batch["embedding", "zvsq"], 
+                                       self._batch["embedding", "zvk"], dim=-1).mean().item()
+			
+			similarities["Base-PPC"] = F.cosine_similarity(self._batch["embedding", "zpsq"], 
+                                       self._batch["embedding", "zpk"], dim=-1).mean().item()
+
+		
+			# No-Proprioception similarity
+			noppc_batch = self._batch.copy()
+
+			def zero_ppc_hook(module, inputs, output_td):
+				output_td["embedding", "hpq"] = torch.zeros_like(output_td["embedding", "hpq"])
+				return output_td
+			
+			handle_ppc = pl_module.q_net.ppc_encoder.register_forward_hook(zero_ppc_hook)
+
+			noppc_batch = pl_module(noppc_batch)
+	
+			similarities["NoPPC-Vis"] = similarities["Base-Vis"] - F.cosine_similarity(noppc_batch["embedding", "zvsq"], 
+                                       self._batch["embedding", "zvk"], dim=-1).mean().item()
+			
+			similarities["NoPPC-PPC"] = similarities["Base-PPC"] - F.cosine_similarity(noppc_batch["embedding", "zpsq"], 
+                                       self._batch["embedding", "zpk"], dim=-1).mean().item()
+
+			handle_ppc.remove()
+			
+			# No-Vision similarity
+			novis_batch = self._batch.copy()
+
+			def zero_vis_hook(module, inputs, output_td):
+				output_td["embedding", "hvq"] = torch.zeros_like(output_td["embedding", "hvq"])
+				return output_td
+			
+			handle_vis = pl_module.q_net.vis_encoder.register_forward_hook(zero_vis_hook)
+
+			novis_batch = pl_module(novis_batch)
+	
+			similarities["NoVis-Vis"] = similarities["Base-Vis"] - F.cosine_similarity(novis_batch["embedding", "zvsq"], 
+                                       self._batch["embedding", "zvk"], dim=-1).mean().item()
+			
+			similarities["NoVis-PPC"] = similarities["Base-PPC"] - F.cosine_similarity(novis_batch["embedding", "zpsq"], 
+                                       self._batch["embedding", "zpk"], dim=-1).mean().item()
+
+			handle_vis.remove()
+		
+		trainer.logger.log_metrics(similarities, trainer.global_step)
