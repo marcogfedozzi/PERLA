@@ -8,7 +8,7 @@ defaults:
   - projector@left2shared_projector: medium
   - projector@right2shared_projector: medium
   - lr_scheduler: none
-  - cltt_loss_fn@loss: simclr_loss
+  - loss: simclr_loss
   - _self_
 
 _target_: babybotreprise.training.simclr_tt.LitVisBinocular_SimCLR_TT

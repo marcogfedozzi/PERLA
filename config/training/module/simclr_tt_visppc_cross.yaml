@@ -8,7 +8,7 @@ defaults:
   - projector@ppc_projector: small
   - projector@multi2ppc_projector: medium
   - lr_scheduler: none
-  - cltt_loss_fn@loss: simclr_loss
+  - loss: simclr_loss
   - _self_
 
 _target_: babybotreprise.training.simclr_tt.LitVisPPC_Cross_SimCLR_TT

@@ -3,8 +3,8 @@ defaults:
   - vis_decoder: default
   - ppc_encoder: default
   - ppc_decoder: default
-  - vis_loss_fn: l2
-  - ppc_loss_fn: l2
+  - loss@vis_loss_fn: l2
+  - loss@ppc_loss_fn: l2
   - optimizer: adam
   - lr_scheduler: none
   - _self_

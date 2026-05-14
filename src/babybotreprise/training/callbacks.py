@@ -345,14 +345,14 @@ class LogPacMap(pl.Callback):
 
 		self.features_q = {}
 		self.features_k = {}
+		self.trajectories 	= []
+		self.indexes 		= []
 		self._last_logged_epoch = 0
 		self.fit_first_only = fit_first_only
 		self.fit_together = fit_together
 
 	@rank_zero_only
-	def on_validation_batch_end(self, trainer, pl_module, outputs, batch, batch_idx, dataloader_idx = 0):
-		print(outputs["index"])		
-		print(outputs["trajectory"])		
+	def on_validation_batch_end(self, trainer, pl_module, outputs, batch, batch_idx, dataloader_idx = 0):	
 
 		for key in outputs.keys():
 			if not key.startswith("features_"):
@@ -375,6 +375,9 @@ class LogPacMap(pl.Callback):
 			self.features_q[key].append(outputs[key].detach().cpu().numpy())
 			self.features_k[tgt_key].append(outputs[tgt_key].detach().cpu().numpy())
 
+		self.indexes.append(outputs["index"].detach().cpu().numpy())
+		self.trajectories.append(outputs["trajectory"].detach().cpu().numpy())
+
 	@rank_zero_only
 	def on_validation_epoch_end(self, trainer, pl_module):
 		
@@ -385,6 +388,12 @@ class LogPacMap(pl.Callback):
 
 		self.features_q = {k: np.concatenate(v, axis=0) for k, v in self.features_q.items()}
 		self.features_k = {k: np.concatenate(v, axis=0) for k, v in self.features_k.items()}
+
+		indexes = np.concatenate(self.indexes)
+		trajectories = np.concatenate(self.trajectories)
+
+		# Sort features by trajectory and index, to correctly color the pacmap
+		# Actually no, simply use the indexes as value for the cmap (WARN: all trajectory will have same color, should I differentiate it somehow?)
 
 
 		repr_q = {}
@@ -397,11 +406,13 @@ class LogPacMap(pl.Callback):
 			embedding.fit(all_q)
 			
 			for k, v in self.features_q.items():
-				repr_q[k] = embedding.transform(v)
+				repr_q[k] = embedding.transform(v)[trajectories==0]
 			for k, v in self.features_k.items():
-				repr_k[k] = embedding.transform(v)
+				repr_k[k] = embedding.transform(v)[trajectories==0]
 
-			self._log_multi_pacmap(trainer, repr_q, repr_k)
+			indexes = indexes[trajectories==0]
+
+			self._log_multi_pacmap(trainer, repr_q, repr_k, indexes=indexes)
 
 		else:
 			# Fit the concatenation of all features_q OR fit only one modality and transform the others?
@@ -429,9 +440,19 @@ class LogPacMap(pl.Callback):
 					
 
 			for k, rq in repr_q.items():
-				self._log_pacmap(trainer, rq, repr_k[k[:-1]+"k"], key=k)
+				self._log_pacmap(trainer, rq, repr_k[k[:-1]+"k"], key=k, indexes=indexes)
 
-	def _log_multi_pacmap(self, trainer, repr_q, repr_k):
+	def _draw_pacmap(self, ax, repr_q, repr_k, marker='o', key=None, indexes=None):
+
+		
+		label = key.split('_')[-1] if key else ''
+
+		indexes = indexes if indexes is not None and len(indexes) > 0 else np.arange(repr_q.shape[0])
+
+		ax.scatter(repr_q[:, 0], repr_q[:, 1], marker=marker, s=10, edgecolor=None, c=indexes, cmap=plt.get_cmap("Blues"), alpha=0.2, label=label)
+		ax.scatter(repr_k[:, 0], repr_k[:, 1], marker=marker, s=10, edgecolor=None, c=indexes, cmap=plt.get_cmap("Oranges"), alpha=0.2, label='next_'+label)
+
+	def _log_multi_pacmap(self, trainer, repr_q, repr_k, indexes=None):
 		
 			fig, ax = plt.subplots(1,1)
 			ax.axis("off")
@@ -439,8 +460,8 @@ class LogPacMap(pl.Callback):
 			ax.set_xticks([])
 			ax.set_yticks([])
 
-			for (k, rq), mark in zip(repr_q.items(), ('.','x', 'd', 's')): # ('o', 'X', 'D', 's')
-				self._draw_pacmap(ax, rq, repr_k[k[:-1]+"k"], marker=mark, key=k)
+			for (k, rq), mark in zip(repr_q.items(), ('.','x','^', ',', 'd', 's')): # ('o', 'X', 'D', 's')
+				self._draw_pacmap(ax, rq, repr_k[k[:-1]+"k"], marker=mark, key=k, indexes=indexes)
 			
 			ax.legend()
 			fig.canvas.draw()
@@ -451,9 +472,10 @@ class LogPacMap(pl.Callback):
 					step=trainer.global_step,
 			)
 
-	def _log_pacmap(self, trainer, repr_q, repr_k, key:str):
+	
+	def _log_pacmap(self, trainer, repr_q, repr_k, key:str, indexes=None):
 		fig, ax = plt.subplots(1,1)
-		self._draw_pacmap(ax, repr_q, repr_k, key=key)
+		self._draw_pacmap(ax, repr_q, repr_k, key=key, indexes=indexes)
 		ax.axis("off")
 		ax.axis("equal")
 		ax.set_xticks([])
@@ -469,13 +491,6 @@ class LogPacMap(pl.Callback):
 				step=trainer.global_step,
 		)
 
-	def _draw_pacmap(self, ax, repr_q, repr_k, marker='o', key=None):
-
-		
-		label = key.split('_')[-1] if key else ''
-		
-		ax.scatter(repr_q[:, 0], repr_q[:, 1], marker=marker, s=5, c=np.arange(repr_q.shape[0]), cmap=plt.get_cmap("Blues"), alpha=0.5, label=label)
-		ax.scatter(repr_k[:, 0], repr_k[:, 1], marker=marker, s=5, c=np.arange(repr_k.shape[0]), cmap=plt.get_cmap("Oranges"), alpha=0.5, label='next_'+label)
 
 	
 	@rank_zero_only
@@ -483,6 +498,9 @@ class LogPacMap(pl.Callback):
 
 		self.features_q = {}
 		self.features_k = {}
+		
+		self.trajectories 	= []
+		self.indexes 		= []
 
 class LogSimilarityMatrixCallback(pl.Callback):
 	"""

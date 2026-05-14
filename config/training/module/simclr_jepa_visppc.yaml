@@ -6,7 +6,7 @@ defaults:
   - projector@vis_predictor: small
   - projector@ppc_predictor: small
   - lr_scheduler: none
-  - cltt_loss_fn@loss: simclr_loss
+  - loss: simclr_loss
   - _self_
 
 _target_: babybotreprise.training.simclr_tt.LitVisPPC_SimCLR_JEPA
