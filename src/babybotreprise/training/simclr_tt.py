@@ -350,6 +350,58 @@ class MoCo_TT_Loss(_Contrastive_Loss):
 		self._dequeue_and_enqueue(x_k)
 
 		return self.criterion(logits, labels)
+
+class WrappedMSELoss(_Contrastive_Loss):
+	def __init__(self, batch_size):
+		super().__init__(-1, batch_size, 1, 1)
+
+	def forward(self, input, target):
+		return torch.nn.functional.mse_loss(input, target)
+
+class WeightedLossSum(nn.Module):
+	def __init__(self, losses=None, weights=[], **kwargs):
+		"""
+		:param losses: A list of nn.Module loss functions.
+		:param weights: A list of floats. If None, defaults to 1.0 for all.
+		"""
+		super().__init__()
+		if losses is not None:
+			self.losses = nn.ModuleList(losses)
+		else:
+			self.losses = nn.ModuleList([v for k, v in kwargs.items() if isinstance(v, nn.Module)])
+
+		if weights is None:
+			self.weights = [1.0] * len(self.losses)
+		else:
+			if len(weights) != len(self.losses):
+				raise ValueError("Length of weights must match length of losses.")
+			self.weights = weights
+
+	def forward(self, input, target):
+		"""
+		Calculates the weighted sum of all loss functions.
+		"""
+		total_loss = 0
+		for weight, loss_fn in zip(self.weights, self.losses):
+			total_loss += weight * loss_fn(input, target)
+		return total_loss
+
+	def __getattr__(self, name):
+		"""
+		Redirects attribute/method access to the underlying loss functions
+		if the attribute doesn't exist in the wrapper.
+		"""
+		try:
+			# First, try to get the attribute from the wrapper itself (standard behavior)
+			return super().__getattr__(name)
+		except AttributeError:
+			# Iterate through the loss functions to find the first one with the attribute
+			for loss in self.losses:
+				if hasattr(loss, name):
+					return getattr(loss, name)
+			
+			# If not found anywhere, raise the standard AttributeError
+			raise AttributeError(f"'{type(self).__name__}' or its sub-losses have no attribute '{name}'")
 	
 ###################################################################
 

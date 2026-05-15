@@ -3,7 +3,7 @@ defaults:
   - lr_scheduler: cosine_annealing
   - _self_
 
-_target_: babybotreprise.training.regressor.LitHandXposRegressor
+_target_: babybotreprise.training.regressor.LitRegressor
 
 run_id: null
 entity_name: marco-fedozzi

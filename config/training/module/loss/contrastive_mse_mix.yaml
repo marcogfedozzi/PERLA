@@ -1,0 +1,7 @@
+defaults:
+  - l2@mse_loss
+  - simclr_loss@contrastive_loss
+
+_target_: babybotreprise.training.simclr_tt.WeightedLossSum
+
+weights: [0.9, 0.1]

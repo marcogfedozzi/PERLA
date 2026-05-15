@@ -28,6 +28,7 @@ def main(cfg: DictConfig):
 
 	module: _LitAutoencoder = hydra.utils.instantiate(cfg.module)
 
+
 	# Init model lazy modules
 	if cfg.compile_model:
 		module.compile()

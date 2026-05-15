@@ -1,0 +1,2 @@
+_target_: babybotreprise.training.simclr_tt.WrappedMSELoss
+batch_size: ${datamodule.batch_size}

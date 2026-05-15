@@ -3,7 +3,7 @@ import torch
 from torch import nn
 
 import lightning.pytorch as pl
-from tensordict import TensorDict
+from tensordict import TensorDict, NestedKey
 from tensordict.nn import TensorDictModule, TensorDictSequential
 
 from babybotreprise.training.nets import VisionEncoder, VisionDecoder, ProprioEncoder, ProprioDecoder
@@ -15,7 +15,7 @@ import logging
 import os
 import hydra
 from functools import partial
-class LitHandXposRegressor(_LightningModule):
+class LitRegressor(_LightningModule):
 	def __init__(self, 
 				project_name: str, run_id: str, entity_name: str,
 				embedding_key: str | Tuple[str, str],
@@ -90,6 +90,8 @@ class LitHandXposRegressor(_LightningModule):
 
 		self.module = TensorDictSequential({"backbone": partial_backbone, "head": proj_heads})
 
+	def _make_module(self, embedding_key: NestedKey, backbone, heads)
+
 
 
 	def _compute_loss(self, x: TensorDict)  -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
@@ -103,7 +105,7 @@ class LitHandXposRegressor(_LightningModule):
 		
 		return loss, all_losses
 	
-class MaskedRegressor(LitHandXposRegressor):
+class MaskedRegressor(LitRegressor):
 	"""
 	Differently from other implementations, here the input batch (and the loss) is masked so that only
 	those observations in which the toy is visible are kept, to avoid trying to regress to values that would
