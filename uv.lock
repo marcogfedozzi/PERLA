@@ -180,7 +180,7 @@ wheels = [
 [[package]]
 name = "babybotreprise"
 version = "0.1.0.dev0"
-source = { virtual = "." }
+source = { editable = "." }
 dependencies = [
     { name = "hydra-core" },
     { name = "hydra-joblib-launcher" },
@@ -190,8 +190,6 @@ dependencies = [
     { name = "pacmap" },
     { name = "pyqt5" },
     { name = "scipy" },
-    { name = "seaborn" },
-    { name = "tabulate" },
     { name = "tensordict" },
     { name = "torch" },
     { name = "torchmetrics" },
@@ -203,6 +201,7 @@ dependencies = [
 [package.optional-dependencies]
 test = [
     { name = "seaborn" },
+    { name = "tabulate" },
 ]
 
 [package.metadata]
@@ -215,9 +214,8 @@ requires-dist = [
     { name = "pacmap", specifier = ">=0.8.0" },
     { name = "pyqt5", specifier = ">=5.15.11" },
     { name = "scipy", specifier = ">=1.16.3" },
-    { name = "seaborn", specifier = ">=0.13.2" },
     { name = "seaborn", marker = "extra == 'test'", specifier = ">=0.13.2" },
-    { name = "tabulate", specifier = ">=0.10.0" },
+    { name = "tabulate", marker = "extra == 'test'", specifier = ">=0.10.0" },
     { name = "tensordict", specifier = "==0.10" },
     { name = "torch", specifier = "==2.5.1" },
     { name = "torchmetrics", specifier = ">=1.8.2" },

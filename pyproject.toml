@@ -22,8 +22,6 @@ dependencies = [
     "pacmap>=0.8.0",
     "pyqt5>=5.15.11",
     "scipy>=1.16.3",
-    "seaborn>=0.13.2",
-    "tabulate>=0.10.0",
     "tensordict==0.10",
     "torch==2.5.1",
     "torchmetrics>=1.8.2",
@@ -32,23 +30,32 @@ dependencies = [
     "wandb[media]==0.23.0",
 ]
 
+[build-system]
+requires = ["uv_build>=0.11.15,<0.12"]
+build-backend = "uv_build"
+
 [project.optional-dependencies]
 test = [    
     "seaborn>=0.13.2",
+    "tabulate>=0.10.0",
 ]
 
 [project.urls]
 Homepage = "https://gitlab.iit.it/cognitiveInteraction/babybot-reprise"
 
 
-[tool.setuptools.packages.find]
+#[tool.setuptools.packages.find]
 # where = ["."]
 # include = ["src"]
-where = ["src"]
+#where = ["src"]
+
+[tool.uv.build-backend]
+module-name = "babybotreprise"
+module-root = "src"
 
 [tool.uv.workspace]
 members = [
-    "MIMo",
+    "MIMo"
 ]
 
 [tool.uv.sources]
