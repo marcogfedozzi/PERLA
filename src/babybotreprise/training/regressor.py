@@ -225,6 +225,65 @@ class Pos3DRegressor(MaskedRegressor):
 		self._vis_checker_param_name = "relative_target_vector"
 
 
+class Pos3DRegressor(Pos2DRegressor):
+
+	def __init__(self, 
+				project_name: str, run_id: str, entity_name: str,
+				embedding_key: str | Tuple[str, str],
+				load_path: str, 
+				heads: Dict[str, TensorDictModule],
+				optimizer: Type[torch.optim.Optimizer],
+				lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR], 
+				vis_checker_params: Dict = {},
+				mapping_key: str | Tuple[str, str] = "toy",
+				*args, **kwargs):
+
+		super().__init__(
+			project_name, run_id, entity_name,
+			embedding_key,
+			load_path, 
+			heads,
+			optimizer,
+			lr_scheduler,
+			vis_checker_params,
+			mapping_key 
+			*args, **kwargs
+		)
+
+		_pos3dk = list(self._pos3d_key)
+		_pos3dk[-1] = "eye-dist"
+
+		self._dist3d_key = tuple(_pos3dk)
+
+
+	
+	def forward(self, x: TensorDict) -> TensorDict:
+
+		# 0. update values for masking
+		self.vis_checker.target_pos = x[self._pos3d_key]
+		self.vis_checker.eye_pos    = x["eef", self.dominant_eye+"_eye", "xpos"]
+		self.vis_checker.eye_quat   = x["eef", self.dominant_eye+"_eye", "xquat"]
+
+		# 1. project 3d onto 2d plane
+		self.vis_checker.compute_plane_projection()
+		
+		# 2. compute mask
+		self.vis_checker.compute_mask()
+
+		# 2. get ouput
+		x = self.module(x)
+
+		# 3. set the (normalized) 2D position for each frame
+		x = x.set(self._dist3d_key, self.vis_checker.relative_target_vector)
+
+		# 4. set the mask
+		x = x.set("mask", self.vis_checker.mask)
+
+		self.vis_checker.reset()
+
+		return x
+
+
 class ToyVisibleClassifier(Pos2DRegressor):
 
 	def forward(self, x: TensorDict) -> TensorDict:
