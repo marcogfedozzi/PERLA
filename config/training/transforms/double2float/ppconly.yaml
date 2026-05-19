@@ -4,4 +4,3 @@ double_to_float_transform_qpos:
 
   in_keys:
     - ${tuple:"input",${module.ppc_key}}
-    - ${tuple:"target",${module.ppc_key}}

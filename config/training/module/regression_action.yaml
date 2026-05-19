@@ -1,0 +1,26 @@
+defaults:
+  - optimizer: adam
+  - lr_scheduler: none
+  - _self_
+
+_target_: babybotreprise.training.regressor.LitMultimodalRegressor
+_convert_: partial
+
+run_id: null
+entity_name: marco-fedozzi
+embedding_key: 
+  - ${tuple:embedding,hvq}
+  - ${tuple:embedding,hpq}
+
+dominant_eye: left
+
+heads:
+  target_head:
+    _target_: tensordict.nn.TensorDictModule
+    in_keys: ${tuple:embedding,hq}
+    out_keys: ${tuple:output,action}
+    module:
+      _target_: torchrl.modules.MLP
+      depth: 0 # linear
+      out_features: 44 # actuated joints
+

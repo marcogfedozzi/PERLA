@@ -1,0 +1,23 @@
+defaults:
+  - todevice
+  # Observation unpacking
+  - extract_proprio/v1_all@_here_
+
+  # Renaming
+  - rename/vistargets@_here_
+  - rename/visonly@_here_
+  - rename/ppconly@_here_
+  - rename/action@_here_
+
+  # Augmentations
+  - imgaug/totensorimage@_here_
+
+  # Conversion to Float
+  - double2float/visonly@_here_
+  - double2float/ppconly@_here_
+  - double2float/action@_here_
+
+  # Selection
+  - select/action@_here_
+
+  - _self_

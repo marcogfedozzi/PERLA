@@ -1,0 +1,6 @@
+double_to_float_transform_qpos:
+  _target_: torchrl.envs.transforms.DoubleToFloat
+  _convert_: partial
+
+  in_keys:
+    - ${tuple:"target",${module.ppc_key}}

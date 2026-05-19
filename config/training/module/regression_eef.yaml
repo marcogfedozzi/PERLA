@@ -9,7 +9,7 @@ _target_: babybotreprise.training.regressor.LitRegressor
 run_id: null
 project_name: ppcvis-cart-512-aug2
 entity_name: marco-fedozzi
-embedding_key: ${tuple:embedding,h}
+embedding_key: ${tuple:embedding,hq}
 
 heads:
   eef_left_hand:
