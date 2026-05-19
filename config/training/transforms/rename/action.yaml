@@ -1,0 +1,8 @@
+rename_transform_action:
+  _target_: torchrl.envs.transforms.RenameTransform
+  _convert_: partial
+
+  in_keys: 
+  - "action"
+  out_keys: 
+    - ${tuple:"input","action"}

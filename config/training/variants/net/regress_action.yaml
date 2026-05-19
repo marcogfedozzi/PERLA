@@ -1,0 +1,6 @@
+# @package _global_
+
+defaults:
+  - /module: regression_action
+  - /transforms: action
+  - /callbacks: regression

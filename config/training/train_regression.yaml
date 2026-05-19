@@ -25,7 +25,6 @@ datamodule:
 module:
   run_id: 7auk7f28
   project_name: simclr_tt_mono
-  embedding_key: ${tuple:embedding,hq}
   load_path: ${hydra:runtime.cwd}/models/${module.project_name}/${module.run_id}/checkpoints/ 
   ppc_key: qpos
 

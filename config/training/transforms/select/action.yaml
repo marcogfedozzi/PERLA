@@ -1,0 +1,8 @@
+select_transform:
+  _target_: torchrl.envs.transforms.SelectTransform
+  _convert_: partial
+
+  _args_:
+    - ${tuple:"input",eye_${module.dominant_eye}}
+    - ${tuple:"input",${module.ppc_key}}
+    - ${tuple:"input","action"}

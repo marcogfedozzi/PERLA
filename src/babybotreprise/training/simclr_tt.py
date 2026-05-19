@@ -1464,10 +1464,15 @@ class LitVisPPC_SimCLR_JEPA(_Lit_SimCLR_TT_Twin):
 	
 	@property
 	def module(self):
-		return TensorDictModule({
-			"encoder": self.q_net,
-			"predictor": self.f_net
-		})
+		return TensorDictSequential(
+			self.q_net, 
+			self.f_net
+		)
+		#return TensorDictSequential({
+		#		"encoder": self.q_net,
+		#		"predictor": self.f_net
+		#	})
+
 	
 
 ################ 

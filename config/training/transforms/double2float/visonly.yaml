@@ -5,5 +5,3 @@ double_to_float_transform_vision:
   in_keys:
     - ${tuple:"input","eye_left"}
     - ${tuple:"input","eye_right"}
-    - ${tuple:"target","eye_left"}
-    - ${tuple:"target","eye_right"}

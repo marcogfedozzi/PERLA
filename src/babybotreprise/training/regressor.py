@@ -28,7 +28,7 @@ class LitRegressor(_LightningModule):
 		
 		super().__init__(optimizer=optimizer, lr_scheduler=lr_scheduler)
 
-		self.save_hyperparameters(ignore=["autoencoder", "heads"])
+		self.save_hyperparameters(ignore=["heads"])
 
 		cfg = get_wandb_config(project_name, entity_name, run_id)
 
@@ -63,18 +63,21 @@ class LitRegressor(_LightningModule):
 
 		self.target_keys = [] # used to compute loss
 
+		self.head_in_keys = []
+
 
 		for n, h in heads.items():
 			out_keys = h.out_keys
-			in_keys = []
+			tgt_keys = []
 			for ok in out_keys:
-				_ik = list(ok)
-				_ik[0] = "input"
-				in_keys.append(tuple(_ik))
+				_tk = list(ok)
+				_tk[0] = "input"
+				tgt_keys.append(tuple(_tk))
 			
+			self.head_in_keys += h.in_keys
 			
 			self.out_keys += out_keys
-			self.target_keys += in_keys
+			self.target_keys += tgt_keys
 
 		# NOTE: while I could simply use the autoencoder as a module,
 		# and just specify the correct in_keys for the head,
@@ -82,16 +85,18 @@ class LitRegressor(_LightningModule):
 		# which is not necessary and would be inefficient.
 		# Instead here only the modules up until the hidden space are used.
 
+		self.module = self._make_module(embedding_key, backbone, heads)
+
+	def _make_module(self, embedding_key: NestedKey, backbone: TensorDictModule, heads: TensorDictModule) -> TensorDictSequential:
+
 		embedding_key = tuple(embedding_key) if not isinstance(embedding_key, tuple) else embedding_key
+
 
 		partial_backbone: TensorDictSequential = backbone.module.select_subsequence(out_keys=[embedding_key,])
 
 		proj_heads = TensorDictSequential(OrderedDict(heads))
 
-		self.module = TensorDictSequential({"backbone": partial_backbone, "head": proj_heads})
-
-	def _make_module(self, embedding_key: NestedKey, backbone, heads)
-
+		return TensorDictSequential({"backbone": partial_backbone, "head": proj_heads})
 
 
 	def _compute_loss(self, x: TensorDict)  -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
@@ -328,3 +333,34 @@ class ToyVisibleClassifier(Pos2DRegressor):
 		loss = nn.functional.binary_cross_entropy_with_logits(out_mask, tgt_mask, pos_weight=class_weight)
 		
 		return loss, all_losses
+	
+class LitMultimodalRegressor(LitRegressor):
+
+	def _make_module(self, embedding_key:  List[NestedKey], backbone: TensorDictModule, heads: TensorDictModule) -> TensorDictSequential:
+		"""Differently from `LitRegressor`, here embedding_key is a List of NestedKey.
+
+		The multimodality means that the input to the regressor net will be a concatenation of the embedding_keys (simple but effective).
+		"""
+
+		if not isinstance(embedding_key, list):
+			raise TypeError(f"Expected embedding_key to be a list of NestedKey, got {type(embedding_key).__name__} instead")
+		
+		clean_ek = []
+		for ek in embedding_key:
+			clean_ek.append(tuple(ek) if not isinstance(ek, tuple) else ek)
+		
+		partial_backbone: TensorDictSequential = backbone.module.select_subsequence(out_keys=clean_ek)
+
+		_heads = OrderedDict()
+		_heads.update({
+			"multimodal_concat": TensorDictModule(
+				lambda vis, ppc : torch.cat((vis, ppc), 1), 
+				in_keys=clean_ek,
+				out_keys=self.head_in_keys)
+		})
+		_heads.update(OrderedDict(heads))
+
+		proj_heads = TensorDictSequential(_heads)
+
+		return TensorDictSequential({"backbone": partial_backbone, "head": proj_heads})
+
