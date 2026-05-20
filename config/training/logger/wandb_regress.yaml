@@ -1,0 +1,6 @@
+defaults:
+ - wandb
+
+project: regress-${module.project_name}
+name: ${module.run_id}
+log_model: false

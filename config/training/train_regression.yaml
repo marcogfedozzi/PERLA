@@ -1,22 +1,18 @@
 defaults:
   - default
   - _self_
-  - override variants: default # specified to be called in wandb sweep
-  - override variants/vision: cartesian # specified to be called in wandb sweep
-  - override variants/net: regress_eef
+  - override logger: wandb_regress
   - override datamodule/scene_params/weights: attn
   - override module/optimizer: adamw
   - override module/lr_scheduler: none
   - override hydra/launcher: joblib
+  - override variants: default # specified to be called in wandb sweep
+  - override variants/vision: cartesian # specified to be called in wandb sweep
+  - override variants/net: regress_eef
 
 activation_fn:
   _target_: torch.nn.ReLU
   _partial_: True
-
-logger:
-  project: regress-${module.project_name}
-  name: ${module.run_id}
-  log_model: false
 
 datamodule:
   shuffle_val_scenes: false
@@ -31,9 +27,9 @@ module:
 
 trainer:
   default_root_dir: ${hydra:runtime.cwd}/rgr_models/
-  #fast_dev_run: 100
-  min_epochs: 100
-  max_epochs: 300
+  # fast_dev_run: 100
+  # min_epochs: 100
+  # max_epochs: 300
   
 hydra:
   #sweeper:

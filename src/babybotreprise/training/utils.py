@@ -164,6 +164,32 @@ def find_checkpoint(path):
 
 	return os.path.join(fullpath, ckptname)
 
+
+def replace_cfg_targetpath(cfg: Dict | DictConfig, key: str, old_subpath: str, new_subpath: str) -> None:
+	"""Function to modify inplace the path of a _target_ instance in a Dict (coming from a DictConfig)
+	
+	Useful especially due to conflicts emerging when reloading past code configurations
+	that may not anymore be compatible with the current code structure due to a library refactor.
+	"""
+
+	key_list = key.split('.')
+
+	subcfg = cfg
+
+	for k in key_list:
+		subcfg = subcfg[k]
+
+	tgt_k = "_target_"
+
+	old_value: str = subcfg.get(tgt_k, None)
+
+	if old_value is None:
+		raise ValueError(f"No {tgt_k} value for {key} found in the supplied config file.")
+
+	new_value = old_value.replace(old_subpath, new_subpath)
+
+	subcfg[tgt_k] = new_value
+
 # --- Point in View check --- #
 
 def batch_wxyz_to_rot_mat(q):
@@ -483,7 +509,7 @@ class _LightningModule(pl.LightningModule):
 		_maybe_optim(loss)
 		self._log_loss(loss, loss_dict, stage)
 
-		return self._step_return(loss, batch)
+		return self._step_return(loss, loss_dict, batch)
 	
 	def _optim(self, loss: torch.Tensor):
 
@@ -496,8 +522,8 @@ class _LightningModule(pl.LightningModule):
 		sync_dist = True
 		
 		self.log(f'{stage}_loss/loss', loss, sync_dist=sync_dist)
-		for out_k, l in loss_dict.items():
-			self.log(f'{stage}_loss/{out_k if isinstance(out_k, str) else "/".join(out_k)}', l, sync_dist=sync_dist)
+		#for out_k, l in loss_dict.items():
+		#	self.log(f'{stage}_loss/{out_k if isinstance(out_k, str) else "/".join(out_k)}', l, sync_dist=sync_dist)
 
 
 	def configure_optimizers(self):
@@ -528,5 +554,24 @@ class _LightningModule(pl.LightningModule):
 		logging.warning("Using non implemented _compute_loss method")
 		return torch.empty((0)), {}
 
-	def _step_return(self, loss: torch.Tensor, batch: TensorDict) -> Dict[str, torch.Tensor]:
+	def _step_return(self, loss: torch.Tensor, loss_dict: TensorDict, batch: TensorDict) -> Dict[str, torch.Tensor]:
 		return {"loss": loss}
+	
+@torch.no_grad()
+def concat_all_gather(tensor):
+	"""
+	Performs all_gather operation on the provided tensors.
+	*** Warning ***: torch.distributed.all_gather has no gradient.
+	"""
+	if not torch.distributed.is_available() or not torch.distributed.is_initialized():
+		return tensor
+
+	world_size = torch.distributed.get_world_size()
+	if world_size == 1:
+		return tensor
+	
+	tensors_gather = [torch.empty_like(tensor) for _ in range(world_size)]
+
+	torch.distributed.all_gather(tensors_gather, tensor, async_op=False)
+
+	return torch.cat(tensors_gather, dim=0)

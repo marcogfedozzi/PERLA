@@ -4,3 +4,8 @@ defaults:
   - /module: regression_action
   - /transforms: action
   - /callbacks: regression
+
+  - /module/projector@heads.target_head.module: small
+
+logger:
+  project: regress-simclr-action

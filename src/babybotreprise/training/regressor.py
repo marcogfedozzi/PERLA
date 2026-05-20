@@ -6,15 +6,20 @@ import lightning.pytorch as pl
 from tensordict import TensorDict, NestedKey
 from tensordict.nn import TensorDictModule, TensorDictSequential
 
-from babybotreprise.training.nets import VisionEncoder, VisionDecoder, ProprioEncoder, ProprioDecoder
-from babybotreprise.training.utils import get_wandb_config, _LightningModule, ObjectVisibleChecker, find_checkpoint
-from babybotreprise.training.autoencoder import _LitPVAutoencoder
+from babybotreprise.training.utils import (
+	_LightningModule, ObjectVisibleChecker, 
+    get_wandb_config, replace_cfg_targetpath, 
+	find_checkpoint,
+)
 
 from typing import Type, List, Dict, Tuple, OrderedDict
 import logging
 import os
 import hydra
 from functools import partial
+from omegaconf import DictConfig
+
+
 class LitRegressor(_LightningModule):
 	def __init__(self, 
 				project_name: str, run_id: str, entity_name: str,
@@ -24,6 +29,7 @@ class LitRegressor(_LightningModule):
 				optimizer: Type[torch.optim.Optimizer],
 				lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR], 
 				train_backbone: bool = False,
+				loss_reduction: str = "mean",
 				*args, **kwargs):
 		
 		super().__init__(optimizer=optimizer, lr_scheduler=lr_scheduler)
@@ -31,6 +37,9 @@ class LitRegressor(_LightningModule):
 		self.save_hyperparameters(ignore=["heads"])
 
 		cfg = get_wandb_config(project_name, entity_name, run_id)
+
+		# TAPULLO
+		replace_cfg_targetpath(cfg, key="module.loss", old_subpath="simclr_tt", new_subpath="losses")
 
 		backbone: pl.LightningModule = hydra.utils.instantiate(cfg["module"])
 
@@ -64,6 +73,16 @@ class LitRegressor(_LightningModule):
 		self.target_keys = [] # used to compute loss
 
 		self.head_in_keys = []
+
+		"""
+		if loss_reduction in ("mean", "sum", "none"):
+			self.loss_reduction = loss_reduction
+			self.reduce_loss_fn = lambda loss: loss
+		
+		elif loss_reduction == "batch":
+			self.loss_reduction = "none"
+			self.reduce_loss_fn = lambda loss: torch.mean(loss, dim=0)
+		"""
 
 
 		for n, h in heads.items():
@@ -104,11 +123,20 @@ class LitRegressor(_LightningModule):
 		loss = 0
 		all_losses = {}
 		for tgt_k, out_k in zip(self.target_keys, self.out_keys):
-			_l = nn.functional.mse_loss(x[out_k], x[tgt_k])
-			loss +=  _l / len(self.out_keys)
-			all_losses[out_k] = _l.detach()
+			unreduced_l = nn.functional.mse_loss(x[out_k], x[tgt_k], reduction="none")
+
+			loss +=  unreduced_l.mean() / len(self.out_keys)
+			all_losses["loss_"+'_'.join(out_k)] = unreduced_l.mean(dim=0).detach()
 		
 		return loss, all_losses
+	
+
+	def _step_return(self, loss: torch.Tensor, loss_dict: TensorDict | Dict[str, torch.Tensor], batch: TensorDict) -> Dict[str, torch.Tensor]:
+		d = {}
+		d.update({"loss": loss})
+		d.update(loss_dict)
+
+		return d
 	
 class MaskedRegressor(LitRegressor):
 	"""

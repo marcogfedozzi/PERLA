@@ -1,4 +1,4 @@
-_target_: babybotreprise.training.simclr_tt.MoCo_TT_Loss
+_target_: babybotreprise.training.losses.MoCo_TT_Loss
 embedding_size: ${module.projector.out_features}
 temperature: 0.07
 queue_size: 4096

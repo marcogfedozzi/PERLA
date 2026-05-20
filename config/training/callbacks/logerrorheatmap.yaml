@@ -1,0 +1,3 @@
+log_errorheatmap_callback:
+  _target_: babybotreprise.training.callbacks.LogErrorHeatmap
+  every_n_epochs: 1

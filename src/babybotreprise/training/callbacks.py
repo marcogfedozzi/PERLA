@@ -17,6 +17,8 @@ from PIL import Image, ImageDraw, ImageFont
 import torch.nn.functional as F
 import torchmetrics
 from torchmetrics.classification import BinaryConfusionMatrix, BinaryPrecisionRecallCurve
+import seaborn as sns
+from collections import defaultdict
 
 
 class LogGeneratedVideoCallback(pl.Callback):
@@ -860,6 +862,7 @@ class LogClassifiedVisibilityCallback(pl.Callback):
 			step=trainer.global_step
 		)
 
+		plt.close(fig)
 class LogModel(pl.Callback):
 	"""Start watching the module only after its setup."""
 
@@ -906,10 +909,10 @@ class EvalMultiModality(pl.Callback):
 		with torch.no_grad():
 			# Multmodal symilarity
 			similarities["Base-Vis"] = F.cosine_similarity(self._batch["embedding", "zvsq"], 
-                                       self._batch["embedding", "zvk"], dim=-1).mean().item()
+									   self._batch["embedding", "zvk"], dim=-1).mean().item()
 			
 			similarities["Base-PPC"] = F.cosine_similarity(self._batch["embedding", "zpsq"], 
-                                       self._batch["embedding", "zpk"], dim=-1).mean().item()
+									   self._batch["embedding", "zpk"], dim=-1).mean().item()
 
 		
 			# No-Proprioception similarity
@@ -924,10 +927,10 @@ class EvalMultiModality(pl.Callback):
 			noppc_batch = pl_module(noppc_batch)
 	
 			similarities["NoPPC-Vis"] = similarities["Base-Vis"] - F.cosine_similarity(noppc_batch["embedding", "zvsq"], 
-                                       self._batch["embedding", "zvk"], dim=-1).mean().item()
+									   self._batch["embedding", "zvk"], dim=-1).mean().item()
 			
 			similarities["NoPPC-PPC"] = similarities["Base-PPC"] - F.cosine_similarity(noppc_batch["embedding", "zpsq"], 
-                                       self._batch["embedding", "zpk"], dim=-1).mean().item()
+									   self._batch["embedding", "zpk"], dim=-1).mean().item()
 
 			handle_ppc.remove()
 			
@@ -943,11 +946,88 @@ class EvalMultiModality(pl.Callback):
 			novis_batch = pl_module(novis_batch)
 	
 			similarities["NoVis-Vis"] = similarities["Base-Vis"] - F.cosine_similarity(novis_batch["embedding", "zvsq"], 
-                                       self._batch["embedding", "zvk"], dim=-1).mean().item()
+									   self._batch["embedding", "zvk"], dim=-1).mean().item()
 			
 			similarities["NoVis-PPC"] = similarities["Base-PPC"] - F.cosine_similarity(novis_batch["embedding", "zpsq"], 
-                                       self._batch["embedding", "zpk"], dim=-1).mean().item()
+									   self._batch["embedding", "zpk"], dim=-1).mean().item()
 
 			handle_vis.remove()
 		
 		trainer.logger.log_metrics(similarities, trainer.global_step)
+
+
+class LogErrorHeatmap(pl.Callback):
+
+	def __init__(self, every_n_epochs=1):
+
+		self.every_n_epochs = every_n_epochs
+		self._last_logged_epoch = 0
+
+		self.avg_output = {}
+
+		self.history_output = defaultdict(list)
+
+	
+	@rank_zero_only
+	def on_validation_batch_end(self, trainer, pl_module, outputs: TensorDict, batch: TensorDict, batch_idx, dataloader_idx = 0):
+		# update the average value for each
+		for k, v in outputs.items():
+			if v.ndim > 0: # loss is not avgd across channel
+				v = v.detach().cpu()
+
+				if batch_idx == 0: # initialize
+					self.avg_output[k] = v
+				else: # update
+					self.avg_output[k] = ( v + self.avg_output[k] * batch_idx ) / (batch_idx + 1)
+
+	@rank_zero_only
+	def on_validation_epoch_start(self, trainer, pl_module):
+		self.avg_output = {}
+
+	@rank_zero_only
+	def on_validation_epoch_end(self, trainer, pl_module):
+		
+		if trainer.current_epoch - self._last_logged_epoch < self.every_n_epochs:
+			return
+
+		self._last_logged_epoch = trainer.current_epoch
+
+		for outkey, out in self.avg_output.items():
+
+			self.history_output[outkey].append(out.numpy())
+
+
+	@rank_zero_only
+	#def on_validation_end(self, trainer, pl_module):
+	def on_fit_end(self, trainer, pl_module):
+		
+		for outkey, out in self.avg_output.items():
+
+			heatmap_data = np.atleast_2d(np.array(self.history_output[outkey]))
+
+			fig, ax = plt.subplots(figsize=(12, 8))
+			sns.heatmap(
+				heatmap_data.T, 
+				cmap="viridis", 
+				ax=ax,
+				xticklabels=True, # Shows epoch markers
+				yticklabels=5,     # Labels every 5th joint to keep it clean
+				vmin=0, vmax=5
+			)
+			ax.set_title("Reconstruction Error Evolution")
+			ax.set_ylabel("Index")
+			ax.set_xlabel("Validation Epoch")
+			fig.canvas.draw()
+			
+			trainer.logger.log_image(
+				f"val/reconstruction_error/{outkey}", 
+				[PIL.Image.frombytes(
+					'RGBA', 
+					fig.canvas.get_width_height(),
+					fig.canvas.buffer_rgba()),
+				], 
+				step=trainer.global_step # only keep the last one and override older ones
+			)
+
+			plt.close(fig)
+			

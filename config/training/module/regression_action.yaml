@@ -1,6 +1,7 @@
 defaults:
   - optimizer: adam
   - lr_scheduler: none
+  - projector@heads.target_head.module: linear
   - _self_
 
 _target_: babybotreprise.training.regressor.LitMultimodalRegressor
@@ -13,6 +14,7 @@ embedding_key:
   - ${tuple:embedding,hpq}
 
 dominant_eye: left
+train_backbone: false
 
 heads:
   target_head:
@@ -20,7 +22,8 @@ heads:
     in_keys: ${tuple:embedding,hq}
     out_keys: ${tuple:output,action}
     module:
-      _target_: torchrl.modules.MLP
-      depth: 0 # linear
+      #_target_: torchrl.modules.MLP
+      #depth: 0 # linear
+      in_features: null
       out_features: 44 # actuated joints
 

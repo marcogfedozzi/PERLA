@@ -3,6 +3,7 @@ defaults:
   - lr_monitor
   - checkpoint
   - progressbar
-  - logstats
-  - logmodel
+  #- logstats
+  #- logmodel
+  - logerrorheatmap
   - _self_
