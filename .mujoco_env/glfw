@@ -1,0 +1,2 @@
+MUJOCO_GL=glfw
+PYOPENGL_PLATFORM=glfw
