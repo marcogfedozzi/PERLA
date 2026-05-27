@@ -7,7 +7,7 @@ from numpy.typing import NDArray
 import cv2 as cv
 from functools import partial
 import matplotlib.pyplot as plt
-from typing import Dict, Tuple, List, Optional
+from typing import Dict, Tuple, List, Optional, Callable
 from lightning.pytorch.utilities import rank_zero_only
 import PIL
 from babybotreprise.training.utils import _LightningModule
@@ -956,33 +956,33 @@ class EvalMultiModality(pl.Callback):
 		trainer.logger.log_metrics(similarities, trainer.global_step)
 
 
-class LogErrorHeatmap(pl.Callback):
+class _LogHeatmap(pl.Callback):
 
-	def __init__(self, every_n_epochs=1):
+	def __init__(self, every_n_epochs=1, channel_names: List[str] = [], vmin=None, vmax=None):
 
 		self.every_n_epochs = every_n_epochs
 		self._last_logged_epoch = 0
 
-		self.avg_output = {}
+		self.avg_metric = {}
 
 		self.history_output = defaultdict(list)
 
-	
+		self.yticklabels = channel_names or 5 # only use ticks if no list is provided
+
+		self.plot_title = None
+
+		self.log_prefix = "heatmap"
+
+		self.vmin = vmin
+		self.vmax = vmax
+
 	@rank_zero_only
 	def on_validation_batch_end(self, trainer, pl_module, outputs: TensorDict, batch: TensorDict, batch_idx, dataloader_idx = 0):
-		# update the average value for each
-		for k, v in outputs.items():
-			if v.ndim > 0: # loss is not avgd across channel
-				v = v.detach().cpu()
-
-				if batch_idx == 0: # initialize
-					self.avg_output[k] = v
-				else: # update
-					self.avg_output[k] = ( v + self.avg_output[k] * batch_idx ) / (batch_idx + 1)
-
+		raise NotImplementedError()
+	
 	@rank_zero_only
 	def on_validation_epoch_start(self, trainer, pl_module):
-		self.avg_output = {}
+		self.avg_metric = {}
 
 	@rank_zero_only
 	def on_validation_epoch_end(self, trainer, pl_module):
@@ -992,7 +992,7 @@ class LogErrorHeatmap(pl.Callback):
 
 		self._last_logged_epoch = trainer.current_epoch
 
-		for outkey, out in self.avg_output.items():
+		for outkey, out in self.avg_metric.items():
 
 			self.history_output[outkey].append(out.numpy())
 
@@ -1001,33 +1001,124 @@ class LogErrorHeatmap(pl.Callback):
 	#def on_validation_end(self, trainer, pl_module):
 	def on_fit_end(self, trainer, pl_module):
 		
-		for outkey, out in self.avg_output.items():
-
-			heatmap_data = np.atleast_2d(np.array(self.history_output[outkey]))
-
-			fig, ax = plt.subplots(figsize=(12, 8))
-			sns.heatmap(
-				heatmap_data.T, 
-				cmap="viridis", 
-				ax=ax,
-				xticklabels=True, # Shows epoch markers
-				yticklabels=5,     # Labels every 5th joint to keep it clean
-				vmin=0, vmax=5
-			)
-			ax.set_title("Reconstruction Error Evolution")
-			ax.set_ylabel("Index")
-			ax.set_xlabel("Validation Epoch")
-			fig.canvas.draw()
+		for outkey, out in self.avg_metric.items():
+			self.log_history(trainer, self.history_output[outkey], outkey)
 			
-			trainer.logger.log_image(
-				f"val/reconstruction_error/{outkey}", 
-				[PIL.Image.frombytes(
-					'RGBA', 
-					fig.canvas.get_width_height(),
-					fig.canvas.buffer_rgba()),
-				], 
-				step=trainer.global_step # only keep the last one and override older ones
-			)
 
-			plt.close(fig)
-			
+
+	def log_history(self, trainer, history, logname):
+		heatmap_data = np.atleast_2d(np.array(history))
+
+		fig, ax = plt.subplots(figsize=(12, 8))
+
+		sns.heatmap(
+			heatmap_data.T, 
+			cmap="viridis", 
+			ax=ax,
+			xticklabels=True, # Shows epoch markers
+			yticklabels=self.yticklabels,     # Labels every 5th joint to keep it clean
+			vmin=self.vmin, vmax=self.vmax
+		)
+		ax.set_title(self.plot_title)
+		ax.set_ylabel("Index")
+		ax.set_xlabel("Validation Epoch")
+		fig.canvas.draw()
+		
+		trainer.logger.log_image(
+			f"val/{self.log_prefix}/{logname}",
+			[PIL.Image.frombytes(
+				'RGBA', 
+				fig.canvas.get_width_height(),
+				fig.canvas.buffer_rgba()),
+			], 
+			step=trainer.global_step # only keep the last one and override older ones
+		)
+
+		plt.close(fig)
+
+
+class LogErrorHeatmap(_LogHeatmap):
+
+	def __init__(self, every_n_epochs=1, channel_names: List[str] = [], vmin=None, vmax=None):
+
+		super().__init__(every_n_epochs, channel_names, vmin=vmin, vmax=vmax)
+
+		self.plot_title = "Reconstruction Error Evolution"
+
+		self.log_prefix = "reconstruction_error"
+
+	@rank_zero_only
+	def on_validation_batch_end(self, trainer, pl_module, outputs: TensorDict, batch: TensorDict, batch_idx, dataloader_idx = 0):
+		# update the average value for each
+		for k, v in outputs.items():
+			if v.ndim > 0: # loss is not avgd across channel
+				v = v.detach().cpu()
+
+				if batch_idx == 0: # initialize
+					self.avg_metric[k] = v
+				else: # update
+					self.avg_metric[k] = ( v + self.avg_metric[k] * batch_idx ) / (batch_idx + 1)
+
+
+class LogTargetHeatmap(_LogHeatmap):
+	_AGGREGATION_MAP = {
+		"mean": torch.mean,
+		"std": torch.std,
+		"abs": torch.norm,
+		"range": lambda td, dims: torch.amax(td, dims) - torch.amin(td, dims),
+	}
+
+	def __init__(self, target_name: str, aggregation_operation: Callable, every_n_epochs=1, channel_names: List[str] = [], vmin=None, vmax=None):
+
+		super().__init__(every_n_epochs, channel_names, vmin=vmin, vmax=vmax)
+
+		self.plot_name = target_name if isinstance(target_name, str) else ' '.join(target_name)
+
+
+		self.plot_title = f"{self.plot_name.title()} Evolution"
+		self.log_prefix = "target_"+aggregation_operation
+
+		self.avg_metric: 		List[torch.Tensor] = []
+		self.history_output: 	List[torch.Tensor] = []
+
+		self.tgt_n = target_name
+		self.func = self._AGGREGATION_MAP[aggregation_operation]
+
+	@rank_zero_only
+	def on_validation_batch_end(self, trainer, pl_module, outputs: TensorDict, batch: TensorDict, batch_idx, dataloader_idx = 0):
+		# update the average value for each
+
+		self.avg_metric.append(batch[self.tgt_n].detach().cpu())
+
+	@rank_zero_only
+	def on_validation_epoch_start(self, trainer, pl_module):
+		self.avg_metric = []
+
+	@rank_zero_only
+	def on_validation_epoch_end(self, trainer, pl_module):
+		
+		if trainer.current_epoch - self._last_logged_epoch < self.every_n_epochs:
+			return
+
+		self._last_logged_epoch = trainer.current_epoch
+
+		# NOTE: we need to aggregate, with func, over all dimensions except for the channel one
+		# since we do not have a time dimension here, the channel dimension will always be 1 [N,C(,H,W)]
+		# H, W (or anything else) are optional and only present if the value has spatial or temporal dimensions
+		# (e.g. images)
+
+		tensor_metric = torch.cat(self.avg_metric)
+
+		dims = list(range(0, tensor_metric.ndim))
+		dims.pop(1) # aggregate along all dimensions except for channel
+
+		aggregated_metric: torch.Tensor = self.func(tensor_metric, dim=dims)
+		
+		self.history_output.append(aggregated_metric.numpy())
+	
+	
+	@rank_zero_only
+	#def on_validation_end(self, trainer, pl_module):
+	def on_fit_end(self, trainer, pl_module):
+		logname = self.tgt_n if isinstance(self.tgt_n, str) else '_'.join(self.tgt_n)
+		self.log_history(trainer, self.history_output, logname)

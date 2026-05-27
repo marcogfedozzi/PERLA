@@ -40,6 +40,10 @@ class LitRegressor(_LightningModule):
 
 		# TAPULLO
 		replace_cfg_targetpath(cfg, key="module.loss", old_subpath="simclr_tt", new_subpath="losses")
+		try:
+			replace_cfg_targetpath(cfg, key="module.loss.contrastive_loss", old_subpath="simclr_tt", new_subpath="losses")
+		except ValueError:
+			pass
 
 		backbone: pl.LightningModule = hydra.utils.instantiate(cfg["module"])
 

@@ -6,4 +6,6 @@ defaults:
   #- logstats
   #- logmodel
   - logerrorheatmap
+  - logtargetheatmap
   - _self_
+

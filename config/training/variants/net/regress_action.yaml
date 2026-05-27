@@ -9,3 +9,66 @@ defaults:
 
 logger:
   project: regress-simclr-action
+
+callbacks:
+  log_errorheatmap_callback:
+    channel_names:
+      - hip_bend
+      - hip_twist
+      - hip_lean
+      - head_swivel
+      - head_tilt
+      - head_tilt_side
+      - l_eye_hor
+      - l_eye_vert
+      - l_eye_tors
+      - r_eye_hor
+      - r_eye_vert
+      - r_eye_tors
+      - r_shoulder_hor
+      - r_shoulder_abd
+      - r_shoulder_int
+      - r_elbow
+      - r_wrist_rot
+      - r_wrist_flex
+      - r_wrist_ulnar
+      - r_fingers
+      - l_shoulder_hor
+      - l_shoulder_abd
+      - l_shoulder_int
+      - l_elbow
+      - l_wrist_rot
+      - l_wrist_flex
+      - l_wrist_ulnar
+      - l_fingers
+      - r_hip_flex
+      - r_hip_abd
+      - r_hip_rot
+      - r_knee
+      - r_foot_flex
+      - r_foot_inv
+      - r_foot_rot
+      - r_toes
+      - l_hip_flex
+      - l_hip_abd
+      - l_hip_rot
+      - l_knee
+      - l_foot_flex
+      - l_foot_inv
+      - l_foot_rot
+      - l_toes
+
+  log_targetheatmap_callback:
+    channel_names: ${callbacks.log_errorheatmap_callback.channel_names}
+    target_name: ${tuple:output,action}
+    vmin: 0 
+    vmax: 2
+
+  # Unclean but effective, can't think of a smarter way to do this at the moment
+  log_inputheatmap_callback:
+    _target_: ${callbacks.log_targetheatmap_callback._target_}
+    every_n_epochs: ${callbacks.log_targetheatmap_callback.every_n_epochs}
+    target_name: ${tuple:input,action}
+    aggregation_operation: ${callbacks.log_targetheatmap_callback.aggregation_operation}
+    vmin: ${callbacks.log_targetheatmap_callback.vmin}
+    vmax: ${callbacks.log_targetheatmap_callback.vmax}

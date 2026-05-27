@@ -1,0 +1,8 @@
+log_targetheatmap_callback:
+  _target_: babybotreprise.training.callbacks.LogTargetHeatmap
+  every_n_epochs: 1
+
+  target_name: ${tuple:input,action}
+  aggregation_operation: std
+  vmin: null
+  vmax: null
