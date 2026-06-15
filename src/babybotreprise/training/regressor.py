@@ -29,7 +29,6 @@ class LitRegressor(_LightningModule):
 				optimizer: Type[torch.optim.Optimizer],
 				lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR], 
 				train_backbone: bool = False,
-				loss_reduction: str = "mean",
 				*args, **kwargs):
 		
 		super().__init__(optimizer=optimizer, lr_scheduler=lr_scheduler)
@@ -42,7 +41,7 @@ class LitRegressor(_LightningModule):
 		replace_cfg_targetpath(cfg, key="module.loss", old_subpath="simclr_tt", new_subpath="losses")
 		try:
 			replace_cfg_targetpath(cfg, key="module.loss.contrastive_loss", old_subpath="simclr_tt", new_subpath="losses")
-		except ValueError:
+		except KeyError:
 			pass
 
 		backbone: pl.LightningModule = hydra.utils.instantiate(cfg["module"])
@@ -62,6 +61,7 @@ class LitRegressor(_LightningModule):
 				logging.warning("Error encountered when loading the state dict: "+str(e)+"\nRetrying loading with weights_only=False...")
 				sd = torch.load(ckpt_path, weights_only=False)
 
+			# DEBUG
 			backbone.load_state_dict(sd['state_dict'])
 		
 		if not train_backbone:
@@ -77,17 +77,6 @@ class LitRegressor(_LightningModule):
 		self.target_keys = [] # used to compute loss
 
 		self.head_in_keys = []
-
-		"""
-		if loss_reduction in ("mean", "sum", "none"):
-			self.loss_reduction = loss_reduction
-			self.reduce_loss_fn = lambda loss: loss
-		
-		elif loss_reduction == "batch":
-			self.loss_reduction = "none"
-			self.reduce_loss_fn = lambda loss: torch.mean(loss, dim=0)
-		"""
-
 
 		for n, h in heads.items():
 			out_keys = h.out_keys

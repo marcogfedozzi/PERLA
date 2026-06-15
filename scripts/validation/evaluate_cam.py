@@ -534,9 +534,64 @@ def plot_8_violin_error(df, palette):
     plt.close()
 
 
+def plot_9_predicted_vs_real_position(df, palette, radius):
+    """Plot 9: Predicted vs Real Toy Po with Stats."""
+    plt.figure(figsize=(8, 6))
+    
+    target_col = f"Position_Predicted_{D_TYPE}"
+    source_col = f"Position_Toy_{D_TYPE}"
+    attentive_label = LABEL_MAP[BACKBONE_TYPE]
+    
+    # Filter for the Attentive model and drop NaNs to avoid math errors
+    df_att = df[df["Run_Type_Clean"] == attentive_label].dropna(subset=[source_col, target_col])
+    
+    x_data = df_att[source_col]
+    y_data = df_att[target_col]
+    
+    # 1. Calculate Pearson Correlation and p-value
+    r_val, p_val = stats.pearsonr(x_data, y_data)
+    
+    # Generate standard significance asterisks
+    if p_val < 0.001:
+        stars = "***"
+    elif p_val < 0.01:
+        stars = "**"
+    elif p_val < 0.05:
+        stars = "*"
+    else:
+        stars = "ns" # Not significant
+        
+    # 2. Draw the Scatter and Regression Line (with 95% CI band)
+    ax = sns.regplot(
+        data=df_att,
+        x=source_col,
+        y=target_col,
+        scatter_kws={'alpha': 0.15, 's': 15, 'color': palette[attentive_label]},
+        line_kws={'color': 'black', 'linewidth': 2.5} # Translucent band is the 95% CI
+    )
+    
+    # 3. Add a styled text box with the statistics
+    textstr = f"Pearson $r$ = {r_val:.3f} {stars}\n$p$-value = {p_val:.2e}"
+    props = dict(boxstyle='round', facecolor='white', alpha=0.8, edgecolor='gray')
+    
+    # Place text in upper right corner
+    # (If your data is heavily clustered in the top right, change 0.95 to 0.05 for top-left)
+    ax.text(0.95, 0.95, textstr, transform=ax.transAxes, fontsize=FONTSIZE,
+            verticalalignment='top', horizontalalignment='right', bbox=props)
+    
+    plt.title(f"{D_TYPE} Prediction Shift: Ground Truth vs. Predicted Coordinate", fontsize=TITLE_FONTSIZE, fontweight="bold")
+    plt.xlabel("True (Pixels)", fontsize=FONTSIZE)
+    plt.ylabel("Predicted (Pixels)", fontsize=FONTSIZE)
+    plt.grid(True, alpha=0.3)
+    plt.tight_layout()
+    
+    out_path = os.path.join(OUTPUT_DIR, f"fig9_{BACKBONE_TYPE}_{D_TYPE}_coordinate_shift_R{radius}.pdf")
+    plt.savefig(out_path, format="pdf", bbox_inches="tight")
+    print(f"Saved: {out_path}")
+    plt.close()
 
 
-def generate_9_correlation_table(df, radius):
+def generate_10_correlation_table(df, radius):
     """Calculates correlation between Attention on Hand and Prediction Error."""
     print("\n" + "="*50)
     print(f"CORRELATION TABLE (Radius = {radius}px)")
@@ -601,7 +656,10 @@ if __name__ == "__main__":
 
     print(f"Generating Figure 8: Violin Error...")
     plot_8_violin_error(df, clean_palette)
+
+    print(f"Generating Figure 9: Predicted v Real Position...")
+    plot_9_predicted_vs_real_position(df, clean_palette)
     
-    generate_9_correlation_table(df, BEST_RADIUS)
+    generate_10_correlation_table(df, BEST_RADIUS)
     
     print("\nAll evaluations complete! Ready for LaTeX.")

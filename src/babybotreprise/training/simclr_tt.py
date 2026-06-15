@@ -344,11 +344,12 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
 		self._is_k_net_ema = k_net_ema_decay is not None and k_net_ema_decay > 0
 
 		self.q_net: TensorDictModule = self._make_qnet(**kwargs)
+		self.__dict__["_q_net_ema_ref"] = self.q_net # bypass module registration
+		#self._q_net_ema_ref = self.q_net # Q used as reference for EMA updates of K net
+		# (can differ from q_net when k_net is not an exact copy of q_net)
 
 		self.k_net: TensorDictModule = self._make_knet(self.q_net, k_net_ema_decay, **kwargs)
 
-		self._q_net_ema_ref = self.q_net # Q used as reference for EMA updates of K net
-		# (can differ from q_net when k_net is not an exact copy of q_net)
 
 	def _step_return(self, loss: torch.Tensor, loss_dict: TensorDict, batch: TensorDict) -> Dict[str, torch.Tensor]:
 		# Generic version for any number of modalities
@@ -748,7 +749,7 @@ class LitVisPPC_Cross_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 	def _make_knet(self, q_net: TensorDictModule, ema_decay=None, **kwargs) -> TensorDictModule:
 		# K net has only the unimodal branches
 
-		self._q_net_ema_ref = q_net.select_subsequence(out_keys=[("embedding", self.BRANCH_KEYS["vis"][0]),("embedding", self.BRANCH_KEYS["ppc"][0])])
+		self.__dict__["_q_net_ema_ref"] = q_net.select_subsequence(out_keys=[("embedding", self.BRANCH_KEYS["vis"][0]),("embedding", self.BRANCH_KEYS["ppc"][0])])
 
 		k_net = self._q_net_ema_ref
 
@@ -1019,7 +1020,7 @@ class LitVisPPC_SimCLR_JEPA(_Lit_SimCLR_TT_Twin):
 	def _make_knet(self, q_net: TensorDictModule, ema_decay=None, **kwargs) -> TensorDictModule:
 		# K net has only the unimodal branches
 
-		self._q_net_ema_ref = q_net.select_subsequence(out_keys=[("embedding", "hvq"),("embedding", "hpq")])
+		self.__dict__["_q_net_ema_ref"] = q_net.select_subsequence(out_keys=[("embedding", "hvq"),("embedding", "hpq")])
 
 		k_net = self._q_net_ema_ref
 

@@ -208,7 +208,7 @@ def main(cfg: DictConfig):
 			img_out = env.render() # Check not None (render_mode=rgb_array)
 
 			# First POV 
-			img_eye = env.vision.get_cartesian_image(td[eye_name], eye_name).numpy()
+			img_eye = env.vision.get_cartesian_image(td[eye_name].detach().cpu().numpy().squeeze(), eye_name)#.numpy()
 
 			# Project 3D to 2D
 			#point_3d = policy.prereach_reflex.targets["head"].xpos

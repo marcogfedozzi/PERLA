@@ -12,7 +12,7 @@ video:
 # scenelpc_s101_w1_0_0_0_0_fps_jps_npd_tpe_sp5_fs10_mpsit
 # scenelpc_s118_w1_0_0_0_0_fpl_jps_npc_tpe_sp1_fs10_mpsup
 # scenelpc_s313_w1_0_0_0_0_fpl_jps_npc_tpe_sp10_fs10_mpsit
-scene_name: scenelpc_s313_w1_0_0_0_0_fpl_jps_npc_tpe_sp10_fs10_mpsit 
+scene_name: toyreach_scene_s42_fps_jpw_npd_tps_sp1_fs10_mpsit 
 
 scene_dir: ${hydra:runtime.cwd}/data_local
 

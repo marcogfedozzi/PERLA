@@ -11,16 +11,18 @@ import babybotreprise as bbr
 from babybotreprise.vision import V1SH
 from babybotreprise.control.timers import GeneratorTimer
 from babybotreprise.control.utils import median_distanced
+from babybotreprise.control.frames import iFrame, ControllableFrame
 
 from collections import deque
 
-from typing import Dict
+from typing import Dict, Optional
 
 import numpy as np
 from numpy.typing import NDArray
 import logging
 import random
 from functools import partial
+
 
 
 class TargetScheduler:
@@ -387,3 +389,26 @@ class ComplexTargetScheduler(TargetScheduler):
 	
 	def is_rand(self):
 		return self.weights[1] > 0 and all(w == 0 for w in self.weights[:1] + self.weights[2:])
+
+class MocapTargetScheduler(TargetScheduler):
+	"""
+	Return the xpos of a mocap body.
+
+	This forces the target to lie on the origin of a (moving) frame, e.g. the controlled Toy.
+	"""
+	
+	def __init__(self, env: MIMoCustomEnv, mocap_name: str,
+			period: float = None, dist_args: float = None, trigger_on_start=False
+			):
+		
+		super().__init__(env=env, period=period, dist_args=dist_args, trigger_on_start=trigger_on_start)
+
+		self.mocap = ControllableFrame(env, mocap_name) 
+		self.num_controllers = None
+
+		
+	def init(self, num_controllers: int):
+		self.num_controllers = num_controllers
+	
+	def _exec(self, *args, **kwargs):
+		return np.tile(self.mocap.xpos, (self.num_controllers, 1))

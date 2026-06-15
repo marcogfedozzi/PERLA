@@ -304,12 +304,15 @@ def main(cfg: DictConfig):
 		# --- Sampling --- #
 
 		_exit = False
+		tot_len = 0
 
 		for batch_idx, batch_td in enumerate(dl):
 			if batch_idx >= num_batches:
 				break
 			if _exit:
 				break
+
+			tot_len += len(batch_td)
 
 			batch_td: TensorDict
 			batch_td = batch_td.to(device="cuda")
@@ -432,9 +435,9 @@ def main(cfg: DictConfig):
 		for key in attn_density:
 			attn_density[key] = np.concat(attn_density[key])
 
-		print(f"Found {tot_hand_in_view} images with hand in view")
-		print(f"Found {tot_hand_n_toy_in_view} images with both hand and toy")
-		print(f"Found {tot_hand_n_notoy_in_view} images with hand but no toy")
+		print(f"Found {tot_hand_in_view}/{tot_len} images with hand in view")
+		print(f"Found {tot_hand_n_toy_in_view}/{tot_len} images with both hand and toy")
+		print(f"Found {tot_hand_n_notoy_in_view}/{tot_len} images with hand but no toy")
 	
 		return attn_density
 

@@ -85,8 +85,6 @@ def wxyz_to_rot_mat(q):
 
 def main():
 
-	# TODO: change from datamodule to using replaybuffers and parsing all items
-
 	#scene_dir = os.path.join(os.getcwd(), "data_local")
 	#scene_name = "scenelpc_s313_w1_0_0_0_0_fpl_jps_npc_tpe_sp10_fs10_mpsit"
 	scene_dir = os.path.join(os.getcwd(), "data")

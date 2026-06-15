@@ -129,12 +129,27 @@ class ResBlock(nn.Module):
         # We need a projection if:
         # 1. The spatial dimensions change (stride != 1)
         # 2. The channel dimensions change (in != out)
+
         if stride != 1 or in_channels != out_channels:
+            # ResNet-D improved implementation
             self.downsample = nn.Sequential(
+                nn.AvgPool2d(kernel_size=2, stride=stride),
+                nn.Conv2d(in_channels, out_channels, kernel_size=1, 
+                          stride=1, bias=False, padding_mode=padding_mode),
+                _make_norm()
+            )
+
+            """
+            # Original ResNet-B implementation
+            self.downsample = nn.Sequential(
+                nn.AvgPool2d(kernel_size=2, stride=stride)
                 nn.Conv2d(in_channels, out_channels, kernel_size=1, 
                           stride=stride, bias=False, padding_mode=padding_mode),
                 _make_norm()
             )
+            """
+
+            
 
         self.final_act = activation_fn()
 

@@ -13,7 +13,6 @@ import numpy as np
 from numpy.typing import NDArray
 
 from functools import partial
-import re
 
 class PrereachingReflex:
 

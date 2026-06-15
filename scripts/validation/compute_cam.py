@@ -319,8 +319,10 @@ def main(cfg: DictConfig):
                         "Hand_Toy_Pixel_Dist": hand_toy_dist,
                         "Prediction_Error_Pixels": pred_error_dist,
                         "Prediction_Confusion_Pixels": pred_confusion_dist,
-                        "Position_Toy_x": px_toy,
-                        "Position_Toy_y": py_toy,
+                        "Position_Toy_X": px_toy,
+                        "Position_Toy_Y": py_toy,
+                        "Position_Predicted_X": px_pred,
+                        "Position_Predicted_Y": py_pred,
                     }
 
                     # Dynamically add a column for each radius
