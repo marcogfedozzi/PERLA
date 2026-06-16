@@ -1,0 +1,11 @@
+_target_: babybotreprise.control.target_scheduler.MocapTargetScheduler
+_partial_: true # to be called with env and num_controllers
+
+env: null
+
+period: 0.1
+dist_args:
+  a: 3
+  b: 3
+
+mocap_name: toy_mocap
