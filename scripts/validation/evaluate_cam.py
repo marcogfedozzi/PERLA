@@ -13,8 +13,10 @@ import inspect
 _w_type = "none"
 TEST_SIZE = 256
 
-CSV_PATH = f"cam_attention_metrics_{TEST_SIZE}_{_w_type}.csv"
-OUTPUT_DIR = f"paper_figures/run_{TEST_SIZE}_{_w_type}"
+_SUFFIX = "" #"_186_199"
+
+CSV_PATH = f"cam_attention_metrics_{TEST_SIZE}_{_w_type}{_SUFFIX}.csv"
+OUTPUT_DIR = f"paper_figures/run_{TEST_SIZE}_{_w_type}{_SUFFIX}"
 BEST_RADIUS = 20  # Depends on the sensibility as seen in plot 1
 ALL_D_TYPE = ("Joint", "X", "Y")
 
@@ -168,6 +170,9 @@ def generate_0_error_table(df):
 			print(f"   U-stat = {stat:.1f}, p_adj = {p_corrected:.2e} {sig}")
 	else:
 		print("\nNo significant differences found globally. Skipping pairwise tests.")
+		
+	res_df = pd.DataFrame(results)
+	res_df.to_csv(os.path.join(OUTPUT_DIR, "table0_prediction_errors.csv"), index=False)
 	print("="*60)
 	
 @iterate_backbone_dtype
@@ -234,6 +239,8 @@ def generate_0_error_table_traj(df):
 			print(f"   W-stat = {w_stat:.1f}, p_adj = {p_corrected:.2e} {sig}")
 	else:
 		print("\nNo significant differences found globally. Skipping pairwise tests.")
+	res_df = pd.DataFrame(results)
+	res_df.to_csv(os.path.join(OUTPUT_DIR, "table0_prediction_errors.csv"), index=False)
 	print("="*60)
 
 #def generate_0_error_table(df):
@@ -381,7 +388,7 @@ def plot_2_violin_distributions_aggregated(df, palette, radius):
 
 @iterate_backbone_dtype
 def plot_2_violin_distributions(df, palette, radius, d_type):
-	plt.figure(figsize=(14, 6))
+	plt.figure(figsize=(8, 6))
 	target_col = f"Density_{d_type}_R{radius}"
 	
 	# Define order to ensure brackets map correctly

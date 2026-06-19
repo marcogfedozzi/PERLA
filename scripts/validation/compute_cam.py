@@ -39,10 +39,10 @@ RUN_DICT = {
 # ATTN_RADIUS = 20 # Neighborhood size in pixels for the density check
 ATTN_RADII = [6, 12, 16, 20]
 
-TEST_SIZE = 128 #256 # 128 # number of test scenes
+TEST_SIZE = 256 #256 # 128 # number of test scenes
 BATCH_SIZE = 512 # 2048
 DATA_SEED = 42
-TRAJ_SEEDS = (186, 199) # (186,299)
+TRAJ_SEEDS = (186,299) # (186, 199) # (186,299)
 W = 64
 H = 64
 _w_type = "none" #  "none", "attn", "rand_multi"
@@ -169,6 +169,9 @@ def main(cfg: DictConfig):
 	transforms = bbr.training.utils.instantiate_transforms(trsf_dict)
 
 	base_cfg.datamodule.scene_params.seed 		= convert_key_tuple(base_cfg.datamodule.scene_params.seed)
+	# CHECK
+	#base_cfg.datamodule.scene_params.fs 		= 10
+	# /CHECK
 	base_cfg.datamodule.val_scene_params.seed 	= convert_key_tuple(base_cfg.datamodule.val_scene_params.seed)
 	#base_cfg.datamodule.test_scene_params.seed 	= convert_key_tuple(base_cfg.datamodule.test_scene_params.seed)
 	base_cfg.datamodule.test_scene_params.seed 	= convert_key_tuple(TRAJ_SEEDS)
@@ -182,8 +185,8 @@ def main(cfg: DictConfig):
 	datamodule: pl.LightningDataModule = hydra.utils.instantiate(base_cfg.datamodule, transforms=transforms, 
 														train_size=1, val_size=1, test_size=TEST_SIZE, 
 														batch_size=BATCH_SIZE, seed=DATA_SEED,
-														shuffle_test_scenes=False, randomize_batch_order=False, 
-														permute_scenes=False,
+														shuffle_test_scenes=True, randomize_batch_order=True, 
+														permute_scenes=True,
 														sample_weights_table=None, # Mix of any frame skip value, unweighted
 														)
 	datamodule.prepare_data()

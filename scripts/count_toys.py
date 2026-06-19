@@ -118,9 +118,9 @@ def main(cfg: DictConfig):
 
 	use_test = True
 	batch_size = 512
-	num_batches = 64
+	num_batches = 128 # 64
 	datamodule_seed = 42
-	t_size = 64
+	t_size = 128 # 64
 
 	weights = {
 		"canalized": [1,0,0,0,0],
@@ -206,8 +206,8 @@ def main(cfg: DictConfig):
 
 	module_cfg.datamodule.scene_params.seed 		= convert_key_tuple(module_cfg.datamodule.scene_params.seed)
 	module_cfg.datamodule.val_scene_params.seed 	= convert_key_tuple(module_cfg.datamodule.val_scene_params.seed)
-	module_cfg.datamodule.test_scene_params.seed 	= convert_key_tuple(module_cfg.datamodule.test_scene_params.seed)
-
+	#module_cfg.datamodule.test_scene_params.seed 	= convert_key_tuple(module_cfg.datamodule.test_scene_params.seed)
+	module_cfg.datamodule.test_scene_params.seed 	= convert_key_tuple((186,299))
 
 	if use_test:
 		train_size = 1
@@ -229,7 +229,8 @@ def main(cfg: DictConfig):
 
 		datamodule: pl.LightningDataModule  = hydra.utils.instantiate(module_cfg.datamodule, transforms=transforms, 
 																train_size=train_size, val_size=1, test_size=test_size, 
-																batch_size=batch_size, seed=datamodule_seed)
+																batch_size=batch_size, seed=datamodule_seed,
+																sample_weights_table=None)
 		#print(datamodule.test_scene_names)
 
 		# NOTE: use test dataloader
