@@ -91,10 +91,20 @@ class WrapperReplayBufferEnsemble(ReplayBufferEnsemble):
 	
 	def reset(self):
 		for sampler in self.sampler:
-			sampler.ran_out = True
+			#sampler.ran_out = True
+			sampler._empty()
 
 	@property
 	def ran_out(self):
+		_ran_out = True
+		for idx, _s in enumerate(self.sampler):
+			_ran_out = _ran_out & _s.ran_out
+			print(f"{idx}:{_s.ran_out}")
+		return _ran_out
+	
+	
+	@property
+	def some_ran_out(self):
 		for _s in self.sampler:
 			if _s.ran_out:
 				return True
@@ -170,7 +180,12 @@ class LitDataModule(pl.LightningDataModule):
 		#self.test_scene_weights = bbr.utils.weight_scene_name(self.test_scene_names, sample_weights_table)
 		
 		# Q: are there cons to shuffling the training and validation scenes?
-		self._rng = np.random.default_rng(seed)
+		
+		self._seed = seed
+		
+		self._rng = np.random.default_rng(self._seed)
+		
+
 		_maybe_shuffle = lambda x: self._rng.permutation(x) if (permute_scenes and x is not None) else x
 
 		# def _sample_N_names(scene_names, scene_weights, N):
@@ -461,24 +476,36 @@ class LitDataModule(pl.LightningDataModule):
 		return self.operate_on_batch(batch)
 
 	def train_dataloader(self) -> TRAIN_DATALOADERS:
+		_torch_rng = torch.Generator()
+		_torch_rng.manual_seed(self._seed)
+		
 		return WrapperReplayBufferEnsemble(
 			*self.replay_buffers["train"], 
 			**self.replay_buffers_params, 
-			**self.train_replay_buffer_params
+			**self.train_replay_buffer_params,
+			generator=_torch_rng
 		)
 	
 	def val_dataloader(self) -> TRAIN_DATALOADERS:
+		_torch_rng = torch.Generator()
+		_torch_rng.manual_seed(self._seed)
+
 		return WrapperReplayBufferEnsemble(
 			*self.replay_buffers["val"], 
 			**self.replay_buffers_params, 
-			**self.val_replay_buffer_params
+			**self.val_replay_buffer_params,
+			generator=_torch_rng
 		)
 	
 	def test_dataloader(self) -> TRAIN_DATALOADERS:
+		_torch_rng = torch.Generator()
+		_torch_rng.manual_seed(self._seed)
+
 		return WrapperReplayBufferEnsemble(
 			*self.replay_buffers["test"], 
 			**self.replay_buffers_params, 
-			**self.test_replay_buffer_params
+			**self.test_replay_buffer_params,
+			generator=_torch_rng
 		)
 
 

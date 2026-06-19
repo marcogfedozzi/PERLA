@@ -263,7 +263,7 @@ class MocapControl:
             if delta_t <= dt:
                 return True
 
-            self.v = amplitude * np.cos(2 * np.pi * frequency * time_passed_frac) * frequency * 2 * np.pi / t.T
+            self.v = amplitude * np.cos(2 * np.pi * frequency * time_passed_frac) * frequency * 2 * np.pi / t.T # sin movement -> derived in dt becomes cos
 
             frame_to_world_ori = f.xmat
 

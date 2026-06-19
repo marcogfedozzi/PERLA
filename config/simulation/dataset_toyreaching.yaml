@@ -6,7 +6,7 @@ defaults:
   - override policy/module/prereaching/joint_ctrl_params: weak
   - override env/env/proprio_params: all
   - override policy/module/prereaching/target_scheduler: mocap
-  - override env/env/toy_controller/toys_path: static_head
+  - override env/env/toy_controller/toys_path: moving_head
 
 policy:
   module:
@@ -18,9 +18,8 @@ policy:
         period: 1
 
 logging:
-  prefix: scene
-  
-  name: "toyreach_${logging.prefix}_s${simulation.seed}\
+  prefix: toyreach_scene
+  name: "${logging.prefix}_s${simulation.seed}\
     _fp${get_c:${policy.module.prereaching.field_params.name}}\
     _jp${get_c:${policy.module.prereaching.joint_ctrl_params.name}}\
     _np${get_c:${policy.module.prereaching.noise_params.name}}\
@@ -28,6 +27,17 @@ logging:
     _sp${to_str:${policy.module.prereaching.target_scheduler.period}}\
     _fs${env.env.frame_skip}\
     _mp${get_c:${env.env.init_pose.name},3}"
+
+
+collector:
+  frames_per_batch: 6
+  
+simulation:
+  n_steps: 600 # 30sec with frame_skip 50 ms
+  frame_skip: 10
+  skip: 1
+  
+  
 
 hydra:
   sweeper:

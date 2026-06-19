@@ -168,7 +168,7 @@ def main(cfg: DictConfig):
 
 	logging.info("Starting simulation...")
 
-	videopath = os.path.join("videos", scene_cfg.logging.name+"_mocap.mp4")
+	videopath = os.path.join(cfg.video.path, scene_cfg.logging.name+"_mocap.mp4")
 	
 	out_video = None
 
