@@ -1,76 +1,135 @@
-# Simple script to run a collection of simulations with a subset of parameters
-# randomly sampled from a larger set of combinations.
+#!/usr/bin/env python3
+"""
+Script to run a collection of simulations with a subset of parameters
+randomly sampled from a larger set of combinations.
+
+Configuration is loaded from Hydra config files in run/config/.
+Parameters can be overridden from the command line using Hydra syntax.
+
+Example usage:
+    uv run run_collection.py
+    uv run run_collection.py collection.n_samples=50 collection.runseed=123
+    uv run run_collection.py collection.runseed=42 collection.seed_start=200
+"""
 
 import itertools
 import random
 import subprocess
-import sys
 
-params = {
-    "simulation.seed": list(range(100,200)),
-    "policy.module.prereaching.target_scheduler.period": [1,5,10],
-    "env/env/init_pose": ["supine","sitting"], #"prone","prone_tucked"],
-    "policy/module/prereaching/target_scheduler/weights": ["attn","rand_multi"],
-    #"policy/module/prereaching/target_scheduler/weights": ["mixed","attn","rand_multi"],
-    "policy/module/prereaching/noise_params": ["consistent","default"],
-    "policy/module/prereaching/field_params": ["weak","strong"],
-    "policy/module/prereaching/joint_ctrl_params": ["default","weak","strong"]
-}
+import hydra
+from hydra.core.hydra_config import HydraConfig
+from hydra.utils import get_original_cwd
+from omegaconf import DictConfig, OmegaConf
 
-# Collect additional command-line arguments (excluding the script name)
-raw_args = sys.argv[1:]
 
-# Extract N=... if present
-extra_args = []
-n = 100
+def _seed_range(start: int, stop: int, step: int = 1) -> list[int]:
+    return list(range(int(start), int(stop), int(step)))
 
-for arg in raw_args:
-    if arg.upper().startswith("N="):
-        try:
-            n = int(arg.split("=", 1)[1])
-        except ValueError:
-            print(f"Ignoring invalid N value: {arg}")
-    elif arg.startswith("runseed="):
-        try:
-            runseed = int(arg.split("=", 1)[1])
-            random.seed(runseed)  # Set the random seed for reproducibility
-        except ValueError:
-            print(f"Ignoring invalid runseed value: {arg}")
-            random.seed(42)  # Default seed if invalid
-    else:
-        extra_args.append(arg)
 
-# Create all combinations
-all_combinations = list(itertools.product(*params.values()))
-print(f"Total combinations: {len(all_combinations)}")
+if not OmegaConf.has_resolver("seed_range"):
+    OmegaConf.register_new_resolver("seed_range", _seed_range)
 
-# Randomly sample N
-sampled = random.sample(all_combinations, n)
 
-# Launch Hydra runs
-for i, _prms in enumerate(sampled):
+def _override_key(override: str) -> str:
+    return override.lstrip("+~").split("=", 1)[0]
 
-    print(f"Running sample {i+1}/{n}")
 
-    cmd = [
-        "python3", "./scripts/phase0_dataset_creation.py",
-    ]
-    cmd += [f"{k}={v}" for k, v in zip(params.keys(), _prms)]
-    cmd += extra_args
-    cmd += [
-        f"hydra.run.dir=outputs/sample_run_{i}",
-        #"+ds_variants/collection=frame_skip", # frame_skip_long
-        #"+ds_variants/move=move_to_train",
-        "overwrite=true",
-        "--config-name","dataset_cnlzd_lpc",
-    ]
+def _collect_forward_overrides(param_names: list[str]) -> list[str]:
+    task_overrides = list(HydraConfig.get().overrides.task)
+    ignored_prefixes = (
+        "collection.",
+        "+collection.",
+        "~collection.",
+        "hydra.",
+        "+hydra.",
+        "~hydra.",
+    )
+    ignored_exact = {"config_name", "config_path"}
+    sampled_param_names = set(param_names)
 
-    print(f"=== {i} ===")
-    print(cmd)
+    forward_overrides: list[str] = []
+    for override in task_overrides:
+        if override.startswith(ignored_prefixes):
+            continue
+        key = _override_key(override)
+        if key in ignored_exact or key in sampled_param_names:
+            continue
+        forward_overrides.append(override)
 
-    # Add any extra command-line arguments passed to this script
+    return forward_overrides
 
-    print(" ".join(cmd))
-    print("-"*20)
 
-    subprocess.run(cmd)
+@hydra.main(version_base=None, config_path="./config", config_name="run_collection")
+def main(cfg: DictConfig) -> None:
+    """
+    Run a collection of simulations with randomly sampled parameter combinations.
+    
+    Args:
+        cfg: Hydra configuration containing:
+            - collection.n_samples: number of combinations to sample
+            - collection.runseed: random seed for reproducibility
+            - collection.params: dict of parameter names to lists of values
+    """
+    original_cwd = get_original_cwd()
+    
+    # Extract collection parameters
+    collection_cfg = OmegaConf.to_container(cfg.collection, resolve=True)
+    n_samples = int(collection_cfg["n_samples"])
+    runseed = collection_cfg["runseed"]
+    params = collection_cfg["params"]
+    
+    # Set random seed if specified
+    if runseed is not None:
+        random.seed(runseed)
+        print(f"Random seed set to: {runseed}")
+    
+    # Create all combinations of parameters
+    param_names = list(params.keys())
+    param_values = [params[name] for name in param_names]
+    forward_overrides = _collect_forward_overrides(param_names)
+    all_combinations = list(itertools.product(*param_values))
+    
+    print(f"Total possible combinations: {len(all_combinations)}")
+    print(f"Sampling: {n_samples} combinations")
+    
+    # Randomly sample N combinations
+    n_to_sample = min(n_samples, len(all_combinations))
+    if n_to_sample < n_samples:
+        print(f"Warning: Requested {n_samples} samples but only {len(all_combinations)} "
+              f"combinations exist. Using all {len(all_combinations)} combinations.")
+    sampled = random.sample(all_combinations, n_to_sample)
+    
+    # Launch Hydra runs for each sampled combination
+    for i, param_combo in enumerate(sampled):
+        print(f"\n{'='*60}")
+        print(f"Running sample {i+1}/{n_to_sample}")
+        print(f"{'='*60}")
+        
+        # Build command-line arguments for this run
+        cmd = [
+            "python3",
+            "./scripts/phase0_dataset_creation.py",
+        ]
+        
+        # Add parameter overrides for this combination
+        for param_name, param_value in zip(param_names, param_combo):
+            cmd.append(f"{param_name}={param_value}")
+
+        # Forward user-provided Hydra overrides that should apply to the child run config.
+        cmd.extend(forward_overrides)
+        
+        # Add additional options
+        cmd.extend([
+            f"hydra.run.dir=outputs/sample_run_{i}",
+            "overwrite=true",
+        ])
+        
+        print(f"Command: {' '.join(cmd)}")
+        print("-" * 60)
+        
+        # Run the simulation
+        subprocess.run(cmd, cwd=original_cwd, check=False)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,48 @@
+# @package _global_
+# Configuration for run_collection.py script
+# This file defines the parameter sweep for collection runs
+
+defaults:
+  - /dataset_toyreaching@_global_
+  - optional /ds_variants/collection: null
+  - optional /ds_variants/move: null
+  - _self_
+
+collection:
+  # Number of random samples to draw from all possible combinations
+  n_samples: 100
+  
+  # Random seed for reproducibility (null for no seed)
+  runseed: null
+
+  # Seed range for simulation.seed, expanded through the seed_range resolver.
+  seed_start: 600
+  seed_stop: 700
+  seed_step: 1
+  
+  # Parameters to sweep over
+  # These are combined into all possible configurations, then randomly sampled
+  params:
+    simulation.seed: ${seed_range:${collection.seed_start},${collection.seed_stop},${collection.seed_step}}
+    policy.module.prereaching.target_scheduler.period:
+      - 1
+      - 5
+      - 10
+    env/env/init_pose:
+      - supine
+      - sitting
+    policy/module/prereaching/noise_params:
+      - consistent
+      - default
+    policy/module/prereaching/field_params:
+      - strong
+      - mature
+    policy/module/prereaching/joint_ctrl_params:
+      - default
+      - weak
+      - strong
+
+hydra:
+  searchpath:
+    - file://${oc.env:PWD}/config/simulation
+    - file://${oc.env:PWD}/config
