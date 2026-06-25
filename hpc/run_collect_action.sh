@@ -21,7 +21,7 @@ module load apptainer-1.4.1 # the "new singularity"
 apptainer exec -c --nv -H /home --bind $BIND bbr-phase0-collect.sif python3 /home/run/run_collection.py \
  n_samples=50 runseed=$SEED \
  +ds_variants/collection=frame_skip \
- dataset.path=$DATADIR/data_$SEED \
+ dataset.path=$DATADIR/toyreach_data_$SEED \
  --config-name run_collection_action
  
 #policy.module.prereaching.target_scheduler.attn_sched.v1sh.device=cpu\
