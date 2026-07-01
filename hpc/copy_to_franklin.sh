@@ -42,4 +42,4 @@ while getopts ":dtcmk" opt; do
 done
 
 #scp -r $FILES_TO_COPY franklin01:/work/$FRANKLIN_USERNAME/bbr
-rsync -avz $FILES_TO_COPY franklin01:/work/$FRANKLIN_USERNAME/bbr
+rsync -avz $FILES_TO_COPY $FRANKLIN_USERNAME@fe01.franklin.iit.local:/work/$FRANKLIN_USERNAME/bbr

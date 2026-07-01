@@ -15,9 +15,7 @@ from babybotreprise.training.simclr_tt import _Lit_SimCLR_TT_Twin
 import logging
 from PIL import Image, ImageDraw, ImageFont
 import torch.nn.functional as F
-import torchmetrics
 from torchmetrics.classification import BinaryConfusionMatrix, BinaryPrecisionRecallCurve
-import seaborn as sns
 from collections import defaultdict
 
 
@@ -1007,6 +1005,12 @@ class _LogHeatmap(pl.Callback):
 
 
 	def log_history(self, trainer, history, logname):
+		try:
+			import seaborn as sns
+		except ImportError:
+			logging.error("Failed to import seaborn for heatmap generation")
+			raise ImportError()
+		
 		heatmap_data = np.atleast_2d(np.array(history))
 
 		fig, ax = plt.subplots(figsize=(12, 8))
