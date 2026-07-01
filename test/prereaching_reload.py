@@ -351,38 +351,39 @@ def main(cfg: DictConfig):
 		out_video.release()
 		logging.info(f"Video recording {videopath} saved.")
 
-	
-	dists_2d = np.array(dists_2d)
-	print(f"Pixels")
-	print(f"In frame {len(dists_2d)}/{seen_pts} ({len(dists_2d)/seen_pts})")
-	if len(dists_2d) > 0:
-		print(f"Max distance: {dists_2d.max()}")
-		print(f"Mean distance: {dists_2d.mean()}")
-		print(f"Std distance: {dists_2d.std()}")
+	if cfg.plot:
+		
+		dists_2d = np.array(dists_2d)
+		print(f"Pixels")
+		print(f"In frame {len(dists_2d)}/{seen_pts} ({len(dists_2d)/seen_pts})")
+		if len(dists_2d) > 0:
+			print(f"Max distance: {dists_2d.max()}")
+			print(f"Mean distance: {dists_2d.mean()}")
+			print(f"Std distance: {dists_2d.std()}")
 
-	print(f"3D position")
-	dists_3d = np.array(dists_3d)
-	print(f"Max distance: {dists_3d.max()}")
-	print(f"Mean distance: {dists_3d.mean()}")
-	print(f"Std distance: {dists_3d.std()}")
+		print(f"3D position")
+		dists_3d = np.array(dists_3d)
+		print(f"Max distance: {dists_3d.max()}")
+		print(f"Mean distance: {dists_3d.mean()}")
+		print(f"Std distance: {dists_3d.std()}")
 
-	print(f"Camera angle")
-	dists_anglecam = np.array(dists_anglecam)
-	print(f"Max distance: {dists_anglecam.max()}")
-	print(f"Mean distance: {dists_anglecam.mean()}")
-	print(f"Std distance: {dists_anglecam.std()}")
+		print(f"Camera angle")
+		dists_anglecam = np.array(dists_anglecam)
+		print(f"Max distance: {dists_anglecam.max()}")
+		print(f"Mean distance: {dists_anglecam.mean()}")
+		print(f"Std distance: {dists_anglecam.std()}")
 
-	fig, ax = plt.subplots(1, 3, figsize=(24, 8))
+		fig, ax = plt.subplots(1, 3, figsize=(24, 8))
 
-	ax[0].hist(dists_2d, bins=10, range=[0, math.sqrt(h_eye**2+w_eye**2)])
-	ax[1].hist(dists_3d, bins=10, range=[0, 1])
-	ax[2].hist(dists_anglecam, bins=10, range=[0, math.pi])
+		ax[0].hist(dists_2d, bins=10, range=[0, math.sqrt(h_eye**2+w_eye**2)])
+		ax[1].hist(dists_3d, bins=10, range=[0, 1])
+		ax[2].hist(dists_anglecam, bins=10, range=[0, math.pi])
 
-	ax[0].set_title("2D distance")
-	ax[1].set_title("3D distance")
-	ax[2].set_title("Camera angle distance")
+		ax[0].set_title("2D distance")
+		ax[1].set_title("3D distance")
+		ax[2].set_title("Camera angle distance")
 
-	plt.show()
+		plt.show()
 
 if __name__ == "__main__":
 	bbr.utils.register_resolvers()

@@ -1,6 +1,6 @@
 defaults:
   - v1
-  - override hydra/launcher: joblib
+  - override /hydra/launcher: joblib
   - _self_
 
 simulation:
