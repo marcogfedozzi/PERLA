@@ -1,5 +1,5 @@
 defaults:
-  - dataset
+  - dataset_cnlzd_lpc
   - _self_
   - override policy/module/prereaching/controller: smooth
   - override policy/module/prereaching/field_params: strong
@@ -20,6 +20,7 @@ policy:
 logging:
   prefix: toyreach_scene
   name: "${logging.prefix}_s${simulation.seed}\
+
     _fp${get_c:${policy.module.prereaching.field_params.name}}\
     _jp${get_c:${policy.module.prereaching.joint_ctrl_params.name}}\
     _np${get_c:${policy.module.prereaching.noise_params.name}}\

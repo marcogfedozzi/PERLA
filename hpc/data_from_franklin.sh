@@ -13,6 +13,7 @@ DATADIR=""
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null 2>&1 && pwd )"
 # default subdirectory name under script_dir/.. (can be overridden via CLI)
 SAVE_SUBDIR="data"
+SOURCE_SUBDIR="data"
 
 parse_args() {
     while [[ $# -gt 0 ]]; do
@@ -20,6 +21,15 @@ parse_args() {
             -s|--save-dir)
                 if [ -n "$2" ] && [[ ! "$2" =~ ^- ]]; then
                     SAVE_SUBDIR="$2"
+                    shift 2
+                else
+                    echo "Error: $1 requires a directory name argument."
+                    exit 1
+                fi
+                ;;
+            -d|--source-dir)
+                if [ -n "$2" ] && [[ ! "$2" =~ ^- ]]; then
+                    SOURCE_SUBDIR="$2"
                     shift 2
                 else
                     echo "Error: $1 requires a directory name argument."
@@ -45,4 +55,4 @@ parse_args "$@"
 SAVE_DIR="$SCRIPT_DIR/../$SAVE_SUBDIR"
 
 # use either 'data/' or 'data_<N>/' depending on whether DATADIR is empty
-rsync -avz "$FRANKLIN_USERNAME@fe01.franklin.iit.local:/fastwork/$FRANKLIN_USERNAME/bbr/data${DATADIR}/"* "$SAVE_DIR/"
+rsync -avz "$FRANKLIN_USERNAME@fe01.franklin.iit.local:/fastwork/$FRANKLIN_USERNAME/bbr/${SOURCE_SUBDIR}${DATADIR}/"* "$SAVE_DIR/"

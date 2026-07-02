@@ -2,6 +2,7 @@
     "files.exclude": {
         "data": true,
         "data_local": true,
+        "toyreach_data": true,
         "data_new": true,
         "models": true,
         "old_models": true,
@@ -17,6 +18,7 @@
     "files.watcherExclude": {
         "data": true,
         "data_local": true,
+        "toyreach_data": true,
         "data_new": true,
         "models": true,
         "old_models": true,
@@ -42,6 +44,7 @@
         "./.git",
         "./data",
         "./data_local",
+        "./toyreach_data",
         "./outputs",
         "./multirun",
         "./videos",
@@ -66,6 +69,7 @@
         "./.git",
         "./data",
         "./data_local",
+        "./toyreach_data",
         "./outputs",
         "./multirun",
         "./videos",

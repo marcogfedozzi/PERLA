@@ -414,12 +414,14 @@ class LitDataModule(pl.LightningDataModule):
 			if stage == "validate":
 				scenes.pop("train")
 
-
-
 			for  _stage, _scenes in scenes.items():
 				for scene_name in _scenes:
 					logging.debug(f"[{_stage.upper()}] Loading {os.path.join(self.data_src, scene_name)}")
-					self.replay_buffers[_stage].append(self._get_replay_buffer(os.path.join(self.data_src, scene_name), os.path.join(self.data_dst, scene_name), shuffle=shuffle[_stage]))
+					try:
+						self.replay_buffers[_stage].append(self._get_replay_buffer(os.path.join(self.data_src, scene_name), os.path.join(self.data_dst, scene_name), shuffle=shuffle[_stage]))
+					except TypeError as E:
+						logging.error(f"Error loading {os.path.join(self.data_src, scene_name)} OR {os.path.join(self.data_dst, scene_name)}")
+						raise E
 					logging.debug(f"[{_stage.upper()}] Load ok")
 
 			logging.info(f"Loaded {len(self.replay_buffers['train'])} training scenes and {len(self.replay_buffers['val'])} validation scenes")

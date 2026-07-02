@@ -62,7 +62,7 @@ class LitRegressor(_LightningModule):
 				sd = torch.load(ckpt_path, weights_only=False)
 
 			# DEBUG
-			backbone.load_state_dict(sd['state_dict'])
+			backbone.load_state_dict(sd['state_dict'], strict=False)
 		
 		if not train_backbone:
 			backbone.freeze()

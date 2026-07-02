@@ -20,7 +20,6 @@ module load apptainer-1.4.1 # the "new singularity"
 
 apptainer exec -c --nv -H /home --bind $BIND bbr-phase0-collect.sif python3 /home/run/run_collection.py \
  collection.n_samples=50 collection.runseed=$SEED \
- ds_variants/collection=frame_skip \
  dataset.path=$DATADIR/toyreach_data_$SEED \
  --config-name run_collection_action
  

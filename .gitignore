@@ -39,6 +39,7 @@ paper_figures/
 output.mp4
 data/
 data_local/
+toyreach_data/
 videos
 video*_local
 plots

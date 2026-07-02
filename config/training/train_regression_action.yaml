@@ -1,0 +1,18 @@
+defaults:
+  - train_regression
+  - _self_
+  - override datamodule/scene_params/weights: none
+  - override variants/net: regress_action
+  - override variants/frame_skip: short
+
+datamodule:
+  datapath: ${hydra:runtime.cwd}/toyreach_data
+
+  scene_params:
+    prefix: toyreach_scene
+    seed:  ${tuple:600,659}
+    tp: null
+  val_scene_params:
+    seed:  ${tuple:660,684}
+  test_scene_params:
+    seed:  ${tuple:685,699}
