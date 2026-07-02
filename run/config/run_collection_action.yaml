@@ -2,11 +2,11 @@
 # Configuration for run_collection.py script
 # This file defines the parameter sweep for collection runs
 
-defaults:
-  - /dataset_toyreaching@_global_
-  - optional /ds_variants/collection: null
-  - optional /ds_variants/move: null
-  - _self_
+#defaults:
+#  - /dataset_toyreaching@_global_
+#  - optional override /ds_variants/collection: frame_skip
+#  - optional override /ds_variants/move: default
+#  - _self_
 
 collection:
   # Number of random samples to draw from all possible combinations
@@ -19,6 +19,8 @@ collection:
   seed_start: 600
   seed_stop: 700
   seed_step: 1
+
+  cfg_name: dataset_toyreaching
   
   # Parameters to sweep over
   # These are combined into all possible configurations, then randomly sampled

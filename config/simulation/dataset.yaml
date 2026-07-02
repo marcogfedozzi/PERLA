@@ -1,5 +1,7 @@
 defaults:
   - v1
+  - ds_variants/collection: long_timestep
+  - ds_variants/move: default
   - override /hydra/launcher: joblib
   - _self_
 

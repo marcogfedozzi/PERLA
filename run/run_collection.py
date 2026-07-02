@@ -77,6 +77,7 @@ def main(cfg: DictConfig) -> None:
     n_samples = int(collection_cfg["n_samples"])
     runseed = collection_cfg["runseed"]
     params = collection_cfg["params"]
+    cfg_name = collection_cfg["cfg_name"]
     
     # Set random seed if specified
     if runseed is not None:
@@ -122,6 +123,8 @@ def main(cfg: DictConfig) -> None:
         cmd.extend([
             f"hydra.run.dir=outputs/sample_run_{i}",
             "overwrite=true",
+            "--config-name", cfg_name,
+            #"--cfg", "job" # TEST
         ])
         
         print(f"Command: {' '.join(cmd)}")
