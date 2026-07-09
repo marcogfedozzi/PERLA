@@ -1,0 +1,7 @@
+clip_transform_action:
+  _target_: torchrl.envs.transforms.ClipTransform
+
+  in_keys: action
+
+  low: -1
+  high: 1

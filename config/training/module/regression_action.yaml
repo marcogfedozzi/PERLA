@@ -16,14 +16,29 @@ embedding_key:
 dominant_eye: left
 train_backbone: false
 
+#head_in_keys: 
+# - ${tuple:embedding,hq}
+#head_out_keys: 
+# - ${tuple:output,action}
+
 heads:
   target_head:
     _target_: tensordict.nn.TensorDictModule
-    in_keys: ${tuple:embedding,hq}
-    out_keys: ${tuple:output,action}
+    in_keys:
+     - ${tuple:embedding,hq}
+    out_keys: 
+      - ${tuple:unbound,action}
     module:
       #_target_: torchrl.modules.MLP
       #depth: 0 # linear
       in_features: null
       out_features: 44 # actuated joints
 
+  activation:
+    _target_: tensordict.nn.TensorDictModule
+    in_keys: 
+      - ${tuple:unbound,action}
+    out_keys:
+     - ${tuple:output,action}
+    module:
+      _target_: torch.nn.Tanh

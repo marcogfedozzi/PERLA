@@ -9,6 +9,6 @@ extract_proprio_transform:
     - limits
     - qpos
     - torque
-    - velocity
+    - qvel # velocity
 
   out_keys_lengths: [88, 47, 47, 63, 47]

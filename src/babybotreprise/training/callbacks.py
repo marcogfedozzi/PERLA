@@ -16,6 +16,7 @@ import logging
 from PIL import Image, ImageDraw, ImageFont
 import torch.nn.functional as F
 from torchmetrics.classification import BinaryConfusionMatrix, BinaryPrecisionRecallCurve
+from torchmetrics import R2Score
 from collections import defaultdict
 
 
@@ -956,10 +957,8 @@ class EvalMultiModality(pl.Callback):
 
 class _LogHeatmap(pl.Callback):
 
-	def __init__(self, every_n_epochs=1, channel_names: List[str] = [], vmin=None, vmax=None):
+	def __init__(self, channel_names: List[str] = [], vmin=None, vmax=None):
 
-		self.every_n_epochs = every_n_epochs
-		self._last_logged_epoch = 0
 
 		self.avg_metric = {}
 
@@ -984,12 +983,6 @@ class _LogHeatmap(pl.Callback):
 
 	@rank_zero_only
 	def on_validation_epoch_end(self, trainer, pl_module):
-		
-		if trainer.current_epoch - self._last_logged_epoch < self.every_n_epochs:
-			return
-
-		self._last_logged_epoch = trainer.current_epoch
-
 		for outkey, out in self.avg_metric.items():
 
 			self.history_output[outkey].append(out.numpy())
@@ -1126,3 +1119,26 @@ class LogTargetHeatmap(_LogHeatmap):
 	def on_fit_end(self, trainer, pl_module):
 		logname = self.tgt_n if isinstance(self.tgt_n, str) else '_'.join(self.tgt_n)
 		self.log_history(trainer, self.history_output, logname)
+
+class LogR2(_LogHeatmap):
+	def __init__(self, in_key, out_key, channel_names: List[str] = [], vmin=-1, vmax=1):
+
+		super().__init__(channel_names=channel_names, vmin=vmin, vmax=vmax)
+		self.in_key = in_key
+		self.out_key = out_key
+
+		self.r2_metric = R2Score(multioutput='raw_values')
+	
+	@rank_zero_only
+	def on_validation_batch_end(self, trainer, pl_module, outputs: TensorDict, batch: TensorDict, batch_idx, dataloader_idx = 0):
+
+		r2 = self.r2_metric(batch[self.out_key].detach().cpu(), batch[self.in_key].detach().cpu())
+
+		if self.avg_metric['r2'] is None:
+			self.avg_metric['r2'] = r2
+		else:
+			self.avg_metric['r2'] = ( r2 + self.avg_metric['r2'] * batch_idx ) / (batch_idx + 1)
+
+	@rank_zero_only
+	def on_validation_epoch_start(self, trainer, pl_module):
+		self.avg_metric['r2'] = None

@@ -45,7 +45,9 @@ def main(cfg: DictConfig):
 
 	datamodule.setup("fit")
 
-	print(datamodule.scene_names)
+	dl = datamodule.train_dataloader()
+
+	#print(datamodule.scene_names)
 	
 	#print(datamodule.scene_weights)
 
@@ -60,7 +62,7 @@ def main(cfg: DictConfig):
 	return
 	"""
 	
-	#input_td: tensordict.TensorDict = next(iter(datamodule.train_dataloader()))
+	input_td: tensordict.TensorDict = next(iter(dl))
 	
 	#print(len(datamodule.train_dataloader())) # num_trajectories * 3600 (len of a trajectory) / batch_size
 	#print(len(datamodule.val_dataloader()))
@@ -71,12 +73,16 @@ def main(cfg: DictConfig):
 	seen_instants = [set() for _ in range(len(datamodule.scene_names))]
 	found = False
 	C = 0 #56
-	hits = np.zeros(((len(datamodule.train_dataloader())+C), len(datamodule.scene_names)), dtype=int)
-	non_hits = np.zeros(((len(datamodule.train_dataloader())+C), len(datamodule.scene_names)), dtype=int)
-	for idx, batch in enumerate(datamodule.train_dataloader(), 0):
+
+	hits = np.zeros(((len(dl)+C), len(datamodule.scene_names)), dtype=int)
+	non_hits = np.zeros(((len(dl)+C), len(datamodule.scene_names)), dtype=int)
+
+	dl.reset()
+	"""
+	for idx, batch in enumerate(dl, 0):
 		buffer_idxs = batch[("index", "buffer_ids")]
 		
-		if idx == len(datamodule.train_dataloader()) + C:
+		if idx == len(dl) + C:
 			break
 
 		for bidx in range(buffer_idxs.shape[0]):
@@ -94,17 +100,16 @@ def main(cfg: DictConfig):
 				seen_instants[scene_idx].add(instant_idx)
 
 		print(f"--- {idx} ---")
-		for sid, sampler in enumerate(datamodule.train_dataloader().sampler):
+		for sid, sampler in enumerate(dl.sampler):
 			print(f"{sid}-sampler run_out? [{sampler.ran_out}]")
 		
 
 
 	for idx, _s in enumerate(seen_instants):
 		logging.info(f"{idx} - {len(_s)} instants seen | hits: {hits[:, idx]} non-hits: {non_hits[:, idx]}")
-	return
-	"""
 
 	"""
+
 	
 	def _print_td(td: tensordict.TensorDict, name: str):
 		print(f"{name} - { {k: v for k, v in td.items()} }")
@@ -117,10 +122,14 @@ def main(cfg: DictConfig):
 			{k: tensordict.MemoryMappedTensor.empty(tot_len, torch.prod(torch.tensor(input_td[("input", k)].shape[1:]))) \
 				for k in input_td["input"].keys()},
 				batch_size=[tot_len])
-		diff =tensordict.TensorDict({k: tensordict.MemoryMappedTensor.empty(tot_len) for k in input_td["input"].keys()},
-								batch_size=[tot_len])
 
-		sim_func = lambda x, y: torch.mean((x - y) ** 2, dim=-1)
+		has_tgt = "target" in  input_td.keys()
+			
+		if has_tgt:
+			diff =tensordict.TensorDict({k: tensordict.MemoryMappedTensor.empty(tot_len) for k in input_td["input"].keys()},
+									batch_size=[tot_len])
+
+			sim_func = lambda x, y: torch.mean((x - y) ** 2, dim=-1)
 
 		for idx, batch in enumerate(dataloader, 0):
 			if idx >= len(dataloader):
@@ -128,10 +137,11 @@ def main(cfg: DictConfig):
 
 			for k in batch["input"].keys():
 				_in = batch[("input", k)].reshape(batch_size, -1)
-				_tgt = batch[("target", k)].reshape(batch_size, -1)
 				unwrapped[k][idx*batch_size:(idx+1)*batch_size] = _in
 
-				diff[k][idx*batch_size:(idx+1)*batch_size] = sim_func(_in, _tgt)
+				if has_tgt:
+					_tgt = batch[("target", k)].reshape(batch_size, -1)
+					diff[k][idx*batch_size:(idx+1)*batch_size] = sim_func(_in, _tgt)
 
 
 		print(f"\n=== Statistics for {stage} dataset ===")
@@ -139,16 +149,19 @@ def main(cfg: DictConfig):
 		print("Collective general statistics:")
 		_print_td(unwrapped.mean(), "Mean")
 		_print_td(unwrapped.std(), "Std")
+		_print_td(unwrapped.abs().mean(), "Mean of Abs")
+		_print_td(unwrapped.abs().std(), "Std of Abs")
 
 		median_per_item = tensordict.TensorDict({k: unwrapped[k].median(dim=1).values for k in unwrapped.keys()}, batch_size=unwrapped.batch_size) # median per item across all features
 		_print_td(median_per_item.mean(), "Mean of medians")
 		_print_td(median_per_item.std(), "Std of medians")
 
-		print("\nDifference statistics:")
-		_print_td(diff.mean(), "Mean")
-		_print_td(diff.std(), "Std")
-		_print_td(diff.max(), "Max")
-		_print_td(diff.min(), "Min")
+		if has_tgt:
+			print("\nDifference statistics:")
+			_print_td(diff.mean(), "Mean")
+			_print_td(diff.std(), "Std")
+			_print_td(diff.max(), "Max")
+			_print_td(diff.min(), "Min")
 		
 	def _diff_N_timesteps(dataloader, stage: str, num_scenes: int, skip: int):
 		# Assume that items are ordered by buffer and scene in a batch

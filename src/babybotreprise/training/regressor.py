@@ -9,7 +9,7 @@ from tensordict.nn import TensorDictModule, TensorDictSequential
 from babybotreprise.training.utils import (
 	_LightningModule, ObjectVisibleChecker, 
     get_wandb_config, replace_cfg_targetpath, 
-	find_checkpoint,
+	find_checkpoint, order_td_modules
 )
 
 from typing import Type, List, Dict, Tuple, OrderedDict
@@ -28,6 +28,8 @@ class LitRegressor(_LightningModule):
 				heads: Dict[str, TensorDictModule],
 				optimizer: Type[torch.optim.Optimizer],
 				lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR], 
+				#head_in_keys: NestedKey,
+				#head_out_keys: NestedKey,
 				train_backbone: bool = False,
 				*args, **kwargs):
 		
@@ -72,32 +74,36 @@ class LitRegressor(_LightningModule):
 			else:
 				logging.info(f"Training the full network from scratch (backbone + projector)")
 
-		self.out_keys = []
 
 		self.target_keys = [] # used to compute loss
 
-		self.head_in_keys = []
+		#self.head_in_keys = head_in_keys # only consider the in_keys of the first block of the head
+		#self.out_keys = head_out_keys # only consider the out_keys of the last block of the head
 
-		for n, h in heads.items():
-			out_keys = h.out_keys
-			tgt_keys = []
-			for ok in out_keys:
-				_tk = list(ok)
-				_tk[0] = "input"
-				tgt_keys.append(tuple(_tk))
-			
-			self.head_in_keys += h.in_keys
-			
-			self.out_keys += out_keys
-			self.target_keys += tgt_keys
+		#for idx, (n, h) in enumerate(heads.items()):
 
-		# NOTE: while I could simply use the autoencoder as a module,
-		# and just specify the correct in_keys for the head,
-		# that would compute the output for the entire autoencoder,
-		# which is not necessary and would be inefficient.
-		# Instead here only the modules up until the hidden space are used.
+		# Double check that modules are ordered based on their keys
+		heads = order_td_modules(heads)
+		
+		#tgt_keys = []
+		self.head_in_keys = list(heads.values())[0].in_keys
+		self.out_keys = list(heads.values())[-1].out_keys
+		for ok in self.out_keys:
+			_tk = list(ok)
+			_tk[0] = "input"
+			self.target_keys.append(tuple(_tk))
+		
+		#self.head_in_keys += h.in_keys
+		
+		#self.out_keys += out_keys
+		#self.target_keys += tgt_keys
+
+		self._prepare(*args, **kwargs)
 
 		self.module = self._make_module(embedding_key, backbone, heads)
+
+	def _prepare(self, *args, **kwargs):
+		pass
 
 	def _make_module(self, embedding_key: NestedKey, backbone: TensorDictModule, heads: TensorDictModule) -> TensorDictSequential:
 
@@ -385,3 +391,55 @@ class LitMultimodalRegressor(LitRegressor):
 
 		return TensorDictSequential({"backbone": partial_backbone, "head": proj_heads})
 
+class LitMultimodalRegressorExtra(LitMultimodalRegressor):
+	# if there are head_in_keys that starts with "input" append a normalization head to them (BatchNorm1d)
+
+	def __init__(self, 
+			input_features_normalizer: torch.nn.Module,
+			extra_input_keys: NestedKey,
+			*args, **kwargs):
+
+			super().__init__(*args, **kwargs, input_features_normalizer=input_features_normalizer, extra_input_keys=extra_input_keys)
+
+	def _prepare(self, input_features_normalizer, extra_input_keys, *args, **kwargs):
+			self.input_features_normalizer = input_features_normalizer
+			self.extra_input_keys = extra_input_keys
+		
+	def _make_module(self, embedding_key:  List[NestedKey], backbone: TensorDictModule, heads: TensorDictModule) -> TensorDictSequential:
+		"""Differently from `LitRegressor`, here embedding_key is a List of NestedKey.
+
+		The multimodality means that the input to the regressor net will be a concatenation of the embedding_keys (simple but effective).
+		"""
+
+		if not isinstance(embedding_key, list):
+			raise TypeError(f"Expected embedding_key to be a list of NestedKey, got {type(embedding_key).__name__} instead")
+		
+		clean_ek = []
+		for ek in embedding_key:
+			clean_ek.append(tuple(ek) if not isinstance(ek, tuple) else ek)
+		
+		partial_backbone: TensorDictSequential = backbone.module.select_subsequence(out_keys=clean_ek)
+
+		_heads = OrderedDict()
+
+		_heads.update({
+			"extra_input_concat": TensorDictModule(
+				lambda *modalities : torch.cat(modalities, 1), 
+				in_keys=self.extra_input_keys,
+				out_keys=[("input", "concat")]),
+
+			"extra_input_norm": TensorDictModule(
+				self.input_features_normalizer,
+				in_keys=[("input", "concat")],
+				out_keys=[("input", "normed")]),
+
+			"multimodal_concat": TensorDictModule(
+				lambda *modalities : torch.cat(modalities, 1), 
+				in_keys=clean_ek + [("input", "normed")],
+				out_keys=self.head_in_keys)
+		})
+		_heads.update(OrderedDict(heads))
+
+		proj_heads = TensorDictSequential(_heads)
+
+		return TensorDictSequential({"backbone": partial_backbone, "head": proj_heads})

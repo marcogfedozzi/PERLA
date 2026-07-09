@@ -15,3 +15,4 @@ mount -t cifs -o credentials=$CRED_FILE,uid=$TARGET_UID,gid=$TARGET_GID //10.245
 mount -t cifs -o credentials=$CRED_FILE,uid=$TARGET_UID,gid=$TARGET_GID //10.245.71.15/home/cognitive_interactions/Experiments/2025/Fedozzi/bbr/models ./models
 mount -t cifs -o credentials=$CRED_FILE,uid=$TARGET_UID,gid=$TARGET_GID //10.245.71.15/home/cognitive_interactions/Experiments/2025/Fedozzi/bbr/toys4k ./toys4k
 mount -t cifs -o credentials=$CRED_FILE,uid=$TARGET_UID,gid=$TARGET_GID //10.245.71.15/home/cognitive_interactions/Experiments/2025/Fedozzi/bbr/room_textures ./room_textures
+mount -t cifs -o credentials=$CRED_FILE,uid=$TARGET_UID,gid=$TARGET_GID //10.245.71.15/home/cognitive_interactions/Experiments/2025/Fedozzi/bbr/toyreach_data ./toyreach_data

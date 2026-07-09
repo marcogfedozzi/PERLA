@@ -9,10 +9,13 @@ datamodule:
   datapath: ${hydra:runtime.cwd}/toyreach_data
 
   scene_params:
-    prefix: toyreach_scene
+    prefix: toyreach_scenelpc
     seed:  ${tuple:600,659}
     tp: null
   val_scene_params:
     seed:  ${tuple:660,684}
   test_scene_params:
     seed:  ${tuple:685,699}
+
+logger:
+  project: regress-simclr-action-reach

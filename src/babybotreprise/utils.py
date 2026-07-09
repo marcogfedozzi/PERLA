@@ -5,14 +5,15 @@ __all__ = [
 	"register_resolvers",
 	"get_scene_name",
 	"sample_from_subsets",
-	"weight_scene_name"
+	"weight_scene_name",
+	"convert_all_keys_tuple"
 ]
 
 import logging
 import numpy as np
 
 import omegaconf
-from omegaconf import OmegaConf
+from omegaconf import OmegaConf, DictConfig
 import hydra
 
 from babybotreprise.envs import MIMoToysEnv
@@ -24,6 +25,7 @@ import os
 import re
 from functools import partial
 import torch.distributed as dist
+from collections.abc import Mapping
 
 
 def set_logging(loglevel: str = "INFO"):
@@ -61,9 +63,9 @@ def make_env(cfg: omegaconf.DictConfig, **kwargs) -> MIMoToysEnv:
 
 	return env
 
-def make_policy(cfg: omegaconf.DictConfig, env: MIMoToysEnv, **kwargs) -> ReflexivePolicy:
+def make_policy(cfg: omegaconf.DictConfig, env: MIMoToysEnv, policy_key="policy", **kwargs) -> ReflexivePolicy:
 
-	policy = hydra.utils.instantiate(cfg.policy, module=dict(env=env, **kwargs))
+	policy = hydra.utils.instantiate(cfg.get(policy_key), module=dict(env=env, **kwargs))
 
 	return policy
 
@@ -93,7 +95,35 @@ def register_resolvers():
 	OmegaConf.register_new_resolver("device_type", lambda device: "cuda" if device == "gpu" else device)
 	OmegaConf.register_new_resolver("local_rank", lambda : [int(os.environ.get("LOCAL_RANK", 0))])
 	OmegaConf.register_new_resolver("global_rank", lambda : f"rank-{dist.get_rank()}")
+	
+def convert_key_tuple(maybe_key_list):
+	return "${{tuple:{}}}".format(", ".join(map(str, maybe_key_list))) if not isinstance(maybe_key_list, (str, tuple)) else maybe_key_list
 
+def convert_keylist_tuple(key_list):
+	return [convert_key_tuple(v) for v in key_list]
+
+def map_nested_apply(obj: Mapping, func):
+	for k, v in obj.items():
+		if isinstance(v, Mapping):
+			map_nested_apply(v, func)
+		else:
+			obj[k] = func(v)
+
+
+def convert_all_keys_tuple(cfg: Dict, key_name: str):
+	"""Recursively convert all the values under keys that contain 'key_name' to tuples or list of tuples"""
+
+	def recursive_convert(d: Mapping):
+		for k, v in d.items():
+			if key_name in k:
+				if isinstance(v[0], str):
+					d[k] = convert_key_tuple(v)
+				elif not isinstance(v[0], tuple):
+					d[k] = convert_keylist_tuple(v)
+			elif isinstance(v, Mapping):
+				recursive_convert(v)
+
+	return recursive_convert(cfg)
 
 def get_scene_name(is_rand: bool = False, 
 				   seed:  Tuple[int, int] | List[int] | int | None = None, 

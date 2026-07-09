@@ -4,5 +4,7 @@ select_transform:
 
   _args_:
     - ${tuple:"input",eye_${module.dominant_eye}}
-    - ${tuple:"input",${module.ppc_key}}
+    #- ${tuple:"input",${module.ppc_key}}
+    - ${tuple:"input","qpos"}
+    - ${tuple:"input","qvel"}
     - ${tuple:"input","action"}

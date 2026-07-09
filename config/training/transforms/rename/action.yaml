@@ -5,4 +5,4 @@ rename_transform_action:
   in_keys: 
   - "action"
   out_keys: 
-    - ${tuple:"input","action"}
+  - ${tuple:"input","action"}

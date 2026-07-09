@@ -37,7 +37,9 @@
         ".smbcredentials": true,
         "uv.lock": true,
         "nohup.out": true,
-        ".venv" : true
+        ".venv" : true,
+        "MIMo": true,
+        "paper_figures": true
     },
     "python.analysis.exclude": [
         "**/__pycache__",
@@ -62,7 +64,8 @@
         "uv.lock",
         "nohup.out", 
         "wandb",
-        ".venv"
+        ".venv",
+        "paper_figures"
     ],
     "python.analysis.ignore": [
         "**/__pycache__",
@@ -86,7 +89,8 @@
         "uv.lock",
         "nohup.out",
         "wandb",
-        ".venv"
+        ".venv",
+        "paper_figures"
     ],
     "python.analysis.diagnosticSeverityOverrides": {
         "reportShadowedImports": false

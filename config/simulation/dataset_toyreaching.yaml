@@ -1,11 +1,12 @@
 defaults:
-  - dataset_cnlzd_lpc
+  - dataset
   - _self_
   - override policy/module/prereaching/controller: smooth
   - override policy/module/prereaching/field_params: strong
   - override policy/module/prereaching/joint_ctrl_params: weak
-  - override env/env/proprio_params: all
   - override policy/module/prereaching/target_scheduler: mocap
+  - override env/env: lpc_vision
+  - override env/env/proprio_params: all
   - override env/env/toy_controller/toys_path: moving_head
 
 policy:
@@ -18,9 +19,8 @@ policy:
         period: 1
 
 logging:
-  prefix: toyreach_scene
+  prefix: toyreach_scenelpc
   name: "${logging.prefix}_s${simulation.seed}\
-
     _fp${get_c:${policy.module.prereaching.field_params.name}}\
     _jp${get_c:${policy.module.prereaching.joint_ctrl_params.name}}\
     _np${get_c:${policy.module.prereaching.noise_params.name}}\

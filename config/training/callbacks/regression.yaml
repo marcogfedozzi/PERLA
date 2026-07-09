@@ -5,7 +5,8 @@ defaults:
   - progressbar
   #- logstats
   #- logmodel
-  - logerrorheatmap
-  - logtargetheatmap
+  #- logerrorheatmap
+  - logr2heatmap
+  #- logtargetheatmap
   - _self_
 

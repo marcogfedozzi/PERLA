@@ -1,0 +1,7 @@
+_target_: babybotreprise.actors.trained_actor.TrainedPolicy
+
+run_id: null
+project_name: regress-simclr-action-reach
+entity_name: marco-fedozzi
+
+checkpoint_path: ${hydra:runtime.cwd}/models/${policy.project_name}/${policy.run_id}/checkpoints/ 

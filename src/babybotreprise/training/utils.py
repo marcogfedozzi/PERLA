@@ -1,4 +1,4 @@
-__all__ = ["instantiate_transforms", "instantiate_callbacks", "instantiate_logger", "_LightningModule", "init_transforms", "find_checkpoint"]
+__all__ = ["instantiate_transforms", "instantiate_callbacks", "instantiate_logger", "order_td_modules", "_LightningModule", "init_transforms", "find_checkpoint", "convert_key_tuple", "convert_keylist_tuple"]
 
 import hydra
 import torchrl.envs.transforms as T
@@ -14,6 +14,8 @@ from typing import Type, Tuple, Callable
 from functools import partial
 import math
 import os
+from collections import OrderedDict, deque
+from collections.abc import Mapping
 
 # See: https://github.com/ashleve/lightning-hydra-template/blob/main/src/utils/instantiators.py
 
@@ -29,16 +31,16 @@ def instantiate_transforms(transform_cfg: DictConfig, input_td: Optional[TensorD
 		logging.warning("No transform configs found! Skipping..")
 		return transforms
 
-	if not isinstance(transform_cfg, DictConfig):
-		raise TypeError("Callbacks config must be a DictConfig!")
+	if not isinstance(transform_cfg, (DictConfig, Dict)):
+		raise TypeError("Transforms config must be a DictConfig!")
 
 	with bbr.utils.DuplicateFilter(logger=logging.getLogger()):
 		for tr_name, tr_conf in transform_cfg.items():
-			if isinstance(tr_conf, DictConfig) and "_target_" in tr_conf:
+			if isinstance(tr_conf, (DictConfig, Dict)) and "_target_" in tr_conf:
 
 				logging.debug(f"Instantiating transform <{tr_name}>")
 
-				if "ObservationNorm" in tr_conf._target_ and (tr_conf.get("loc") is None or tr_conf.get("scale") is None):
+				if "ObservationNorm" in tr_conf.get("_target_") and (tr_conf.get("loc") is None or tr_conf.get("scale") is None):
 					
 					logging.warning("ObservationNorm with None loc and/or scale detected. Setting them to 0 and 1 for now, call 'init_transforms' to properly initialize them later")
 					
@@ -189,6 +191,147 @@ def replace_cfg_targetpath(cfg: Dict | DictConfig, key: str, old_subpath: str, n
 	new_value = old_value.replace(old_subpath, new_subpath)
 
 	subcfg[tgt_k] = new_value
+
+def order_td_modules(module_cfg: Dict | DictConfig) -> OrderedDict:
+	
+	adj = {k: set() for k in module_cfg}
+	indeg = {k: 0 for k in module_cfg}
+
+	key_to_producer = {}
+
+	def sanitize_keys(module: TensorDictModule | Mapping, key_type: str):
+		assert key_type in ('in', 'out'), "key_type must be either 'in or 'out"
+		if isinstance(module, TensorDictModule):
+			clean_keys = module.in_keys if key_type == 'in' else module.out_keys
+		else:
+			clean_keys = module[key_type+"_keys"]
+
+		clean_keys = clean_keys if isinstance(clean_keys, list) else clean_keys
+
+		return clean_keys
+
+	for k, v in module_cfg.items():
+		out_keys = sanitize_keys(v, "out")
+		for ok in out_keys:
+			key_to_producer[ok] = k
+
+	for k, v in module_cfg.items():
+		udeps = set()
+		
+		in_keys = sanitize_keys(v, "in")
+		for ik in in_keys:
+			if ik in key_to_producer:
+				udeps.add(key_to_producer[ik])
+
+		indeg[k] = len(udeps)
+
+		for u in udeps:
+			adj[u].add(k)
+
+	q = deque([k for k in indeg if indeg[k] == 0])
+
+	out = []
+
+	while q:
+		current_k = q.popleft()
+		out.append(current_k)
+
+		for next_k in adj[current_k]:
+			indeg[next_k] -= 1
+
+			if indeg[next_k] == 0:
+				q.append(next_k)
+
+	if len(out) != len(module_cfg):
+		raise ValueError("Cyclical or misconfigured TensorDictModule Sequence passed.")
+
+	return {k: module_cfg[k] for k in out}
+
+
+"""
+def order_head_modules(heads_cfg: Dict | DictConfig) -> OrderedDict:
+	"Return heads ordered by in/out key dependencies.
+
+	A head B is placed after head A if any key in ``B.in_keys`` is produced in
+	``A.out_keys``. Keys that are not produced by any head are treated as external
+	inputs and do not create dependencies.
+
+	If dependencies are inconsistent (cycle or unresolved constraints), this
+	function logs a warning and appends unresolved heads in their original order.
+	"
+
+	def _normalize_key(key):
+		if isinstance(key, (list, tuple)):
+			return tuple(_normalize_key(x) for x in key)
+		return key
+
+	def _to_keyset(v):
+		if v is None:
+			return set()
+
+		# Accept a single key or a list of keys.
+		if isinstance(v, (str, tuple)):
+			return {_normalize_key(v)}
+
+		keys = set()
+		for item in v:
+			keys.add(_normalize_key(item))
+		return keys
+
+	if heads_cfg is None:
+		return OrderedDict()
+
+	items = list(heads_cfg.items())
+	if len(items) <= 1:
+		return OrderedDict(items)
+
+	original_names = [name for name, _ in items]
+	original_pos = {name: idx for idx, name in enumerate(original_names)}
+
+	inputs_by_head = {}
+	outputs_by_head = {}
+	for head_name, head_cfg in items:
+		inputs_by_head[head_name] = _to_keyset(head_cfg.get("in_keys"))
+		outputs_by_head[head_name] = _to_keyset(head_cfg.get("out_keys"))
+
+	producers = {}
+	for head_name, out_keys in outputs_by_head.items():
+		for key in out_keys:
+			producers.setdefault(key, set()).add(head_name)
+
+	deps = {name: set() for name in original_names}
+	dependents = {name: set() for name in original_names}
+	for head_name in original_names:
+		for in_key in inputs_by_head[head_name]:
+			for parent in producers.get(in_key, set()):
+				if parent != head_name:
+					deps[head_name].add(parent)
+					dependents[parent].add(head_name)
+
+	ready = sorted([name for name in original_names if not deps[name]], key=original_pos.get)
+	ordered_names = []
+
+	while ready:
+		current = ready.pop(0)
+		ordered_names.append(current)
+
+		for nxt in sorted(dependents[current], key=original_pos.get):
+			deps[nxt].discard(current)
+			if not deps[nxt] and nxt not in ordered_names and nxt not in ready:
+				ready.append(nxt)
+
+	if len(ordered_names) != len(original_names):
+		unresolved = [name for name in original_names if name not in ordered_names]
+		logging.warning(
+			"Inconsistent head dependency graph detected (cycle or ambiguous constraints). "
+			"Falling back to original order for unresolved heads: %s",
+			unresolved,
+		)
+		ordered_names.extend(unresolved)
+
+	return OrderedDict((name, heads_cfg[name]) for name in ordered_names)
+"""
+
 
 # --- Point in View check --- #
 

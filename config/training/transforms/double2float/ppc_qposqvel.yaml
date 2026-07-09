@@ -1,0 +1,7 @@
+double_to_float_transform_ppc:
+  _target_: torchrl.envs.transforms.DoubleToFloat
+  _convert_: partial
+
+  in_keys:
+    - ${tuple:"input", "qpos"}
+    - ${tuple:"input", "qvel"}

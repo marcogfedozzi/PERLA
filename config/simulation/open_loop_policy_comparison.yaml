@@ -1,0 +1,40 @@
+defaults:
+ - dataset
+ - policy/trained@trained_policy
+ - override env/env: lpc_vision
+ - override env/env/proprio_params: all
+ - override env/env/init_pose: supine
+ - override env/env/toy_controller/toys_path: moving_head
+ - override ds_variants/collection: frame_skip
+ 
+ - override policy: default
+
+ 
+
+ - _self_
+
+
+simulation:
+  n_steps: 600
+
+video:
+  path: ${hydra:runtime.cwd}/videos_local
+
+
+trained_policy:
+  # run_id: ef6e86b2 # simclr_tt_visppc_Cross
+  # run_id: b82b7e8b #simclr_jepa_visppc # loss=MSE
+  # run_id: c7f55cc6 # jepa MSE untrained backbone
+  # run_id: 6cb5ad15 # with qvel
+  run_id: a0b44835 # small nonlinear head, with qvle, jepa mse
+
+  project_name: regress-simclr-action-qvel
+  
+  checkpoint_path: ${hydra:runtime.cwd}/models/${trained_policy.project_name}/${trained_policy.run_id}/checkpoints/ 
+
+logging:
+  prefix: compared_policies
+  name: "${logging.prefix}_${trained_policy.run_id}_s${simulation.seed}\
+    _tp${get_c:${env.env.toy_controller.toys_path.name}}\
+    _fs${env.env.frame_skip}\
+    _mp${get_c:${env.env.init_pose.name},3}"

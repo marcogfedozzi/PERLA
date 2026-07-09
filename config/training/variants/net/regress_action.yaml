@@ -5,13 +5,17 @@ defaults:
   - /transforms: action
   - /callbacks: regression
 
-  - /module/projector@heads.target_head.module: small
+  - override /module/projector@module.heads.target_head.module: small
 
 logger:
   project: regress-simclr-action
 
 callbacks:
-  log_errorheatmap_callback:
+  log_r2heatmap_callback:
+  
+    in_key: ${tuple:"input", "action"}
+    out_key: ${tuple:"output", "action"}
+
     channel_names:
       - hip_bend
       - hip_twist
@@ -58,17 +62,20 @@ callbacks:
       - l_foot_rot
       - l_toes
 
-  log_targetheatmap_callback:
-    channel_names: ${callbacks.log_errorheatmap_callback.channel_names}
-    target_name: ${tuple:output,action}
-    vmin: 0 
-    vmax: 2
-
-  # Unclean but effective, can't think of a smarter way to do this at the moment
-  log_inputheatmap_callback:
-    _target_: ${callbacks.log_targetheatmap_callback._target_}
-    every_n_epochs: ${callbacks.log_targetheatmap_callback.every_n_epochs}
-    target_name: ${tuple:input,action}
-    aggregation_operation: ${callbacks.log_targetheatmap_callback.aggregation_operation}
-    vmin: ${callbacks.log_targetheatmap_callback.vmin}
-    vmax: ${callbacks.log_targetheatmap_callback.vmax}
+#  log_targetheatmap_callback:
+#    aggregation_operation: mean
+#    channel_names: ${callbacks.log_r2heatmap_callback.channel_names}
+#    target_name: ${tuple:output,action}
+#    vmin: -1
+#    vmax: 1
+#
+#  # Unclean but effective, can't think of a smarter way to do this at the moment
+#  log_inputheatmap_callback:
+#    _target_: ${callbacks.log_targetheatmap_callback._target_}
+#    every_n_epochs: ${callbacks.log_targetheatmap_callback.every_n_epochs}
+#    target_name: ${tuple:input,action}
+#    aggregation_operation: ${callbacks.log_targetheatmap_callback.aggregation_operation}
+#    vmin: ${callbacks.log_targetheatmap_callback.vmin}
+#    vmax: ${callbacks.log_targetheatmap_callback.vmax}
+#    channel_names: ${callbacks.log_r2heatmap_callback.channel_names}
+#
