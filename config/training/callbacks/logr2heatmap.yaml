@@ -1,5 +1,5 @@
 log_r2heatmap_callback:
-  _target_: babybotreprise.training.callbacks.LogR2
+  _target_: babybotreprise.training.callbacks.LogR2Heatmap
 
   in_key: ${tuple:"input", "action"}
   out_key: ${tuple:"output", "action"}

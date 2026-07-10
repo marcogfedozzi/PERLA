@@ -1,7 +1,7 @@
 defaults:
   - dataset
   - _self_
-  - override policy/module/prereaching/controller: smooth
+  - override policy/module/prereaching/controller: multi
   - override policy/module/prereaching/field_params: strong
   - override policy/module/prereaching/joint_ctrl_params: weak
   - override policy/module/prereaching/target_scheduler: mocap
@@ -13,8 +13,6 @@ policy:
   module:
     prereaching:
       reference_qpos: ${env.env.init_pose.target_joint_posture}
-      controller:
-        alpha: 0.5
       target_scheduler:
         period: 1
 

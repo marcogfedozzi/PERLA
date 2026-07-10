@@ -1,0 +1,5 @@
+clip_transform_action:
+  _target_: torchrl.envs.transforms.ActionScaling
+
+  loc: 0
+  scale: 10

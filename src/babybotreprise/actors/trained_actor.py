@@ -55,17 +55,7 @@ class TrainedPolicy(torch.nn.Module):
 		# 3. get module from cfg
 		# TODO: check against multiple versions of regressors definition if this works
 
-		# TAPULLO:
-		#if "head_in_keys" not in cfg["module"]:
-		#	cfg["module"]["head_in_keys"]  = [["embedding", "hq"]]
-		#	
-		#if "head_out_keys" not in cfg["module"]:
-		#	cfg["module"]["head_out_keys"] = [["output","action"]]
-
 		convert_all_keys_tuple(cfg["module"], "_keys")
-
-		#if "heads" in cfg["module"]:
-		#	cfg["module"]["heads"] = order_td_modules(cfg["module"]["heads"])
 
 		self.module: pl.LightningModule = hydra.utils.instantiate(cfg["module"])
 		#self.module.load_from_checkpoint(ckpt_path)
@@ -81,8 +71,6 @@ class TrainedPolicy(torch.nn.Module):
 		self.module.eval()
 
 		# 4. load transforms
-		#print('='*10)
-		#print("About to instantiate transforms")
 		self.transforms = self._init_transforms(cfg["transforms"])
 
 	def _init_transforms(self, cfg_transforms: Dict):

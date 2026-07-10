@@ -26,9 +26,11 @@ trained_policy:
   # run_id: b82b7e8b #simclr_jepa_visppc # loss=MSE
   # run_id: c7f55cc6 # jepa MSE untrained backbone
   # run_id: 6cb5ad15 # with qvel
-  run_id: a0b44835 # small nonlinear head, with qvle, jepa mse
+  run_id: e9f74f79 # small nonlinear head, with qvel, jepa mse
+  # run_id: 3eb09a86 # medium nonlinear head with qvel, untrained backbone
+  #run_id: 1b9a454e # linear head with qvel, untrained backbone
 
-  project_name: regress-simclr-action-qvel
+  project_name: regress-simclr-action-reach-qvel
   
   checkpoint_path: ${hydra:runtime.cwd}/models/${trained_policy.project_name}/${trained_policy.run_id}/checkpoints/ 
 

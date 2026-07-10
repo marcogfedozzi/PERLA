@@ -16,7 +16,7 @@ import logging
 from PIL import Image, ImageDraw, ImageFont
 import torch.nn.functional as F
 from torchmetrics.classification import BinaryConfusionMatrix, BinaryPrecisionRecallCurve
-from torchmetrics import R2Score
+from torchmetrics import R2Score, Metric
 from collections import defaultdict
 
 
@@ -1120,7 +1120,7 @@ class LogTargetHeatmap(_LogHeatmap):
 		logname = self.tgt_n if isinstance(self.tgt_n, str) else '_'.join(self.tgt_n)
 		self.log_history(trainer, self.history_output, logname)
 
-class LogR2(_LogHeatmap):
+class LogR2Heatmap(_LogHeatmap):
 	def __init__(self, in_key, out_key, channel_names: List[str] = [], vmin=-1, vmax=1):
 
 		super().__init__(channel_names=channel_names, vmin=vmin, vmax=vmax)
@@ -1128,6 +1128,9 @@ class LogR2(_LogHeatmap):
 		self.out_key = out_key
 
 		self.r2_metric = R2Score(multioutput='raw_values')
+
+		self.test_r2_metric = R2Score(multioutput='variance_weighted')
+
 	
 	@rank_zero_only
 	def on_validation_batch_end(self, trainer, pl_module, outputs: TensorDict, batch: TensorDict, batch_idx, dataloader_idx = 0):
@@ -1142,3 +1145,48 @@ class LogR2(_LogHeatmap):
 	@rank_zero_only
 	def on_validation_epoch_start(self, trainer, pl_module):
 		self.avg_metric['r2'] = None
+
+def running_average_metric(new_metric, avg_metric, idx):
+	"""Computes the running average of a metric"""
+	if avg_metric is None:
+		return new_metric
+	
+	return (new_metric + avg_metric * idx) / (idx + 1)
+class LogR2(pl.Callback):
+	
+	def __init__(self, in_key, out_key):
+		self.in_key = in_key
+		self.out_key = out_key
+
+		self.val_r2_metric  = R2Score(multioutput='variance_weighted', sync_on_compute=False)
+		self.test_r2_metric = R2Score(multioutput='variance_weighted', sync_on_compute=False)
+
+	def _update_on_batch_end(self, batch: TensorDict, metric: Metric):
+		preds  = batch[self.out_key]
+		target = batch[self.in_key]
+
+		metric.update(preds, target)
+
+	def _log_on_epoch_end(self, stage: str, metric: Metric, pl_module: _LightningModule):
+		metric.to(pl_module.device)
+
+		value = metric.compute()
+
+		pl_module.log(f"{stage}/R2", value, on_epoch=True)
+		metric.reset()
+
+	@rank_zero_only
+	def on_validation_batch_end(self, trainer, pl_module, outputs: TensorDict, batch: TensorDict, batch_idx, dataloader_idx = 0):
+		self._update_on_batch_end(batch, self.val_r2_metric)
+
+	@rank_zero_only
+	def on_test_batch_end(self, trainer, pl_module, outputs: TensorDict, batch: TensorDict, batch_idx, dataloader_idx = 0):
+		self._update_on_batch_end(batch, self.test_r2_metric)
+		
+	@rank_zero_only
+	def on_validation_epoch_end(self, trainer, pl_module):
+		self._log_on_epoch_end("val", self.val_r2_metric, pl_module)
+
+	@rank_zero_only
+	def on_test_epoch_end(self, trainer, pl_module):
+		self._log_on_epoch_end("test", self.test_r2_metric, pl_module)

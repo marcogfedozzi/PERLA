@@ -3,6 +3,7 @@
 
 import hydra
 from omegaconf import DictConfig
+from omegaconf.errors import ConfigAttributeError
 import random
 import torch
 import logging
@@ -84,8 +85,13 @@ def main(cfg: DictConfig):
 
 	# -- Run simulation -- #
 	if env.env.render_mode == "rgb_array":
+		try:
+			video_path = cfg.video.path
+		except ConfigAttributeError:
+			video_path = 'videos_local'
+			
 		renderer = RGBRenderer(
-			output_path = os.path.join(cfg.video.path, cfg.logging.name+'_showroom.mp4'),
+			output_path = os.path.join(video_path, cfg.logging.name+'_showroom.mp4'),
 			fps = round(1.0 / (5e-3 * cfg.simulation.frame_skip)),
 			eye_name = "eye_" + cfg.simulation.dominant_eye
 		)

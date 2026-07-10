@@ -34,6 +34,7 @@ def crux(J, M_x, M_inv):
 
 dynamically_consistent_generalized_inverse = crux
 
+
 class Controller:
 	
 	def __init__(self, env: me.MIMoEnv, subtree_type: str, *args, **kwargs):
@@ -45,9 +46,20 @@ class Controller:
 
 		self.subtree_type = subtree_type
 		self._indexes = IndexGetter(self.model)(subtree_type=self.subtree_type)
+		
+		self.ranges = self.model.actuator_ctrlrange[self._indexes['actuator_ids']]
+
+	def _step(self, qact = None):
+		raise NotImplementedError
+	
+	def _clip_ctrl(self, ctrl):
+		ctrl[self._indexes['actuator_ids']] = np.clip(ctrl[self._indexes['actuator_ids']], self.ranges[:,0], self.ranges[:,1])
+		return ctrl
 
 	def step(self, qact = None):
-		raise NotImplementedError
+		ctrl = self._step(qact)
+		ctrl = self._clip_ctrl(ctrl)
+		return ctrl
 
 
 class IKController(Controller):
@@ -76,7 +88,7 @@ class IKController(Controller):
 		self.M_inv_tmp = np.zeros((self.model.nv, self.model.nv))
 
 
-	def step(self, qact = None):	
+	def _step(self, qact = None):	
 		# 1. compute underactuation
 		# 2. compute jacobian of total fields
 		# 3. exhaust dofs
@@ -164,7 +176,7 @@ class NoisyIKController(IKController):
 		super().__init__(env, eef, subtree_type)
 		self.noise_gen = NoiseGenerator(self.model.actuator_ctrlrange[self._indexes['actuator_ids']], noise_var, noise_lambda)
 
-	def step(self, qact = None):
+	def _step(self, qact = None):
 		ctrl = super().step(qact)
 		ctrl[self._indexes['actuator_ids']] += self.noise_gen()
 		return ctrl
@@ -176,22 +188,23 @@ class NoiseController(Controller):
 		super().__init__(env, subtree_type)
 		self.noise_gen = NoiseGenerator(self.model.actuator_ctrlrange[self._indexes['actuator_ids']], noise_var, noise_lambda)
 
-	def step(self, qact = None):
+	def _step(self, qact = None):
 		ctrl = np.zeros((self.model.nu), dtype=np.float64)
 		ctrl[self._indexes['actuator_ids']] += self.noise_gen()
 		return ctrl
 	
-class MultiController:
+class MultiController(Controller):
 	
 	def __init__(self, env: me.MIMoEnv):
+		super().__init__(env, 'anything')
 		self.controllers: List[Controller] = []
 		self.env = env
-		self._indexes = IndexGetter(self.env.model)(subtree_type='anything', check_constraints=False) # get all the actuable dofs, even if constrained
+		#self._indexes = IndexGetter(self.env.model)(subtree_type='anything', check_constraints=False) # get all the actuable dofs, even if constrained
 
 		self.gears = np.ones(self.env.model.nv) # NOTE: consider the gear of unactuated joints as 1
 		self.gears[self._indexes['dof_ids']] = self.env.model.actuator_gear[self.env.mimo_actuators, 0]
 
-		self.ranges = self.env.model.actuator_ctrlrange[self._indexes['actuator_ids']]
+		#self.ranges = self.env.model.actuator_ctrlrange[self._indexes['actuator_ids']]
 
 	def add_controller(self, subtree_type, frame=None, fields=None, noise_var:float=0, noise_lambda=1.0, controller_kwargs: Dict = {}):
 
@@ -213,7 +226,7 @@ class MultiController:
 		controller = ConstraintJointController(self.env, target_posture=target_posture, control_params=control_params)
 		self.controllers.append(controller)
 
-	def step(self):
+	def _step(self, qact = None):
 		"""
 		Step all the controllers and sum their outputs.
 
@@ -224,16 +237,16 @@ class MultiController:
 		"""
 		
 		#qact = self.env.data.qfrc_bias / self.gears
-		qact = np.zeros_like(self.env.data.qfrc_bias)
+		qact = qact if qact else np.zeros_like(self.env.data.qfrc_bias)
 
 		ctrl = np.zeros((self.env.model.nu), dtype=np.float64)
 
 		for i, cntrlr in enumerate(self.controllers):
-			newctrl = cntrlr.step(qact)
+			newctrl = cntrlr.step(qact) # NOTE: already clipped. Good?
 
 			ctrl += newctrl
 
-			qact[self._indexes['dof_ids']] = np.clip(ctrl[self._indexes['actuator_ids']], self.ranges[:,0], self.ranges[:,1])
+			qact[self._indexes['dof_ids']] = self._clip_ctrl(ctrl)
 
 		return ctrl
 
@@ -273,8 +286,8 @@ class SmoothMultiController(MultiController):
 		self.alpha = alpha
 		self.prev_ctrl = np.zeros((self.env.model.nu), dtype=np.float64)
 
-	def step(self):
-		ctrl = super().step()
+	def _step(self, qact = None):
+		ctrl = super()._step(qact)
 		ctrl = self.alpha * ctrl + (1 - self.alpha) * self.prev_ctrl
 		self.prev_ctrl = ctrl
 		return ctrl

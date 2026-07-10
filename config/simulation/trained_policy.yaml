@@ -21,11 +21,14 @@ video:
 
 policy:
   # run_id: ef6e86b2 # simclr_tt_visppc_Cross
-  run_id: a0b44835 #simclr_jepa_visppc # loss=MSE # qvel
+  #run_id: a0b44835 #simclr_jepa_visppc # loss=MSE # qvel
   #run_id: 35bb0e2c # random backbone, qvel
   # run_id: c7f55cc6 # jepa MSE untrained backbone
+  # run_id: 1b9a454e # linear head with qvel, untrained backbone
+  run_id: e9f74f79 # linear head with qvel, JEPA MSE
+
   
-  project_name: regress-simclr-action-qvel
+  project_name: regress-simclr-action-reach-qvel
 
 logging:
   prefix: trained_policy
