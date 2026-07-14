@@ -11,3 +11,4 @@ from .control import *
 from .reflexes import *
 from .envs import *
 from .utils import *
+from .analysis import DataStoring
