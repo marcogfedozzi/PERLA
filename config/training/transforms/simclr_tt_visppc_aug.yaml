@@ -18,5 +18,7 @@ defaults:
   - imgaug/blur@_here_
   - double2float/ppconly@_here_
   - double2float/visonly@_here_
+  - double2float/ppctargets@_here_
+  - double2float/vistargets@_here_
 
   - _self_

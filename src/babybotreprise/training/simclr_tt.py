@@ -876,6 +876,7 @@ class LitVisPPC_Diff_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 	def forward(self, x: TensorDict):
 
 		x_k = TensorDict(batch_size=x.batch_size, device=x.device)
+
 		x_k["input"] = x["target"]
 		x_k, idx_unshuffle = self._shuffle_batch(x_k) # shuffle for making use of BN
 
@@ -1079,6 +1080,7 @@ class LitVisPPC_SimCLR_JEPA(_Lit_SimCLR_TT_Twin):
 	def forward(self, x: TensorDict):
 
 		# Get encoding by q_net and k_net
+
 		x = super().forward(x)
 
 		x = self.f_net(x)

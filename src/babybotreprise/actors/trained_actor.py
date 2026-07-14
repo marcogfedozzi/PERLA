@@ -90,9 +90,8 @@ class TrainedPolicy(torch.nn.Module):
 	def forward(self, td: TensorDict) -> TensorDict:
 		td_trsf = td.unsqueeze(0)
 		td_trsf = self.transforms(td_trsf)
-		#print(td_trsf[('input', 'qpos')])
 
 		td_out = self.module(td_trsf).squeeze()
-		
+
 		td.set("action", td_out[("output", "action")])
 		return td

@@ -256,7 +256,7 @@ def get_scene_name(is_rand: bool = False,
 			# else:
 			#	ignore the argument altogether if weights are all zeros
 
-		elif weights is False:
+		else:
 			wp =  "_".join([r'\d+' for _ in range(5)])
 
 			pattern += "_w" +  wp
@@ -384,3 +384,4 @@ class DuplicateFilter:
 
     def __exit__(self, exc_type, exc_val, exc_tb):
         self.logger.removeFilter(self)
+

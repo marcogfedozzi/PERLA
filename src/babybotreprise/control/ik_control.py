@@ -37,7 +37,7 @@ dynamically_consistent_generalized_inverse = crux
 
 class Controller:
 	
-	def __init__(self, env: me.MIMoEnv, subtree_type: str, *args, **kwargs):
+	def __init__(self, env: me.MIMoEnv, subtree_type: str, check_constraints: bool = True, *args, **kwargs):
 
 		self.data = env.data
 		self.model = env.model
@@ -45,7 +45,7 @@ class Controller:
 		self.actuators = env.mimo_actuators
 
 		self.subtree_type = subtree_type
-		self._indexes = IndexGetter(self.model)(subtree_type=self.subtree_type)
+		self._indexes = IndexGetter(self.model)(subtree_type=self.subtree_type, check_constraints=check_constraints)
 		
 		self.ranges = self.model.actuator_ctrlrange[self._indexes['actuator_ids']]
 
@@ -177,7 +177,7 @@ class NoisyIKController(IKController):
 		self.noise_gen = NoiseGenerator(self.model.actuator_ctrlrange[self._indexes['actuator_ids']], noise_var, noise_lambda)
 
 	def _step(self, qact = None):
-		ctrl = super().step(qact)
+		ctrl = super()._step(qact)
 		ctrl[self._indexes['actuator_ids']] += self.noise_gen()
 		return ctrl
 
@@ -196,7 +196,7 @@ class NoiseController(Controller):
 class MultiController(Controller):
 	
 	def __init__(self, env: me.MIMoEnv):
-		super().__init__(env, 'anything')
+		super().__init__(env, 'anything', False)
 		self.controllers: List[Controller] = []
 		self.env = env
 		#self._indexes = IndexGetter(self.env.model)(subtree_type='anything', check_constraints=False) # get all the actuable dofs, even if constrained

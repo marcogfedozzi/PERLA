@@ -1,5 +1,5 @@
 """
-Script 1: Data Generation & Extraction
+Data Generation & Extraction
 Runs Grad-CAM on specified models, calculates attention density on the end-effector,
 and exports all metrics (frame-by-frame) to a CSV for downstream statistical plotting.
 """
@@ -225,10 +225,11 @@ def main(cfg: DictConfig):
 			module: pl.LightningModule = hydra.utils.instantiate(module_cfg.module)
 			ckpt_path = bbr.training.utils.find_checkpoint(os.path.join(cfg.load_path, run_id, "checkpoints"))
 			
-			if "Random_Init" not in run_type: # Only load weights if it's not the DIP random baseline
-				sd = torch.load(ckpt_path, weights_only=False)
-				module.load_state_dict(sd['state_dict'])
-				
+			#if "Random_Init" not in run_type: # Only load weights if it's not the DIP random baseline
+			
+			sd = torch.load(ckpt_path, weights_only=False)
+			module.load_state_dict(sd['state_dict'])
+			
 			module = module.to(device="cuda")
 			module.eval() # Set to eval mode!
 			

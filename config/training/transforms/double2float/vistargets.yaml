@@ -1,4 +1,4 @@
-double_to_float_transform_vision:
+double_to_float_transform_vision_targets:
   _target_: torchrl.envs.transforms.DoubleToFloat
   _convert_: partial
 

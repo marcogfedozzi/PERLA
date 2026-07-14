@@ -16,6 +16,7 @@ from babybotreprise.actors import ReflexivePolicy
 from babybotreprise.actors.trained_actor import TrainedPolicy
 from babybotreprise.envs import MIMoToysEnv
 from tensordict import TensorDict
+from tensordict.nn import TensorDictModule
 import os
 import matplotlib.pyplot as plt
 from math import ceil
@@ -26,7 +27,7 @@ class AblateModality:
     """
     Context manager to temporarily zero-out the output of a specific neural network module.
     """
-    def __init__(self, target_module):
+    def __init__(self, target_module: TensorDictModule):
         self.target_module = target_module
         self.handle = None
 
@@ -62,7 +63,6 @@ def main(cfg: DictConfig):
 
 	trained_policy: TrainedPolicy = bbr.utils.make_policy(cfg, env, policy_key="trained_policy")
 
-	# -- Run simulation -- #
 	
 	act_names = []
 	act_indexes = []
@@ -82,45 +82,92 @@ def main(cfg: DictConfig):
 
 	fig, axes = plt.subplots(ceil(len(interesting_indexes)/3),3, figsize=(10,10), dpi=100)
 
-	#scripted_ctrl 	= np.empty((len(interesting_indexes), cfg.simulation.n_steps))
-	#trained_ctrl 	= np.empty_like(scripted_ctrl)
-
 	LABELS = ["Reflexive", "Trained"]
+
+	run_ablation = cfg.get('ablation', False)
+
+	if run_ablation:
+		# TODO: think about using th keys instead of module names for more robust and clearer operation
+
+		#LABELS += ["Trained-NoVis", "Trained-NoPPC", "Trained-NoVel"]
+		vis_net, ppc_net, extra_input_module = None, None, None
+
+		for mod_name, submodule in trained_policy.module.named_modules():
+			name_suffix = mod_name.split('.')[-1]
+			if name_suffix == "vis_encoder":
+				vis_net = list(submodule.modules())[-1]
+				LABELS.append("Trained-NoVis")
+
+			elif name_suffix ==  "ppc_encoder":
+				ppc_net = list(submodule.modules())[-1]
+				LABELS.append("Trained-NoPPC")
+
+			elif name_suffix == "extra_input_norm":
+				extra_input_module = list(submodule.modules())[-1]
+				LABELS.append("Trained-NoVel")
 
 	ctrl = {l: np.empty((len(interesting_indexes), cfg.simulation.n_steps)) for l in LABELS}
 
-	if cfg.get('ablation', False):
-		# TODO ablate stuff
+	def get_clean_action(td: TensorDict):
+		return td["action"].detach().cpu().numpy()[interesting_indexes]
+	
+	# -- Run simulation -- #
 
 	td = env.reset()
-	td: TensorDict = env.rollout(100)[-1]
-	with tqdm(total=cfg.simulation.n_steps, desc="Step") as step_bar:
-		for step in range(cfg.simulation.n_steps):
+	if cfg.simulation.n_pre_steps > 0:
+		td: TensorDict = env.rollout(cfg.simulation.n_pre_steps)[-1]
 
-			t_td = td.copy()
+	with torch.no_grad():
+		with tqdm(total=cfg.simulation.n_steps, desc="Step") as step_bar:
+			for step in range(cfg.simulation.n_steps):
 
-			td_waction = scripted_policy(td)
+				t_td = td.copy()
 
-			trained_td_waction = trained_policy(t_td)
+				td_waction = scripted_policy(td)
+				ctrl["Reflexive"][:, step] = get_clean_action(td_waction)
 
-			stepped_td = env.step(td_waction)
+				trained_td_waction = trained_policy(t_td)
+				ctrl["Trained"][:, step] = get_clean_action(trained_td_waction)
 
-			td = torchrl.envs.step_mdp(stepped_td)
+				# --- Ablation --- #
+				# This could be made more compact but I prefer the extra readibilty
+				if run_ablation:
+					if vis_net is not None:
+						with AblateModality(vis_net):
+							td_novis_waction = trained_policy(td.copy())
+							ctrl["Trained-NoVis"][:, step] = get_clean_action(td_novis_waction)
 
-			scripted_ctrl[:, step] = td_waction["action"].detach().cpu().numpy()[interesting_indexes]
-			trained_ctrl[:, step] = trained_td_waction["action"].detach().cpu().numpy()[interesting_indexes]
+					if ppc_net is not None:
+						with AblateModality(ppc_net):
+							td_noppc_waction = trained_policy(td.copy())
+							ctrl["Trained-NoPPC"][:, step] = get_clean_action(td_noppc_waction)
 
-			step_bar.update()
+					if extra_input_module is not None:
+						with AblateModality(extra_input_module):
+							td_novel_waction = trained_policy(td.copy())
+							ctrl["Trained-NoVel"][:, step] = get_clean_action(td_novel_waction)
+
+				stepped_td = env.step(td_waction)
+
+				td = torchrl.envs.step_mdp(stepped_td)
+
+				step_bar.update()
 
 	logging.info("Completed run")
 
 	t = np.asarray(range(cfg.simulation.n_steps))
 
-	for ax, sc, tc, idx in zip(axes.flatten(), scripted_ctrl, trained_ctrl, interesting_indexes):
-		ax.plot(t, sc, color="steelblue", label="Reflexive")
-		ax.plot(t, tc, color="sandybrown", linestyle='--', label="Trained")
-		ax.set_title(act_names[idx])
-		ax.legend()
+	colors = ["steelblue", "sandybrown"]
+
+	for idx, (ax, act_idx) in enumerate(zip(axes.flatten(),  interesting_indexes)):
+		for label, c_sig in ctrl.items():
+			linestyle = '--' if "Trained" in label else '-'
+			ax.plot(t, c_sig[idx], linestyle=linestyle, label=label)
+
+		ax.set_title(act_names[act_idx])
+		ax.set_ylim([-1,1])
+
+	axes[0,1].legend(loc="upper center", bbox_to_anchor=(0.5, 1.5), ncol=len(LABELS), fancybox=True)
 
 	fig.suptitle(f"Reflexive vs Trained [{cfg.trained_policy.run_id}] policy")
 	img_path = os.path.join("plots_local/policy/", f"open_loop_comparison_{cfg.simulation.seed}_{cfg.trained_policy.run_id}_{cfg.simulation.n_steps}.pdf")

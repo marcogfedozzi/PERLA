@@ -2,7 +2,7 @@ defaults:
  - dataset
  - override env/env: lpc_vision
  - override env/env/proprio_params: all
- - override env/env/init_pose: supine
+ - override env/env/init_pose: sitting #supine
  - override env/env/toy_controller/toys_path: moving_head
  - override ds_variants/collection: frame_skip
  
