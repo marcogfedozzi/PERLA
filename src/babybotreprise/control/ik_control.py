@@ -106,7 +106,7 @@ class IKController(Controller):
 
 		
 	def underactuation(self, qfrc):
-		"""Add uncontrolled velocities to output velocity vector."""
+		"""Add uncontrolled forces to output forces vector."""
 
 		y = self.UA @ qfrc
 
@@ -115,7 +115,7 @@ class IKController(Controller):
 		return y, Q
 	
 	def field_effects(self, y, Q):
-		xdot = self.eef.compute_effect(self.data.qvel)  # get velocity in SE(3) space
+		xdot = self.eef.compute_effect(self.data.qvel)  # get forces in SE(3) space (give velocity for forces depending on it, e.g. friction/viscosity)
 		J = self.eef.point.jac
 
 		J_s = J @ Q.T
