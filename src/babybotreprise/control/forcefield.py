@@ -110,6 +110,7 @@ class FField(XField):
         k       = point.k
 
         w_k_eef = xmat @ k
+
         d = self.center.xpos - xpos
         d_versor = d / np.linalg.norm(d)
         
@@ -229,7 +230,7 @@ def get_cosine_func(radius_in: float = 0.2, radius_out: float = 0.3) -> NDArray:
 # in the loop: compute the velocity values in joint space
 
 class VField(XField):
-    """This calss represents a vectorial field that is proportional to the velocity of the end effector.
+    """This class represents a vectorial field that is proportional to the velocity of the end effector.
 
     It simulates viscosity or friction in the end effector's movement, and acts similarly to the Derivative
     part in a PID controller.
