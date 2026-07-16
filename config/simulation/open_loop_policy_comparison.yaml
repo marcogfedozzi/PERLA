@@ -42,7 +42,8 @@ trained_policy:
   checkpoint_path: ${hydra:runtime.cwd}/models/${trained_policy.project_name}/${trained_policy.run_id}/checkpoints/ 
 
 collect:
-  datapath: ${hydra:runtime.cwd}/trajectories/open_loop.csv
+  #datapath: ${hydra:runtime.cwd}/trajectories/open_loop.csv
+  datapath: ${hydra:runtime.cwd}/trajectories/ol_${trained_policy.run_id}_${simulation.seed}.parquet
   ablation: True
   plot: False
   all_actuators: True

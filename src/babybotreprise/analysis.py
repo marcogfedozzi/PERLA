@@ -30,15 +30,20 @@ class DataframeStoring():
 
 		if ext == '.csv':
 			df.to_csv(self.filepath, mode='a', index=False, header=not file_exists)
+			logging.info(f"Data {'appended' if file_exists else 'written'} to {self.filepath}")
 
-		elif ext == '.pqt':
-			logging.warning("Parquet file storage is still experimental!")
-			df.to_parquet(self.filepath, index=False, engine='fastparquet', append=file_exists)
+		elif ext in ('.pqt', '.parq', '.parquet'):
+			#logging.warning("Parquet file storage is still experimental!")
+			dirpath = os.path.dirname(self.filepath)
+			os.makedirs(dirpath, exist_ok=True)
+
+			df.to_parquet(self.filepath, index=False)
+			
+			logging.info(f"Data written to a separate file in {self.filepath}")
 		
 		else:
 			raise ValueError(f"Unsupported file extension: {ext}")
 
-		logging.info(f"Data {'appended' if file_exists else 'written'} to {self.filepath}")
 
 
 class DataStoring():

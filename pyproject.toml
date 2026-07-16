@@ -35,10 +35,11 @@ requires = ["uv_build>=0.11.15,<0.12"]
 build-backend = "uv_build"
 
 [project.optional-dependencies]
-test = [    
+eval = [
+    "pyarrow>=25.0.0",
     "seaborn>=0.13.2",
-    "tabulate>=0.10.0",
 ]
+
 
 [project.urls]
 Homepage = "https://gitlab.iit.it/cognitiveInteraction/babybot-reprise"

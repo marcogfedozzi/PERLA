@@ -48,6 +48,9 @@ results
 tmp-data
 *.out
 *old
+*.pqt
+*.parq
+*.parquet
 
 ## Visuals ##
 
