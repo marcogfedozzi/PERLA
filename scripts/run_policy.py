@@ -61,7 +61,7 @@ class ActionAnalyzer():
 		toy_pos_2d = self.vis_checker.normalized_target_pos_2d
 
 		# Calculate distance Toy-Hand(s)
-		toy_lhand_dist = torch.linalg.vector_norm(td["toy", "xpos"] - td["eef", "left_hand", "xpos"], dim=(-3,-2,-1)) 
+		toy_lhand_dist = torch.linalg.vector_norm(td["toy", "xpos"] - td["eef", "left_hand", "xpos"], dim=(-3,-2,-1))
 		toy_rhand_dist = torch.linalg.vector_norm(td["toy", "xpos"] - td["eef", "right_hand", "xpos"], dim=(-3,-2,-1)) 
 
 
@@ -77,7 +77,7 @@ class ActionAnalyzer():
 				"Toy_Hand_Dist_L": toy_lhand_dist,
 				"Toy_Hand_Dist_R": toy_rhand_dist,
 
-				"Action": td["action"]
+				"Action": td["action"].numpy()
 
 			}
 

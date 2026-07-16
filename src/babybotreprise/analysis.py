@@ -12,21 +12,31 @@ class NoneStoring():
 		pass
 
 class DataframeStoring():
-	def __init__(self, path_to_csv, func: Callable):
-		self.filepath = path_to_csv
+	def __init__(self, filepath, func: Callable):
+		self.filepath = filepath
 
 		self.data = []
 		self.func = func
 
-	def add(self, entry):
-		self.data.append(self.func(entry))
+	def add(self, entry, *args, **kwargs):
+		self.data.append(self.func(entry, *args, **kwargs))
 
 	def write(self):
 		df = pd.DataFrame(self.data)
 
 		file_exists = os.path.isfile(self.filepath)
 
-		df.to_csv(self.filepath, mode='a', index=False, header=not file_exists)
+		ext = os.path.splitext(self.filepath)[-1]
+
+		if ext == '.csv':
+			df.to_csv(self.filepath, mode='a', index=False, header=not file_exists)
+
+		elif ext == '.pqt':
+			logging.warning("Parquet file storage is still experimental!")
+			df.to_parquet(self.filepath, index=False, engine='fastparquet', append=file_exists)
+		
+		else:
+			raise ValueError(f"Unsupported file extension: {ext}")
 
 		logging.info(f"Data {'appended' if file_exists else 'written'} to {self.filepath}")
 
