@@ -7,6 +7,7 @@ bbr-ae*
 artifact*
 MUJOCO_LOG.TXT
 nohup*.out
+*.log
 .cache
 
 

@@ -1,34 +1,32 @@
 head:
   misalignment:
-    k: 20
-    s: 0.5
-    pow: 2
+    k: 5
+    s: 1
+    pow: 1
   orientation:
-    k: 30
-    s: 0.3
-    pow: 2
+    k: 1
+    s: 1
+    pow: 4
     frame: null
-  viscosity:
-    k: [0, 30]
 eyes:
   misalignment:
-    k: 60
+    k: 12
     s: 1.0
     pow: 1
   viscosity:
-    k: [0, 30]
+    k: [0, 12]
 arms:
   translation:
-    k: 10
-    s: 1
+    k: 5
+    s: 0.2
     max: 10
-    pow: 1
+    pow: 1.1
   misalignment:
     k: 2
     s: 1
     pow: 2
-    radii: [0.1, 0.3]
+    radii: [0.01, 0.3]
   viscosity:
-    k: 5
+    k: [1, 1]
 
-name: lax
+name: weak

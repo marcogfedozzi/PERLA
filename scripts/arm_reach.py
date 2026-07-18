@@ -24,8 +24,8 @@ import torch
 import random
 import mimoEnv.utils as me_utils
 from scipy.spatial.transform import Rotation as R
-
-
+from math import ceil
+from babybotreprise.control.eef_point import EEFPoint
 
 np.set_printoptions(precision=3, threshold=10000, linewidth=1000, suppress=False)
 
@@ -34,10 +34,10 @@ from babybotreprise.control.frames import Frame, iFrame, ControllableFrame
 from babybotreprise.control.frames import Frame
 import logging
 
-def misalignment(eef: Frame, target_xpos: NDArray) -> float:
-	xpos    = eef.xpos 	# world coords
-	xmat    = eef.xmat 	# world coords
-	k       = eef.k 	# frame coords
+def misalignment(eef: EEFPoint, target_xpos: NDArray) -> float:
+	xpos    = eef.point.xpos 	# world coords
+	xmat    = eef.point.xmat 	# world coords
+	k       = eef.point.k 	# frame coords
 
 	w_k_eef = xmat @ k  
 	d = target_xpos - xpos
@@ -116,10 +116,17 @@ def main(cfg: DictConfig):
 	# -- Policy -- #
 
 	policy: ReflexivePolicy = bbr.utils.make_policy(cfg, env)
+	controllers = policy.prereach_reflex.controller.controllers
+	EEFs = set()
+	for c in controllers:
+		eef : EEFPoint = getattr(c, 'eef', None)
+		if eef is not None:
+			EEFs.add(eef)
+
 
 	# -- Figures -- #
-
-	fig, ax = plt.subplots(2, 2, figsize=(12, 6))
+	num_axes = len(EEFs) + 6
+	fig, ax = plt.subplots(2, ceil(num_axes / 2), figsize=(16, 9))
 
 	ax = ax.flatten()
 	#ax[3].set_axis_off()
@@ -128,6 +135,9 @@ def main(cfg: DictConfig):
 	hand_msln_err 	= np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64)
 	hand_fovr_err 	= np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64)
 	hand_fovr_alg 	= np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64)
+	eye_msln_err 	= np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64)
+	head_msln_err 	= np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64)
+	eef_force		= {eef: np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64) for eef in EEFs}
 	
 	if cfg.video.record:
 		logging.info("Starting video recording...")
@@ -145,6 +155,10 @@ def main(cfg: DictConfig):
 	if handedness != "left":
 		_side += -1 # if handedness == "both" then _side will continue being 0
 		keys.append("right_hand")
+
+	target_visibility = np.array([1, 1, 1, 1, 1, 1], dtype=np.uint8)
+
+	rgb_viewer = env.mujoco_renderer._viewers["rgb_array"]
 
 	from tqdm import tqdm
 
@@ -178,6 +192,13 @@ def main(cfg: DictConfig):
 			env.model.geom_contype[geoms] = 0
 			env.model.geom_conaffinity[geoms] = 0
 
+			rgb_viewer.vopt.geomgroup[:] = target_visibility
+			rgb_viewer.vopt.sitegroup[:] = target_visibility
+			rgb_viewer.vopt.jointgroup[:] = target_visibility
+			rgb_viewer.vopt.tendongroup[:] = target_visibility
+			rgb_viewer.vopt.actuatorgroup[:] = target_visibility
+			rgb_viewer.vopt.skingroup[:] = target_visibility
+
 	
 			with tqdm(total=cfg.simulation.n_steps, desc="Simulation step") as step_pbar:
 				for i in range(cfg.simulation.n_steps):
@@ -185,6 +206,12 @@ def main(cfg: DictConfig):
 					if i > cfg.simulation.n_steps * 0.3:
 						env.model.geom_contype[geoms] = orig_contype
 						env.model.geom_conaffinity[geoms] = orig_conaff
+
+					# Compute forces
+
+					for eef in eef_force:
+						wrench = eef.compute_effect(env.data.qvel)
+						eef_force[eef][j, i] += np.linalg.norm(wrench)
 
 					td_waction = policy(td)
 
@@ -197,10 +224,16 @@ def main(cfg: DictConfig):
 
 					for k in keys:
 						side = k.split("_")[0]
-						hand_xpos_err[j, i] += np.linalg.norm(rand_target - td["eef", k, "xpos"].numpy())/len(keys)
+						hand_xpos_err[j, i] += np.linalg.norm(w_target - policy.prereach_reflex.eefs[k].point.xpos)/len(keys)
 						hand_msln_err[j, i] += misalignment(policy.prereach_reflex.eefs[k], w_target)/len(keys)
 						hand_fovr_err[j, i] += hand_fovr_distance(env, td, dominant_hand=side, dominant_eye=side)/len(keys)
 						hand_fovr_alg[j, i] += cosine_distance(env, td, hand_side=side, eye_side=side)/len(keys)
+
+						#print(f'{td["eef", k, "xpos"].numpy()} - {rand_target}')
+						#print('-'*10)
+
+					eye_msln_err[j, i]  += misalignment(policy.prereach_reflex.eefs["right_eye"], w_target)/len(keys)
+					head_msln_err[j, i]  += misalignment(policy.prereach_reflex.eefs["head"], w_target)/len(keys)
 
 					step_pbar.update()
 					#step_pbar.write(str(hand_fovr_err[j, i]))
@@ -217,6 +250,10 @@ def main(cfg: DictConfig):
 			ax[1].plot(hand_msln_err[j], label=str(j), alpha=0.2, ls="--")
 			ax[2].plot(hand_fovr_err[j], label=str(j), alpha=0.2, ls="--")
 			ax[3].plot(hand_fovr_alg[j], label=str(j), alpha=0.2, ls="--")
+			ax[4].plot( eye_msln_err[j], label=str(j), alpha=0.2, ls="--")
+			ax[5].plot(head_msln_err[j], label=str(j), alpha=0.2, ls="--")
+			for _ax, eef in zip(ax[6:], eef_force):
+				_ax.plot(eef_force[eef][j], label=str(j), alpha=0.2, ls="--")
 
 			trial_pbar.update()
 
@@ -249,13 +286,23 @@ def main(cfg: DictConfig):
 	plot_mean_std(hand_fovr_err, ax[2], ylabel="Distance (m)", title="Hand Fovea Ray Distance", ylim=(0, 0.8), clip_std=True)
 	
 	plot_mean_std(hand_fovr_alg, ax[3], ylabel="Cosine Distance", title="Hand Fovea Ray Alignment", ylim=(-1, 1))
+	
+	plot_mean_std(eye_msln_err, ax[4], ylabel="Error (rad)", title="Eye Alignment Error")
+	
+	plot_mean_std(head_msln_err, ax[5], ylabel="Error (rad)", title="Head Alignment Error")
+
+	for _ax, eef in zip(ax[6:], eef_force):
+		eef_name_pretty = ' '.join(eef.name.split('_')).capitalize()
+		plot_mean_std(eef_force[eef], _ax, ylabel="Torque (N or Nm)", title=f"{eef_name_pretty} total Torque")
 
 	plt.subplots_adjust(hspace=0.5)
 
 	fig.suptitle(f"Hand Control Error (N_REP={cfg.n_reps})")
 
 	os.makedirs(cfg.fig_savedir, exist_ok=True)
-	fig.savefig(os.path.join(cfg.fig_savedir, f"{cfg.logging.name}_{handedness}.png"))
+	fig_save_name = os.path.join(cfg.fig_savedir, f"{cfg.logging.name}_{handedness}.png")
+	fig.savefig(fig_save_name)
+	logging.info(f"Saved figure at {fig_save_name}")
 
 	plt.show()
 

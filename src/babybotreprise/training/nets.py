@@ -98,7 +98,7 @@ class VisionEncoder(nn.Module):
 class ResBlock(nn.Module):
     def __init__(self, in_channels, out_channels, stride=1, padding_mode="zeros",
                       normalization: Type[nn.Module] = nn.Identity,
-                      activation_fn: nn.Module = nn.ReLU):
+                      activation_fn: nn.Module = nn.ReLU, resnet_version = "old"):
         super().__init__()
         
         # --- Main Branch ---
@@ -131,21 +131,22 @@ class ResBlock(nn.Module):
         # 2. The channel dimensions change (in != out)
 
         if stride != 1 or in_channels != out_channels:
-            # ResNet-D improved implementation
-            """
-            self.downsample = nn.Sequential(
-                nn.AvgPool2d(kernel_size=2, stride=stride),
-                nn.Conv2d(in_channels, out_channels, kernel_size=1, 
-                          stride=1, bias=False, padding_mode=padding_mode),
-                _make_norm()
-            )
-            """
-            # Original ResNet-B implementation
-            self.downsample = nn.Sequential(
-                nn.Conv2d(in_channels, out_channels, kernel_size=1, 
-                          stride=stride, bias=False, padding_mode=padding_mode),
-                _make_norm()
-            )
+            if resnet_version.lower() in ("old", "b"):
+                # Original ResNet-B implementation
+                self.downsample = nn.Sequential(
+                    nn.Conv2d(in_channels, out_channels, kernel_size=1, 
+                            stride=stride, bias=False, padding_mode=padding_mode),
+                    _make_norm()
+                )
+            else:
+                # ResNet-D improved implementation
+                self.downsample = nn.Sequential(
+                    nn.AvgPool2d(kernel_size=2, stride=stride),
+                    nn.Conv2d(in_channels, out_channels, kernel_size=1, 
+                            stride=1, bias=False, padding_mode=padding_mode),
+                    _make_norm()
+                )
+            
 
             
 

@@ -1,37 +1,40 @@
 head: 
   misalignment:
-    k: 60
+    k: 20
     s: 0.5
     pow: 2
   orientation:
-    k: 20
-    s: 0.3
+    k: 2
+    s: 1
     pow: 2
     frame: null
+  viscosity:
+    k: [0, 5]
 eyes: 
   misalignment:
-    k: 40
+    k: 20
     s: 1.0
     pow: 1
   viscosity:
-    k: [0, 50]
+    k: [0, 15]
 arms: 
   translation:
-    k: 50
-    s: 1
+    k: 15
+    s: 0.2
     max: 10
-    pow: 1
+    pow: 1.2
+
   misalignment:
-    k: 10
+    k: 20
     s: 1
     pow: 2
-    radii: [0.1, 0.3]
+    radii: [0.01, 0.3]
   repulsive-translation:
     k: 0.5
     s: 0.5
     pow: -1
     radii: [0.1, 0.5]
   viscosity:
-    k: 30
+    k: [5, 1]
 
 name: strong

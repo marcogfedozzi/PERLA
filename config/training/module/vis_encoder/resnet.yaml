@@ -16,6 +16,7 @@ conv_block:
     stride: 2
     padding_mode: reflect
     activation_fn: ${activation_fn}
+    resnet_version: D
     normalization:
       _target_: torch.nn.GroupNorm
       _partial_: True

@@ -1,25 +1,26 @@
 defaults:
   - test
   - _self_
-  - override policy/module/prereaching/field_params: strong
+  - override policy/module/prereaching/field_params: armreach # mature # strong
   - override policy/module/prereaching/joint_ctrl_params: default
   - override policy/module/prereaching/target_scheduler/weights: fixed
+  #- override policy/module/prereaching/target_scheduler: mocap
   - override policy/module/prereaching/noise_params: default
   - override env/env/toy_controller/toys_path: none
   - override env/env/vision_params: logpolar
-  - override env/env/init_pose: sitting
+  - override env/env/init_pose: supine #sitting
   - override env/env: no_toy_ctrl
 
 n_reps: 10
-fixed_target: null #[0.6, 0.0, -0.4] # null
+fixed_target: [0.2, -0.1, 0.2] # [0.2, 0.0, 0] # null
 #fixed_target: [0.3, 0.0, -0.06] # null
 save_eye_every: 100
 
 
 simulation:
   n_pre_steps: 100
-  n_steps: 500
-  seed: 42
+  n_steps: 1200
+  seed: 97
   dominant_eye: right
 
 env:
@@ -37,15 +38,18 @@ policy:
       handedness: right
 
 video:
-  record: false
+  record: true # false
+  start_after: 0
+  record_for: 10000
 
 fig_savedir: plots_local/armreach
 
 logging:
-  name: "hnd_ctrl_s${simulation.seed}\
+  name: "hnd_newctrl_s${simulation.seed}\
         _fp${get_c:${policy.module.prereaching.field_params.name}}\
         _jp${get_c:${policy.module.prereaching.joint_ctrl_params.name}}\
         _np${get_c:${policy.module.prereaching.noise_params.name}}\
+        _mp${get_c:${env.env.init_pose.name},3}\
         _nreps${n_reps}"
 
 hydra:

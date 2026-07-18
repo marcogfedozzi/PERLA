@@ -5,6 +5,7 @@ from babybotreprise.control.target_scheduler import TargetScheduler
 from babybotreprise.control.frames import Frame, ControllableFrame
 from babybotreprise.control.ik_control import MultiController
 import babybotreprise.control.forcefield as ff
+from babybotreprise.control.eef_point import EEFPoint
 
 from typing import Dict, List
 import logging
@@ -111,8 +112,8 @@ class PrereachingReflex:
         self.obstacles['head'] = [Frame(env, name, "body") for name in head_obstacle_names]
 
         # ----- EEFs ----- #
-        self.eefs = {h: Frame(env, f"eef:{h}", "site", heading=np.asarray([1, 0, 0])) for h in self.HEAD_SUBSET}
-        self.eefs.update({h: Frame(env, f"eef:{h}", "site", heading=np.asarray([0, (-1)**('right' in h), 0])) for h in self.HAND_SUBSET})
+        self.eefs = {h: EEFPoint(Frame(env, f"eef:{h}", "site", heading=np.asarray([1, 0, 0])), name=h) for h in self.HEAD_SUBSET}
+        self.eefs.update({h: EEFPoint(Frame(env, f"eef:{h}", "site", heading=np.asarray([0, (-1)**('right' in h), 0])), name=h) for h in self.HAND_SUBSET})
 
         # ----- Fields ----- #
         self.fields = {}
@@ -191,11 +192,11 @@ class PrereachingReflex:
         self.controller: MultiController = controller(env=env)
         
         for h in self.HAND_SUBSET:
-            self.controller.add_controller(frame=self.eefs[h], subtree_type=h.replace('hand', 'arm'), fields=self.fields[h], **self.noise_params['arms'])
+            self.controller.add_controller(eef=self.eefs[h], subtree_type=h.replace('hand', 'arm'), fields=self.fields[h], **self.noise_params['arms'])
         
         for h in self.HEAD_SUBSET:
             k = 'head' if h == 'head' else 'eyes'
-            self.controller.add_controller(frame=self.eefs[h], subtree_type=h, fields=self.fields[h], **self.noise_params[k])
+            self.controller.add_controller(eef=self.eefs[h], subtree_type=h, fields=self.fields[h], **self.noise_params[k])
         
         if self.ref_qpos:
             self.controller.add_joint_controller(target_posture=self.ref_qpos, control_params=self.jnt_ctrl_params)
