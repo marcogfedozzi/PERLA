@@ -1,0 +1,32 @@
+head:
+  misalignment:
+    k: 5
+    s: 1
+    pow: 1
+  
+  orientation:
+    k: 1
+    s: 1
+    pow: 1
+    frame: null
+    
+  # viscosity:
+  #   k: [0, 0.7]
+eyes:
+  misalignment:
+    k: 0.001 #1 #0.1
+    s: 1
+    pow: 1 #1
+    #max: 0.5
+  #viscosity:
+  #  k: [0, 0.01]
+arms: 
+  translation:
+    k: 0
+    s: 1
+    pow: 0
+
+name: headonly
+
+# Head Inertia scalar around 0.015 for sitting, similar for supine
+# critical Kd = 2 * sqrt(Kp * I_eff)

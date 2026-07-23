@@ -1,2 +1,4 @@
-_target_: babybotreprise.control.ik_control.MultiController
+_target_: babybotreprise.control.id_control.MultiController
 _partial_: true
+
+gravity_compensation_on: true

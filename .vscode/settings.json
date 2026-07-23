@@ -99,5 +99,6 @@
         ".",
         "./MIMo"
     ],
+    "python.analysis.excludeLibraryDiagnostics": true,
     //"python.defaultInterpreterPath": "./.venv/bin/python"
 }

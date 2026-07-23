@@ -235,3 +235,7 @@ class MIMoToysEnv(MIMoCustomEnv):
 		"""Perform cleanup of temporary files if necessary."""
 		self.scene_composer.close()
 		super().close()
+
+	def reset(self, *, seed = None, options = None):
+		self.toy_ctrl.reset()
+		return super().reset(seed=seed, options=options)

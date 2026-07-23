@@ -18,6 +18,8 @@ target_joint_posture:
 
   robot:right_elbow: -1.1
   robot:left_elbow: -1.1
+  robot:right_shoulder_horizontal: 0
+  robot:left_shoulder_horizontal: 0
 
   robot:right_hip1: -1.24
   robot:right_hip2: -0.7 #-0.487

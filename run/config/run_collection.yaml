@@ -4,8 +4,8 @@
 
 defaults:
   - /dataset_cnlzd_lpc@_global_
-  - optional /ds_variants/collection: null
-  - optional /ds_variants/move: null
+  #- optional override /ds_variants/collection: null
+  #- optional /ds_variants/move: null
   - _self_
 
 collection:
@@ -16,14 +16,20 @@ collection:
   runseed: null
 
   # Seed range for simulation.seed, expanded through the seed_range resolver.
-  seed_start: 600
-  seed_stop: 700
+  seed_start: 0
+  seed_stop: 100
   seed_step: 1
+
+  
+  cfg_name: dataset_cnlzd_lpc
   
   # Parameters to sweep over
   # These are combined into all possible configurations, then randomly sampled
   params:
     simulation.seed: ${seed_range:${collection.seed_start},${collection.seed_stop},${collection.seed_step}}
+    simulation.frame_skip: [10]
+    simulation.n_steps: [2048]
+    collector.frames_per_batch: [512]
     policy.module.prereaching.target_scheduler.period:
       - 1
       - 5

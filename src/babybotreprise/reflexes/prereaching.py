@@ -3,7 +3,7 @@ from mimoEnv.envs import MIMoCustomEnv
 import babybotreprise as bbr
 from babybotreprise.control.target_scheduler import TargetScheduler
 from babybotreprise.control.frames import Frame, ControllableFrame
-from babybotreprise.control.ik_control import MultiController
+from babybotreprise.control.id_control import MultiController
 import babybotreprise.control.forcefield as ff
 from babybotreprise.control.eef_point import EEFPoint
 
@@ -35,6 +35,7 @@ class PrereachingReflex:
                 field_params: Dict[str, Dict] = None,
                 noise_params: Dict[str, Dict] = None,
                 joint_ctrl_params: Dict[str, Dict] = None,
+                isolate_actuator_groups: bool = True
                 ):
         
         assert handedness in self.HANDEDNESS, f"Invalid handedness: {handedness}; expected one of {self.HANDEDNESS}"
@@ -47,6 +48,8 @@ class PrereachingReflex:
         self.jnt_ctrl_params = joint_ctrl_params
         
         self.HEAD_SUBSET = ['head', 'left_eye', 'right_eye']
+        #self.HEAD_SUBSET = ['left_eye', 'right_eye', 'head']
+        #self.HEAD_SUBSET = ['head', 'right_eye', 'left_eye']
         
         self.HAND_SUBSET = []
 
@@ -146,19 +149,19 @@ class PrereachingReflex:
         # Eyes + Head
 
         def get_fields(name: str, params: Dict, tgt_name: str) -> List[ff.XField]:
-            
+            proc_params = params.copy()
             if 'viscosity' in name: 
-                return [ff.get_field(name, params)(),]
+                return [ff.get_field(name, proc_params)(),]
             
-            _frame = params.pop('frame', None)
+            _frame = proc_params.pop('frame', None)
 
             if 'repulsive' in name and _frame is None:
                 _obs_name = 'hand' if 'hand' in tgt_name else 'head'
-                return [ff.get_field(name, params)(o) for o in self.obstacles[_obs_name]]
+                return [ff.get_field(name, proc_params)(o) for o in self.obstacles[_obs_name]]
             
             _frame = self.targets[tgt_name] if _frame is None else _frame
 
-            return [ff.get_field(name, params)(_frame),]
+            return [ff.get_field(name, proc_params)(_frame),]
 
 
         # HEAD + EYEs Fields
@@ -190,13 +193,17 @@ class PrereachingReflex:
                 
         # ----- Controller ----- #
         self.controller: MultiController = controller(env=env)
-        
-        for h in self.HAND_SUBSET:
-            self.controller.add_controller(eef=self.eefs[h], subtree_type=h.replace('hand', 'arm'), fields=self.fields[h], **self.noise_params['arms'])
-        
+
+        """
+        self.controller.add_controller(eef=self.eefs["head"], subtree_type="head", fields=self.fields["head"], **self.noise_params["head"]) # DEBUG
+        """
+
         for h in self.HEAD_SUBSET:
             k = 'head' if h == 'head' else 'eyes'
-            self.controller.add_controller(eef=self.eefs[h], subtree_type=h, fields=self.fields[h], **self.noise_params[k])
+            self.controller.add_controller(eef=self.eefs[h], subtree_type=h, fields=self.fields[h], **self.noise_params[k], controller_kwargs=dict(use_underactuation=isolate_actuator_groups))
+
+        for h in self.HAND_SUBSET:
+            self.controller.add_controller(eef=self.eefs[h], subtree_type=h.replace('hand', 'arm'), fields=self.fields[h], **self.noise_params['arms'], controller_kwargs=dict(use_underactuation=isolate_actuator_groups))
         
         if self.ref_qpos:
             self.controller.add_joint_controller(target_posture=self.ref_qpos, control_params=self.jnt_ctrl_params)

@@ -434,8 +434,8 @@ class ObjectVisibleChecker():
 		focal_length = self.ray_scale * self.H  
 
 		denom = torch.clip(e_tgt_x-self.fpd, 1e-6)
-		x_tgt = (cx - focal_length * (e_tgt_y / denom)).squeeze()  # y goes left -> negative pixel x
-		y_tgt = (cy - focal_length * (e_tgt_z / denom)).squeeze()  # z goes up -> negative pixel y
+		x_tgt = (cx - focal_length * (e_tgt_y / denom)).squeeze(0) # y goes left -> negative pixel x
+		y_tgt = (cy - focal_length * (e_tgt_z / denom)).squeeze(0) # z goes up -> negative pixel y
 
 		self._tgt_pos_2d = torch.round(torch.stack([x_tgt, y_tgt], dim=-1)) # [B, 2]
 

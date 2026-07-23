@@ -6,7 +6,7 @@ from mimoVision.vision import SimpleVision
 from mimoEnv.envs.custom import MIMoCustomEnv
 import os
 
-from babybotreprise.control.ik_control import MultiController
+from babybotreprise.control.id_control import MultiController
 from babybotreprise.control.frames import Frame, ControllableFrame
 from babybotreprise.control.forcefield import TMField, TranslationalField, MisalignmentField, get_linear_func, get_quadratic_func, get_cubic_func, get_inverse_func, get_proportional_func
 from babybotreprise.reflexes import GraspReflex

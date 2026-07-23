@@ -4,66 +4,122 @@ from tensordict import TensorDict
 from babybotreprise.envs import MIMoToysEnv
 import numpy as np
 import os
+from typing import Callable, Optional, Dict, Tuple
 
 class _BaseEnvRenderer():
 
-	def __init__(self, *args, **kwargs):
-		pass
+	def __init__(self, env: MIMoToysEnv, *args, **kwargs):
+		self.env = env
 
-	def render(self, env: MIMoToysEnv, td: TensorDict):
+	def render(self, *args, **kwargs):
 		raise NotImplementedError("Cannot render from Interface")
 
 	def close(self):
 		pass
 
 class NoneRenderer(_BaseEnvRenderer):
-	def render(self, env, td):
+	def render(self, *args, **kwargs):
 		pass
 
 class RGBRenderer(_BaseEnvRenderer):
-	def __init__(self, output_path, fps, eye_name: str):
-		self.output_path = output_path
-		self.fps = fps
+	MAX_FPS = 20
+	def __init__(self, env: MIMoToysEnv, output_path, fps, 
+			  eye_name: str | Tuple[str, str], img_eye_func: Optional[Callable] = None,
+			  codec = 'MP4V',
+			  *args, **kwargs):
+		"""
+		img_eye_func is a callable to be applied to the image gotten from the eye before drawing it.
+			Parameters can be passed during teh `render` call. This can be used for example to draw
+			markers in desired points of the image.
+		write_every indicates how often to actually dump an image to the stream, basically downsapling
+			the source to avoid too high fps
+		"""
+		
+		super().__init__(env)
+
 		self.eye_name = eye_name
 		self.out_video = None
+
+		self.img_eye_func = img_eye_func or (lambda img, *args, **kwargs: img)
+
+		self.codec = codec
+
+		if self.codec.upper() == 'MP4V':
+			extension = "mp4"
+			
+		elif self.codec.upper() == 'XVID':
+			extension = "avi"
+
+		self.output_path = output_path + '.' + extension
+
+		desired_fps = fps
+		self.fps = min(desired_fps, self.MAX_FPS)
+
+		self.write_every = round(desired_fps/self.fps)
+
+		self.step = -1
+
 
 	@property
 	def _is_init(self):
 		return self.out_video is not None
 
-	def render(self, env: MIMoToysEnv, td: TensorDict):
-		# Get image
-		img_out = env.render() # Check not None (render_mode=rgb_array)
+	def render(self, td: TensorDict, img_eye_func_kwargs: Optional[Dict] = {}):
+		"""
+		Set `img_eye_func_kwargs=None` to explicitly avoid applying the function.
+		"""
+		self.step += 1
+
+		if self.step % self.write_every > 0:
+			return
 		
-		img_eye = env.vision.get_cartesian_image(td[self.eye_name].detach().cpu().numpy().squeeze(), self.eye_name)#.numpy()
+		# Get image
+		img_out = self.env.render() # Check not None (render_mode=rgb_array)
 
 		h_out, w_out = img_out.shape[:2]
-		h_eye, w_eye = img_eye.shape[:2]
+		
+		if isinstance(self.eye_name, str):
+			img_eye = self.env.vision.get_cartesian_image(td[self.eye_name].detach().cpu().numpy().squeeze(), self.eye_name)#.numpy()
 
+			if img_eye_func_kwargs is not None:
+				img_eye = self.img_eye_func(img_eye, **img_eye_func_kwargs)
+
+		else: # binocular plotting
+			img_eyes = [self.env.vision.get_cartesian_image(td[eye_n].detach().cpu().numpy().squeeze(), eye_n) for eye_n in self.eye_name]#.numpy()
+			img_eye = np.concatenate(img_eyes, axis=0)
+
+		h_eye, w_eye = img_eye.shape[:2]
 		scale = h_out / h_eye
 		new_w_eye = int(w_eye * scale)
 
-			# First POV 
+		# First POV 
 		img_eye_resized = cv.resize(img_eye, (new_w_eye, h_out), interpolation=cv.INTER_NEAREST)
+
 		
+		# Edit image if needed
+
 		combined_img = cv.cvtColor(np.concatenate([img_out, img_eye_resized], axis=1), cv.COLOR_RGB2BGR)
 
 		if not self._is_init:
-			fourcc = cv.VideoWriter_fourcc(*'mp4v')
+			fourcc = cv.VideoWriter_fourcc(*self.codec)
 			height, width = combined_img.shape[:2]
 			self.out_video = cv.VideoWriter(self.output_path, fourcc, self.fps, (width, height))
 			logging.info(f"Starting RGBRenderer at {self.output_path}")
 
 		self.out_video.write(combined_img)
+
 		
 	def close(self):
-		self.out_video.release()
+		try:
+			self.out_video.release()
+		except AttributeError:
+			logging.warning("Unable to close the renderer. Is it initialized properly?")
 		self.out_video = None
 		logging.info("Closing RGBRenderer")
 
 class HumanRenderer(_BaseEnvRenderer):
-	def render(self, env: MIMoToysEnv, td: TensorDict):
-		env.render()
+	def render(self, *args, **kwargs):
+		self.env.render()
 
 	def close(self):
 		pass
@@ -77,23 +133,28 @@ class EnvRenderer():
 			  video_path = "videos_local",
 			  logging_name = "render",
 			  frame_skip = 1,
-			  dominant_eye = "left"
+			  dominant_eye = "left",
+			  *args, **kwargs
 			  ):
 		
 		self.renderer = None
 
 		if env.env.render_mode == "rgb_array":
+
+			eye_name_s = ("eye_" + dominant_eye) if isinstance(dominant_eye, str) else tuple('eye_' + eye_name for eye_name in dominant_eye)
 			self.renderer = RGBRenderer(
-				output_path = os.path.join(video_path, logging_name) + ".mp4",
+				env,
+				output_path = os.path.join(video_path, logging_name),
 				fps = round(1.0 / (5e-3 * frame_skip)),
-				eye_name = "eye_" + dominant_eye
+				eye_name = eye_name_s,
+				*args, **kwargs
 			)
 
 		elif env.env.render_mode == "human":
-			self.renderer = HumanRenderer()
+			self.renderer = HumanRenderer(env)
 
 		elif env.env.render_mode is None:
-			self.renderer = NoneRenderer()
+			self.renderer = NoneRenderer(env)
 		else:
 			raise RuntimeError(f"No renderer supported for render modality:{env.env.render_mode}")
 

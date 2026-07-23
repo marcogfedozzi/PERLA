@@ -1,6 +1,12 @@
-head: [0.01, 0.2, 0.125, 0.7, 4]
-eyes: [0.0, 0.05, 0.25, 0.95, 4] # eye control active only close to limit
-arms: [0.01, 0.2, 0.125, 0.7, 4]
-legs: [0.01, 0.2, 0.125, 0.7, 4]
+head:
+  kp: 0
+eyes:
+  kp: 0
+arms:
+  kp: 1
+  kv: 1.2
+legs:
+  kp: 5
+  kv: 1.2
 
-name: strong
+name: default

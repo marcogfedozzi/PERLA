@@ -41,6 +41,7 @@ output.mp4
 data/
 data_local/
 toyreach_data/
+data_*/
 videos
 video*_local
 plots

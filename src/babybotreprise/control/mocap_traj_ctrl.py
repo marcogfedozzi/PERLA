@@ -557,3 +557,7 @@ class AutonomousMocapControl(MocapControl):
 
         self._should_reset = False
     """
+    def reset(self):
+        self._reset_stack()
+
+        self.init_motion()

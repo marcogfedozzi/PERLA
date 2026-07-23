@@ -26,6 +26,7 @@ import mimoEnv.utils as me_utils
 from scipy.spatial.transform import Rotation as R
 from math import ceil
 from babybotreprise.control.eef_point import EEFPoint
+from collections import defaultdict
 
 np.set_printoptions(precision=3, threshold=10000, linewidth=1000, suppress=False)
 
@@ -33,6 +34,12 @@ from mimoEnv.envs.mimo_env import SCENE_DIRECTORY
 from babybotreprise.control.frames import Frame, iFrame, ControllableFrame
 from babybotreprise.control.frames import Frame
 import logging
+from functools import partial
+from babybotreprise.visualizers import EnvRenderer
+
+# DEBUG
+from babybotreprise.control.id_control import Inv, Lambd
+import mujoco
 
 def misalignment(eef: EEFPoint, target_xpos: NDArray) -> float:
 	xpos    = eef.point.xpos 	# world coords
@@ -100,6 +107,35 @@ def cosine_distance(env, td: TensorDict, hand_side: str, eye_side: str):
 
 	return alingment
 
+
+def plot_mean_std_cartesian(x: NDArray, ax: Axes, n_steps: int, xlabel="Steps", ylabel="Error (m)", title="", ylim=None, clip_std=False):
+	m = np.mean(x, axis=0)
+	std = np.std(x, axis=0)
+
+	ax.plot(m, label="Mean", color="tab:blue")
+	low = np.clip(m - std, 0, None) if clip_std else m - std
+	ax.fill_between(np.arange(n_steps), low, m + std, alpha=0.5)
+	ax.set_title(title)
+	ax.set_xlabel(xlabel)
+	ax.set_ylabel(ylabel)
+	if ylim is not None:
+		ax.set_ylim(ylim)
+
+
+def plot_mean_std_polar(x: NDArray, ax: Axes, n_steps: int, title=""):
+	radius = np.arange(n_steps)
+	m = np.mean(x, axis=0)
+	std = np.std(x, axis=0)
+
+	ax.plot(m, radius, label="Mean", color="tab:blue")
+	ax.plot(np.clip(m - std, 0, np.pi), radius, color="tab:blue", alpha=0.35, ls="--")
+	ax.plot(np.clip(m + std, 0, np.pi), radius, color="tab:blue", alpha=0.35, ls="--")
+	ax.set_title(title)
+	ax.set_xlabel("Error (rad)")
+	ax.set_ylabel("Timestep")
+	ax.set_thetamin(0)
+	ax.set_thetamax(180)
+
 @hydra.main(version_base="1.3.2", config_path="../config/simulation", config_name="armreachtest")
 def main(cfg: DictConfig):
 
@@ -116,36 +152,43 @@ def main(cfg: DictConfig):
 	# -- Policy -- #
 
 	policy: ReflexivePolicy = bbr.utils.make_policy(cfg, env)
+
 	controllers = policy.prereach_reflex.controller.controllers
 	EEFs = set()
 	for c in controllers:
 		eef : EEFPoint = getattr(c, 'eef', None)
 		if eef is not None:
 			EEFs.add(eef)
-
+	EEFs = list(sorted(EEFs, key=lambda eef: eef.name))
+	EEFs_dict = {eef.name: eef for eef in EEFs}
 
 	# -- Figures -- #
 	num_axes = len(EEFs) + 6
-	fig, ax = plt.subplots(2, ceil(num_axes / 2), figsize=(16, 9))
-
-	ax = ax.flatten()
+	fig = plt.figure(figsize=(16, 9))
+	grid = fig.add_gridspec(2, ceil(num_axes / 2))
+	ax = []
+	polar_axes = {1, 4, 5}
+	for idx in range(num_axes):
+		row, col = divmod(idx, ceil(num_axes / 2))
+		projection = "polar" if idx in polar_axes else None
+		ax.append(fig.add_subplot(grid[row, col], projection=projection))
 	#ax[3].set_axis_off()
 
 	hand_xpos_err 	= np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64)
 	hand_msln_err 	= np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64)
-	hand_fovr_err 	= np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64)
-	hand_fovr_alg 	= np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64)
+	#hand_fovr_err 	= np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64)
+	#hand_fovr_alg 	= np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64)
+	joint1_err	 	= np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64)
+	joint2_err	 	= np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64)
+
 	eye_msln_err 	= np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64)
 	head_msln_err 	= np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64)
 	eef_force		= {eef: np.zeros((cfg.n_reps, cfg.simulation.n_steps), dtype=np.float64) for eef in EEFs}
 	
-	if cfg.video.record:
-		logging.info("Starting video recording...")
-		# Define the codec and create a VideoWriter object
-		fourcc = cv.VideoWriter_fourcc(*'mp4v')
-		out = cv.VideoWriter(os.path.join("videos", "arm_reach_"+cfg.logging.name+".mp4"), fourcc, int(1/(env.dt*cfg.simulation.frame_skip)), (500, 500))
-
 	handedness = cfg.policy.module.prereaching.handedness
+
+	JOINT1_NAME = "robot:right_elbow"
+	JOINT2_NAME = "robot:right_elbow"
 
 	_side = 0
 	keys = []
@@ -162,138 +205,172 @@ def main(cfg: DictConfig):
 
 	from tqdm import tqdm
 
-	with tqdm(total=cfg.n_reps, desc="Trial num") as trial_pbar:
-		for j in range(cfg.n_reps):
-			print(f"Step {j}")
-			td = env.reset()
-			td = env.rollout(cfg.simulation.n_pre_steps)[-1]
+	renderer_kwargs = dict(
+		env=env,
+		video_path=cfg.video.path, logging_name=cfg.logging.name,
+		frame_skip=cfg.simulation.frame_skip, 
+		#dominant_eye=cfg.simulation.dominant_eye,
+		dominant_eye=("left", "right"),
+		codec='mp4v'
+	)
 
-			if cfg.fixed_target is None:
-				rand_target = np.random.normal(np.array([0.16, _side*0.08, 0.05]), np.array([0.03, 0.1, 0.05]))
-				rand_target[0] = np.clip(rand_target[0], 0.1, 0.3)
-				rand_target[2] = np.clip(rand_target[0], 0.03, 0.12)
-			else:
-				rand_target = np.asarray(cfg.fixed_target)
+	out_of_range = defaultdict(lambda: 0)
 
-			w_target = body_pos_to_world(env.data, rand_target, env.model.body('mimo_location').id)
+	with EnvRenderer(**renderer_kwargs) as renderer:
+		with tqdm(total=cfg.n_reps, desc="Trial num") as trial_pbar:
+			for j in range(cfg.n_reps):
+				print(f"Step {j}")
 
-			w_target[2] = np.clip(w_target[2], 0.1, 0.5)
 
-			policy.prereach_reflex._scheduler.fixed_tgt_pos = w_target
+				td = env.reset()
+				if cfg.simulation.n_pre_steps > 0:
+					td = env.rollout(cfg.simulation.n_pre_steps)[-1]
 
-			policy.prereach_reflex._scheduler.reset()
+				if cfg.fixed_target is None:
+					rand_target = np.random.normal(np.array([0.4, _side*0.2, 0.3]), np.array([0.07, 0.1, 0.05]))
+					#rand_target = np.random.normal(np.array([0.16, _side*0.08, 0.05]), np.array([0.03, 0.1, 0.05]))
+					rand_target[0] = np.clip(rand_target[0], 0.1, 0.3)
+					rand_target[2] = np.clip(rand_target[0], 0.03, 0.12)
+				else:
+					rand_target = np.asarray(cfg.fixed_target)
 
-			# Deactivate contacts to avoid self-collision
-			for k in keys:
-				geoms = me_utils.get_geoms_for_body_tree(env.model, env.model.body(k).id)
-			
-			orig_contype = env.model.geom_contype[geoms]
-			orig_conaff = env.model.geom_conaffinity[geoms]
-			env.model.geom_contype[geoms] = 0
-			env.model.geom_conaffinity[geoms] = 0
+				w_target = body_pos_to_world(env.data, rand_target, env.model.body('mimo_location').id)
 
-			rgb_viewer.vopt.geomgroup[:] = target_visibility
-			rgb_viewer.vopt.sitegroup[:] = target_visibility
-			rgb_viewer.vopt.jointgroup[:] = target_visibility
-			rgb_viewer.vopt.tendongroup[:] = target_visibility
-			rgb_viewer.vopt.actuatorgroup[:] = target_visibility
-			rgb_viewer.vopt.skingroup[:] = target_visibility
+				w_target[2] = np.clip(w_target[2], 0.1, 0.5)
 
-	
-			with tqdm(total=cfg.simulation.n_steps, desc="Simulation step") as step_pbar:
-				for i in range(cfg.simulation.n_steps):
+				policy.prereach_reflex._scheduler.fixed_tgt_pos = w_target
 
-					if i > cfg.simulation.n_steps * 0.3:
-						env.model.geom_contype[geoms] = orig_contype
-						env.model.geom_conaffinity[geoms] = orig_conaff
+				policy.prereach_reflex._scheduler.reset()
 
-					# Compute forces
+				# Deactivate contacts to avoid self-collision
+				for k in keys:
+					geoms = me_utils.get_geoms_for_body_tree(env.model, env.model.body(k).id)
+				
+					#orig_contype = env.model.geom_contype[geoms]
+					#orig_conaff = env.model.geom_conaffinity[geoms]
+					env.model.geom_contype[geoms] = 0
+					env.model.geom_conaffinity[geoms] = 0
 
-					for eef in eef_force:
-						wrench = eef.compute_effect(env.data.qvel)
-						eef_force[eef][j, i] += np.linalg.norm(wrench)
+				rgb_viewer.vopt.geomgroup[:] = target_visibility
+				rgb_viewer.vopt.sitegroup[:] = target_visibility
+				rgb_viewer.vopt.jointgroup[:] = target_visibility
+				rgb_viewer.vopt.tendongroup[:] = target_visibility
+				rgb_viewer.vopt.actuatorgroup[:] = target_visibility
+				rgb_viewer.vopt.skingroup[:] = target_visibility
 
-					td_waction = policy(td)
+		
+				with tqdm(total=cfg.simulation.n_steps, desc="Simulation step") as step_pbar:
+					for i in range(cfg.simulation.n_steps):
+						# DEBUG Inertia
+						"""
+						M = np.zeros((env.model.nv, env.model.nv))
+						mujoco.mj_fullM(env.model, M, env.data.qM)
+						M_inv = Inv(M)
+						Jp = EEFs_dict["right_eye"].point.jac[:3, :]
+						Jr = EEFs_dict["right_eye"].point.jac[3:, :]
+						L = Lambd(M_inv, Jr)
+						I_eff = np.diag(L)
+						I_scalar = np.max(np.linalg.eigvalsh(L))
 
-					stepped_td = env.step(td_waction)
+						print(f"+++ {I_eff} [{I_scalar}] +++")
+						"""
 
-					td = torchrl.envs.step_mdp(stepped_td)
+						"""
+						M = np.zeros((env.model.nv, env.model.nv))
+						mujoco.mj_fullM(env.model, M, env.data.qM)
+						group_dofs = bbr.control.utils.IndexGetter(env.model)("legs")["dof_ids"]
+						M_group = M[np.ix_(group_dofs, group_dofs)]
 
-					if cfg.save_eye_every is not None and cfg.save_eye_every > 0 and i % cfg.save_eye_every == 0:
-						plt.imsave(os.path.join(cfg.fig_savedir, f"{cfg.logging.name}_{handedness}_step_{i}.png"), td["eye_left"].numpy())
+						print(f"+++ [{np.max(np.linalg.eigvalsh(M_group))}] {np.diag(M_group)} +++")
+						"""
+						
+						"""
+						for id in range(env.model.njnt):
+							jnt_name = env.model.joint(id).name
+							if "eye" in jnt_name:
+								qpos = env.data.qpos[int(env.model.joint(id).qposadr)]
+								jnt_range = env.model.joint(id).range
+								if qpos >= jnt_range[1] or qpos <= jnt_range[0]:
+									out_of_range[jnt_name] += 1
+						"""
 
-					for k in keys:
-						side = k.split("_")[0]
-						hand_xpos_err[j, i] += np.linalg.norm(w_target - policy.prereach_reflex.eefs[k].point.xpos)/len(keys)
-						hand_msln_err[j, i] += misalignment(policy.prereach_reflex.eefs[k], w_target)/len(keys)
-						hand_fovr_err[j, i] += hand_fovr_distance(env, td, dominant_hand=side, dominant_eye=side)/len(keys)
-						hand_fovr_alg[j, i] += cosine_distance(env, td, hand_side=side, eye_side=side)/len(keys)
+						#if i > cfg.simulation.n_steps * 0.3:
+						#	env.model.geom_contype[geoms] = orig_contype
+						#	env.model.geom_conaffinity[geoms] = orig_conaff
 
-						#print(f'{td["eef", k, "xpos"].numpy()} - {rand_target}')
-						#print('-'*10)
+						# Compute forces
 
-					eye_msln_err[j, i]  += misalignment(policy.prereach_reflex.eefs["right_eye"], w_target)/len(keys)
-					head_msln_err[j, i]  += misalignment(policy.prereach_reflex.eefs["head"], w_target)/len(keys)
+						for eef in eef_force:
+							wrench = eef.compute_effect(env.data.qvel)
+							eef_force[eef][j, i] += np.linalg.norm(wrench)
 
-					step_pbar.update()
-					#step_pbar.write(str(hand_fovr_err[j, i]))
+						td_waction = policy(td)
 
-					if cfg.video.record and i > cfg.video.start_after and i < cfg.video.start_after + cfg.video.record_for:
-						img = env.render()
-						img_bgr = cv.cvtColor(img, cv.COLOR_RGB2BGR)
-						out.write(img_bgr)
+						stepped_td = env.step(td_waction)
 
-					if env.env.render_mode == "human":
-						env.render()
 
-			ax[0].plot(hand_xpos_err[j], label=str(j), alpha=0.2, ls="--")
-			ax[1].plot(hand_msln_err[j], label=str(j), alpha=0.2, ls="--")
-			ax[2].plot(hand_fovr_err[j], label=str(j), alpha=0.2, ls="--")
-			ax[3].plot(hand_fovr_alg[j], label=str(j), alpha=0.2, ls="--")
-			ax[4].plot( eye_msln_err[j], label=str(j), alpha=0.2, ls="--")
-			ax[5].plot(head_msln_err[j], label=str(j), alpha=0.2, ls="--")
-			for _ax, eef in zip(ax[6:], eef_force):
-				_ax.plot(eef_force[eef][j], label=str(j), alpha=0.2, ls="--")
+						td = torchrl.envs.step_mdp(stepped_td)
 
-			trial_pbar.update()
+						if cfg.save_eye_every is not None and cfg.save_eye_every > 0 and i % cfg.save_eye_every == 0:
+							plt.imsave(os.path.join(cfg.fig_savedir, f"{cfg.logging.name}_{handedness}_step_{i}.png"), td["eye_left"].numpy())
 
-	
-	# Release the VideoWriter object
-	if cfg.video.record:
-		out.release()
-		logging.info(f"Video recording {cfg.logging.name} saved.")
 
+						for k in keys:
+							real_target = policy.prereach_reflex.targets_xpos[k]
+							side = k.split("_")[0]
+							hand_xpos_err[j, i] += np.linalg.norm(real_target - policy.prereach_reflex.eefs[k].point.xpos)/len(keys)
+							hand_msln_err[j, i] += misalignment(policy.prereach_reflex.eefs[k], real_target)/len(keys)
+							#hand_fovr_err[j, i] += hand_fovr_distance(env, td, dominant_hand=side, dominant_eye=side)/len(keys)
+							#hand_fovr_alg[j, i] += cosine_distance(env, td, hand_side=side, eye_side=side)/len(keys)
+
+
+							#print(f'{td["eef", k, "xpos"].numpy()} - {rand_target}')
+							#print('-'*10)
+						joint1_err[j,i] = env.data.joint(JOINT1_NAME).qpos[0]
+						joint2_err[j,i] = env.data.joint(JOINT2_NAME).qpos[0]
+
+						real_target = policy.prereach_reflex.targets_xpos["head"]
+						eye_msln_err[j, i]  += misalignment(policy.prereach_reflex.eefs["right_eye"],  real_target)
+						head_msln_err[j, i] += misalignment(policy.prereach_reflex.eefs["head"], real_target)
+
+						step_pbar.update()
+						#step_pbar.write(str(hand_fovr_err[j, i]))
+
+						renderer.render(td)
+
+				ax[0].plot(hand_xpos_err[j], label=str(j), alpha=0.2, ls="--")
+				ax[1].plot(hand_msln_err[j], range(cfg.simulation.n_steps), label=str(j), alpha=0.2, ls="--")
+				ax[2].plot(joint1_err[j], label=str(j), alpha=0.2, ls="--")
+				ax[3].plot(joint2_err[j], label=str(j), alpha=0.2, ls="--")
+				ax[2].plot(np.ones_like(joint1_err[j])*policy.prereach_reflex.ref_qpos[JOINT1_NAME], label=str(j), alpha=0.2, ls=":")
+				ax[3].plot(np.ones_like(joint2_err[j])*policy.prereach_reflex.ref_qpos[JOINT2_NAME], label=str(j), alpha=0.2, ls=":")
+				ax[4].plot( eye_msln_err[j], range(cfg.simulation.n_steps), label=str(j), alpha=0.2, ls="--")
+				ax[5].plot(head_msln_err[j], range(cfg.simulation.n_steps), label=str(j), alpha=0.2, ls="--")
+				for _ax, eef in zip(ax[6:], eef_force):
+					_ax.plot(eef_force[eef][j], label=str(j), alpha=0.2, ls="--")
+
+				trial_pbar.update()
+
+	#print('-'*10)
+	#print(out_of_range)
+	#print('-'*10)
 	# -- Plotting -- #
 
-	def plot_mean_std(x: NDArray, ax:Axes, xlabel="Steps", ylabel="Error (m)", title="", ylim=None, clip_std=False):
-		m = np.mean(x, axis=0)
-		std = np.std(x, axis=0)
+	plot_mean_std_cartesian(hand_xpos_err, ax[0], cfg.simulation.n_steps, ylabel="Error (m)", title="Hand Translation Error", ylim=(0, 0.4), clip_std=True)
 
-		ax.plot(m, label="Mean", color="tab:blue")
-		low = np.clip(m - std, 0, None) if clip_std else m - std
-		ax.fill_between(np.arange(cfg.simulation.n_steps), low, m + std, alpha=0.5)
-		ax.set_title(title)
-		ax.set_xlabel(xlabel)
-		ax.set_ylabel(ylabel)
-		if ylim is not None:
-			ax.set_ylim(ylim)
+	plot_mean_std_polar(hand_msln_err, ax[1], cfg.simulation.n_steps, title="Hand Alignment Error")
 
-
-	plot_mean_std(hand_xpos_err, ax[0], ylabel="Error (m)", title="Hand Translation Error", ylim=(0, 0.4), clip_std=True)
-
-	plot_mean_std(hand_msln_err, ax[1], ylabel="Error (rad)", title="Hand Alignment Error")
-
-	plot_mean_std(hand_fovr_err, ax[2], ylabel="Distance (m)", title="Hand Fovea Ray Distance", ylim=(0, 0.8), clip_std=True)
+	plot_mean_std_cartesian(joint1_err, ax[2], cfg.simulation.n_steps, ylabel="Angle (rad)", title=f"{JOINT1_NAME} Posture Error", ylim=(-3, 3))
 	
-	plot_mean_std(hand_fovr_alg, ax[3], ylabel="Cosine Distance", title="Hand Fovea Ray Alignment", ylim=(-1, 1))
+	plot_mean_std_cartesian(joint2_err, ax[3], cfg.simulation.n_steps, ylabel="Angle (rad)", title=f"{JOINT2_NAME} Posture Error", ylim=(-3, 3))
 	
-	plot_mean_std(eye_msln_err, ax[4], ylabel="Error (rad)", title="Eye Alignment Error")
+	plot_mean_std_polar(eye_msln_err, ax[4], cfg.simulation.n_steps, title="Eye Alignment Error")
 	
-	plot_mean_std(head_msln_err, ax[5], ylabel="Error (rad)", title="Head Alignment Error")
+	plot_mean_std_polar(head_msln_err, ax[5], cfg.simulation.n_steps, title="Head Alignment Error")
 
 	for _ax, eef in zip(ax[6:], eef_force):
 		eef_name_pretty = ' '.join(eef.name.split('_')).capitalize()
-		plot_mean_std(eef_force[eef], _ax, ylabel="Torque (N or Nm)", title=f"{eef_name_pretty} total Torque")
+		plot_mean_std_cartesian(eef_force[eef], _ax, cfg.simulation.n_steps, ylabel="Wrench (N or Nm)", title=f"{eef_name_pretty} total Wrench")
 
 	plt.subplots_adjust(hspace=0.5)
 

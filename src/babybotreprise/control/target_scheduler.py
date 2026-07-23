@@ -398,7 +398,8 @@ class MocapTargetScheduler(TargetScheduler):
 	"""
 	
 	def __init__(self, env: MIMoCustomEnv, mocap_name: str,
-			period: float = None, dist_args: float = None, trigger_on_start=False
+			period: float = None, dist_args: float = None, trigger_on_start=False,
+			*args, **kwargs
 			):
 		
 		super().__init__(env=env, period=period, dist_args=dist_args, trigger_on_start=trigger_on_start)

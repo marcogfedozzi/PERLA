@@ -175,7 +175,7 @@ OrientationField    = partial(FField, is_translational=False, is_alignment=False
 
 TMField             = partial(FField, is_translational=True, is_alignment=True)
 
-def get_proportional_func(k: float = 1.0, pow: float = 1.0, s: float = 1.0, min: float = None, max: float = None, thresh: float = 1e-3) -> NDArray:
+def get_proportional_func(k: float = 1.0, pow: float = 1.0, s: float = 1.0, min: float = None, max: float = None, thresh: float = 1e-6) -> NDArray:
 
     # Only add clipping if min or max are specified, otherwise save computation
     # Note that I have to add clipping to the magnitude, before multiplying by the versor

@@ -10,17 +10,18 @@ head:
     frame: null
 eyes:
   misalignment:
-    k: 12
+    k: 4
     s: 1.0
     pow: 1
-  viscosity:
-    k: [0, 12]
+  #viscosity:
+  #  k: [0, 6]
 arms:
+arms: 
   translation:
-    k: 5
-    s: 0.2
-    max: 10
-    pow: 1.1
+    k: 35
+    s: 1
+    pow: 1
+    
   misalignment:
     k: 2
     s: 1
