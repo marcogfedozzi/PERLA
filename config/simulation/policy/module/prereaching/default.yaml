@@ -5,6 +5,7 @@ defaults:
   - noise_params: default
   - joint_ctrl_params: default
   - controller: multi
+  - low_pass_target_beta: smooth_arms
 
 _target_: babybotreprise.reflexes.prereaching.PrereachingReflex
 _partial_: true
@@ -13,6 +14,7 @@ target_scheduler: null
 
 env: null
 head_target_name: head_target
+eyes_target_name: eyes_target
 left_hand_target_name: hand_target
 right_hand_target_name: hand_target_1
 handedness: both

@@ -1,33 +1,20 @@
 head:
   misalignment:
-    k: 5
-    s: 1
-    pow: 1
+    k: 3
   orientation:
     k: 1
-    s: 1
-    pow: 4
     frame: null
 eyes:
   misalignment:
-    k: 4
-    s: 1.0
-    pow: 1
-  #viscosity:
-  #  k: [0, 6]
-arms:
+    k: 0.0005
 arms: 
   translation:
-    k: 35
-    s: 1
-    pow: 1
-    
+    k: 20
+    max: 0.3 # maximum error before kp multiplication
   misalignment:
-    k: 2
-    s: 1
-    pow: 2
-    radii: [0.01, 0.3]
+    k: 0.3
+    radii: [0.01, 0.2]
   viscosity:
-    k: [1, 1]
+    k: [2, 0.001]
 
 name: weak

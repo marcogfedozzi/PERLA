@@ -1,0 +1,13 @@
+head:
+  kp: 0.1
+  kd: 1.2
+eyes:
+  kp: 0
+arms:
+  kp: 0.01
+  kv: 1.2
+legs:
+  kp: 0.5
+  kv: 1.2
+
+name: default

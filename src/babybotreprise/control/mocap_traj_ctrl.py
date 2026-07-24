@@ -558,6 +558,11 @@ class AutonomousMocapControl(MocapControl):
         self._should_reset = False
     """
     def reset(self):
+        self.sched_timer.reset()
+        self.dt_timer.reset()
+        if self.current_op is not None:
+            self.current_op.timer.reset()
         self._reset_stack()
+
 
         self.init_motion()

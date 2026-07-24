@@ -80,7 +80,7 @@ class GeneratorTimer:
 			assert period is not None, "a period is required"
 		
 			if 'a' in dist_args and 'b' in dist_args:
-				pdf = lambda: period*rng.beta(a=dist_args['a'], b=dist_args['b'])
+				pdf = lambda: 2*period*rng.beta(a=dist_args['a'], b=dist_args['b'])
 
 			elif 'a' in dist_args:
 				pdf = lambda: period*rng.power(a=dist_args['a'])

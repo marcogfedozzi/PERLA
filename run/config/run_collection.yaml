@@ -34,6 +34,10 @@ collection:
       - 1
       - 5
       - 10
+    policy.module.prereaching.handedness:
+      - left
+      - right
+      - both
     env/env/init_pose:
       - supine
       - sitting
@@ -43,13 +47,14 @@ collection:
     policy/module/prereaching/noise_params:
       - consistent
       - default
+      - spike
     policy/module/prereaching/field_params:
       - weak
       - strong
     policy/module/prereaching/joint_ctrl_params:
       - default
       - weak
-      - strong
+      #- strong
 
 hydra:
   searchpath:

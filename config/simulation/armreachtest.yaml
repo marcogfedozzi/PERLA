@@ -1,22 +1,25 @@
 defaults:
   - dataset
   - _self_
-  - override policy/module/prereaching/field_params: headonly #eyesonly headonly #armreach # mature # strong # weak
-  - override policy/module/prereaching/joint_ctrl_params: default # default allbuthead
-  - override policy/module/prereaching/target_scheduler/weights: fixed # attn
+  - override policy/module/prereaching/field_params: mature #eyesonly headonly #armreach # mature # strong # weak
+  - override policy/module/prereaching/joint_ctrl_params: weak # default
+  - override policy/module/prereaching/target_scheduler/weights: attn #fixed # attn
+  - override policy/module/prereaching/controller: multi # multi smooth
+  - override policy/module/prereaching/low_pass_target_beta: smooth_arms # none smooth_arms
   #- override policy/module/prereaching/target_scheduler: mocap
-  - override policy/module/prereaching/noise_params: default
-  - override env/env/toy_controller/toys_path: none
+  - override policy/module/prereaching/noise_params: spike # consistent default spike
+  - override env/env/toy_controller/toys_path: head # eye # moving_head none
   - override env/env/vision_params: logpolar
   - override env/env/init_pose: sitting # sitting supine
-  #- override env/env/toy_controller/toys_path: eye #moving_head
-  - override env/env: no_toy_ctrl
+#  - override env/env: no_toy_ctrl
 
 n_reps: 10
-fixed_target: [0.3, 0.2, 0.0] # [0.2, 0.0, 0] # null [0.3, 0, -0.2]
+fixed_target:  # [0.3, 0.2, 0.0] # [0.2, 0.0, 0] # null [0.3, 0, -0.2]
+  - [0.1, -0.2, -0.1]
+  - [0.25,  0.2,  0.1]
 #fixed_target: [0.3, 0.0, -0.06] # null
 save_eye_every: 10000
-
+plot_angle_polar: false
 
 simulation:
   n_pre_steps: 50
@@ -39,6 +42,9 @@ policy:
         gravity_compensation_on: true # false
       target_scheduler:
         fixed_tgt: ${fixed_target} # sampled and overwritten in code
+        period: 0.1
+        attn_sched:
+          window_len: 21
       handedness: left
       isolate_actuator_groups: true
 

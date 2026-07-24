@@ -1,40 +1,26 @@
-head: 
+head:
   misalignment:
-    k: 20
-    s: 0.5
-    pow: 2
+    k: 5
   orientation:
-    k: 2
-    s: 1
-    pow: 2
+    k: 1.5
     frame: null
   viscosity:
-    k: [0, 5]
-eyes: 
+    k: [0, 0.01]
+eyes:
   misalignment:
-    k: 20
-    s: 1.0
-    pow: 1
-  viscosity:
-    k: [0, 15]
+    k: 0.002
+  #viscosity:
+  #  k: [0, 0.01]
 arms: 
   translation:
-    k: 15
-    s: 0.2
-    max: 10
-    pow: 1.2
-
+    k: 40
+    max: 0.2
   misalignment:
-    k: 20
-    s: 1
-    pow: 2
-    radii: [0.01, 0.3]
-  repulsive-translation:
-    k: 0.5
-    s: 0.5
-    pow: -1
-    radii: [0.1, 0.5]
+    k: 0.6 #0.8
+    #radii: [0.01, 0.2]
+    
   viscosity:
-    k: [5, 1]
+    k: [4, 0] # underdampened by choice
+
 
 name: strong

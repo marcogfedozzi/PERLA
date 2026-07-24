@@ -58,6 +58,7 @@ points:
       max: [0.5,0.3,0.2]
     check_collision: false
 
+
 offset_body: upper_body
 time_between_motions: 3
 name: moving_head

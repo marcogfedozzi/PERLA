@@ -13,18 +13,20 @@ import logging
 import numpy as np
 from numpy.typing import NDArray
 
-from functools import partial
+from functools import partial, cached_property
 
 class PrereachingReflex:
 
     HANDEDNESS      = ['left', 'right', 'both', 'none']
     EYE_DOMINANCE   = ['left', 'right']
     DEFAULT_COMPLEX_SCHEDULER_WEIGHTS = np.array([0.5, 0.2, 0.1, 0.2])
+    DEFAULT_BETA = 1e-6
 
     def __init__(self, env: MIMoCustomEnv, 
                 target_scheduler: TargetScheduler,
                 controller: MultiController,
                 head_target_name: str,
+                eyes_target_name: str,
                 left_hand_target_name: str,
                 right_hand_target_name: str,
                 handedness: str,
@@ -35,6 +37,7 @@ class PrereachingReflex:
                 field_params: Dict[str, Dict] = None,
                 noise_params: Dict[str, Dict] = None,
                 joint_ctrl_params: Dict[str, Dict] = None,
+                low_pass_target_beta: Dict[str, float] | float = None,
                 isolate_actuator_groups: bool = True
                 ):
         
@@ -67,22 +70,24 @@ class PrereachingReflex:
         # ---- Targets ----- #        
 
         self.head_target_name = head_target_name
-        self.num_controllers = 1
+        self.eyes_target_name = eyes_target_name
+        self.num_controllers = 2
 
 
-        if self._scheduler.is_attn() or self._scheduler.is_rand():
-            self.left_hand_target_name = head_target_name   if handedness != 'right' else None
-            self.right_hand_target_name = head_target_name  if handedness != 'left'  else None
-            logging.debug(f"Using the same target for {handedness} hand{'s' if handedness == 'both' else ''} and head")
+        #if self._scheduler.is_attn() or self._scheduler.is_rand():
+        #    self.left_hand_target_name = head_target_name   if handedness != 'right' else None
+        #    self.right_hand_target_name = head_target_name  if handedness != 'left'  else None
+        #    logging.debug(f"Using the same target for {handedness} hand{'s' if handedness == 'both' else ''} and head")
         
-        elif handedness in ['left', 'right', 'both']:
+        #el
+        if handedness in ['left', 'right', 'both']:
             assert handedness != 'left' or left_hand_target_name is not None, "Left hand target name must be provided"
             assert handedness != 'right' or right_hand_target_name is not None, "Right hand target name must be provided"
 
             self.left_hand_target_name = left_hand_target_name
             self.right_hand_target_name = right_hand_target_name
 
-            self.num_controllers = 2
+            self.num_controllers += 1
 
             if handedness == 'both':
                 if left_hand_target_name is None and right_hand_target_name is None:
@@ -95,20 +100,36 @@ class PrereachingReflex:
                     self.right_hand_target_name = left_hand_target_name
 
                 else:
-                    self.num_controllers = 3
+                    self.num_controllers += 1
 
         self._scheduler.init(num_controllers=self.num_controllers)
         
         self.ref_qpos = reference_qpos
 
-        self.targets: Dict[str, ControllableFrame] = {}
+        # ----- Targets ----- #
+
+        self.targets: Dict[str, ControllableFrame] = {} # will contain the smoothed (low-pass) target position
+        self.real_target_xpos: Dict[str, NDArray] = {} # Contains the sampled xpos of the targets
+        self.betas: Dict[str, float] = {}
 
         self.targets['head'] = ControllableFrame(env, head_target_name, "body")
+        self.targets['eyes'] = ControllableFrame(env, eyes_target_name, "body")
         if handedness == 'right' or handedness == 'both':
             self.targets['right_hand'] = ControllableFrame(env, self.right_hand_target_name, "body")
         if handedness == 'left' or handedness == 'both':
             self.targets['left_hand'] = ControllableFrame(env, self.left_hand_target_name, "body")
 
+        for tgt_name, tgt in self.targets.items():
+            self.real_target_xpos[tgt_name] = tgt.xpos
+
+        # Time constants for low pass filtering of targets
+        if isinstance(low_pass_target_beta, (float, int)):
+            self.betas = {tgt_name: low_pass_target_beta for tgt_name in self.targets}
+        elif low_pass_target_beta is None:
+            self.betas = {tgt_name: self.DEFAULT_BETA for tgt_name in self.targets}
+        else:
+            self.betas = {tgt_name: low_pass_target_beta.get(tgt_name, self.DEFAULT_BETA) for tgt_name in self.targets}
+    
         # ----- Obstacles ----- #
         self.obstacles = {}
         self.obstacles['hand'] = [Frame(env, name, "body") for name in hand_obstacle_names]
@@ -198,26 +219,44 @@ class PrereachingReflex:
         self.controller.add_controller(eef=self.eefs["head"], subtree_type="head", fields=self.fields["head"], **self.noise_params["head"]) # DEBUG
         """
 
+        controller_kwargs = dict(use_underactuation=isolate_actuator_groups)
+
         for h in self.HEAD_SUBSET:
             k = 'head' if h == 'head' else 'eyes'
-            self.controller.add_controller(eef=self.eefs[h], subtree_type=h, fields=self.fields[h], **self.noise_params[k], controller_kwargs=dict(use_underactuation=isolate_actuator_groups))
+            kwargs = controller_kwargs.copy()
+            kwargs.update(self.noise_params[k])
+            self.controller.add_controller(eef=self.eefs[h], subtree_type=h, fields=self.fields[h], controller_kwargs=kwargs)
 
         for h in self.HAND_SUBSET:
-            self.controller.add_controller(eef=self.eefs[h], subtree_type=h.replace('hand', 'arm'), fields=self.fields[h], **self.noise_params['arms'], controller_kwargs=dict(use_underactuation=isolate_actuator_groups))
+            kwargs = controller_kwargs.copy()
+            kwargs.update(self.noise_params['arms'])
+            self.controller.add_controller(eef=self.eefs[h], subtree_type=h.replace('hand', 'arm'), fields=self.fields[h], controller_kwargs=kwargs)
         
         if self.ref_qpos:
             self.controller.add_joint_controller(target_posture=self.ref_qpos, control_params=self.jnt_ctrl_params)
         
-        if self.noise_params["legs"]["noise_var"] > 0:
-            self.controller.add_controller(subtree_type='legs', **self.noise_params["legs"])
+        try:
+            self.controller.add_controller(subtree_type='legs', controller_kwargs=self.noise_params["legs"])
+        except ValueError as e:
+            logging.info(f"Unable to add 'legs' controller because of error: {e}. Skipping it.")
         
 
     def step(self, img_left: NDArray, img_right: NDArray) -> NDArray:
         sampled_tgt = self._scheduler(img_left, img_right)
         if sampled_tgt is not None:
-            for (target, s_tgt) in zip(self.targets.values(), sampled_tgt):
-                target.xpos = s_tgt
+            #for (target, s_tgt) in zip(self.targets.values(), sampled_tgt):
+            #
+            #    target.xpos = s_tgt
+            #print('*'*50)
+            for (tgt_name, s_tgt) in zip(self.targets, sampled_tgt):
+                self.real_target_xpos[tgt_name] = s_tgt
 
+        # target smoothing, to avod sudden jumps between successive targets and achieve a smoother control
+        for tgt_name, target in self.targets.items():
+            #print(f"{tgt_name}: {self.real_target_xpos[tgt_name]} - {target.xpos} = {self.real_target_xpos[tgt_name] - target.xpos}")
+            target.xpos += (1 - np.exp( -self.dt / self.betas[tgt_name])) * (self.real_target_xpos[tgt_name] - target.xpos)
+            #print(f"{tgt_name}: {self.targets[tgt_name].xpos} [{self.real_target_xpos[tgt_name]}] (({1 - np.exp( -self.dt / self.betas[tgt_name])}))")
+            
         return self.controller.step()
     
     @property
@@ -235,3 +274,8 @@ class PrereachingReflex:
     @property
     def eef_pose(self) -> Dict[str, Dict[str, NDArray]]:
         return {k: {"xpos": v.xpos, "xquat": v.xquat} for k, v in self.eefs.items()}
+
+    @cached_property
+    def dt(self):
+        return self.env.model.opt.timestep
+    

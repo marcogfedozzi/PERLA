@@ -167,7 +167,7 @@ def main(cfg: DictConfig):
 	fig = plt.figure(figsize=(16, 9))
 	grid = fig.add_gridspec(2, ceil(num_axes / 2))
 	ax = []
-	polar_axes = {1, 4, 5}
+	polar_axes = {3, 4, 5} if cfg.plot_angle_polar else ()
 	for idx in range(num_axes):
 		row, col = divmod(idx, ceil(num_axes / 2))
 		projection = "polar" if idx in polar_axes else None
@@ -214,7 +214,6 @@ def main(cfg: DictConfig):
 		codec='mp4v'
 	)
 
-	out_of_range = defaultdict(lambda: 0)
 
 	with EnvRenderer(**renderer_kwargs) as renderer:
 		with tqdm(total=cfg.n_reps, desc="Trial num") as trial_pbar:
@@ -224,25 +223,36 @@ def main(cfg: DictConfig):
 
 				td = env.reset()
 				if cfg.simulation.n_pre_steps > 0:
-					td = env.rollout(cfg.simulation.n_pre_steps)[-1]
+					with env.set_toy_control(False):
+						td = env.rollout(cfg.simulation.n_pre_steps)[-1]
 
 				if cfg.fixed_target is None:
-					rand_target = np.random.normal(np.array([0.4, _side*0.2, 0.3]), np.array([0.07, 0.1, 0.05]))
+					rand_target = np.random.normal(np.array([0.3, _side*0.15, 0.1]), np.array([0.07, 0.07, 0.05]))
 					#rand_target = np.random.normal(np.array([0.16, _side*0.08, 0.05]), np.array([0.03, 0.1, 0.05]))
 					rand_target[0] = np.clip(rand_target[0], 0.1, 0.3)
 					rand_target[2] = np.clip(rand_target[0], 0.03, 0.12)
 				else:
-					rand_target = np.asarray(cfg.fixed_target)
+					try:
+						len(cfg.fixed_target[0]) # check if is an iterable
+					except:
+						# no, I have a single value
+						rand_target = np.asarray(cfg.fixed_target)
+					else:
+						# yes, I have a range of values defined by the extrema
+						assert len(cfg.fixed_target) == 2, "Expected a space defined by two extrema vertexes"
+						rand_target = np.random.uniform(cfg.fixed_target[0], cfg.fixed_target[1])
 
 				w_target = body_pos_to_world(env.data, rand_target, env.model.body('mimo_location').id)
 
-				w_target[2] = np.clip(w_target[2], 0.1, 0.5)
+				w_target[2] = np.clip(w_target[2], 0.1, 0.4)
 
 				policy.prereach_reflex._scheduler.fixed_tgt_pos = w_target
 
 				policy.prereach_reflex._scheduler.reset()
 
 				# Deactivate contacts to avoid self-collision
+				"""
+				"""
 				for k in keys:
 					geoms = me_utils.get_geoms_for_body_tree(env.model, env.model.body(k).id)
 				
@@ -257,6 +267,8 @@ def main(cfg: DictConfig):
 				rgb_viewer.vopt.tendongroup[:] = target_visibility
 				rgb_viewer.vopt.actuatorgroup[:] = target_visibility
 				rgb_viewer.vopt.skingroup[:] = target_visibility
+
+				logging.info(f"Target placed at {rand_target} [{w_target}]")
 
 		
 				with tqdm(total=cfg.simulation.n_steps, desc="Simulation step") as step_pbar:
@@ -338,14 +350,21 @@ def main(cfg: DictConfig):
 
 						renderer.render(td)
 
+				ax[0].plot(joint1_err[j], label=str(j), alpha=0.2, ls="--")
+				ax[1].plot(joint2_err[j], label=str(j), alpha=0.2, ls="--")
+				ax[0].plot(np.ones_like(joint1_err[j])*policy.prereach_reflex.ref_qpos[JOINT1_NAME], label=str(j), alpha=0.2, ls=":")
+				ax[1].plot(np.ones_like(joint2_err[j])*policy.prereach_reflex.ref_qpos[JOINT2_NAME], label=str(j), alpha=0.2, ls=":")
 				ax[0].plot(hand_xpos_err[j], label=str(j), alpha=0.2, ls="--")
-				ax[1].plot(hand_msln_err[j], range(cfg.simulation.n_steps), label=str(j), alpha=0.2, ls="--")
-				ax[2].plot(joint1_err[j], label=str(j), alpha=0.2, ls="--")
-				ax[3].plot(joint2_err[j], label=str(j), alpha=0.2, ls="--")
-				ax[2].plot(np.ones_like(joint1_err[j])*policy.prereach_reflex.ref_qpos[JOINT1_NAME], label=str(j), alpha=0.2, ls=":")
-				ax[3].plot(np.ones_like(joint2_err[j])*policy.prereach_reflex.ref_qpos[JOINT2_NAME], label=str(j), alpha=0.2, ls=":")
-				ax[4].plot( eye_msln_err[j], range(cfg.simulation.n_steps), label=str(j), alpha=0.2, ls="--")
-				ax[5].plot(head_msln_err[j], range(cfg.simulation.n_steps), label=str(j), alpha=0.2, ls="--")
+
+				if cfg.plot_angle_polar:
+					ax[3].plot(hand_msln_err[j], range(cfg.simulation.n_steps), label=str(j), alpha=0.2, ls="--")
+					ax[4].plot( eye_msln_err[j], range(cfg.simulation.n_steps), label=str(j), alpha=0.2, ls="--")
+					ax[5].plot(head_msln_err[j], range(cfg.simulation.n_steps), label=str(j), alpha=0.2, ls="--")
+				else:
+					ax[3].plot(hand_msln_err[j], label=str(j), alpha=0.2, ls="--")
+					ax[4].plot( eye_msln_err[j], label=str(j), alpha=0.2, ls="--")
+					ax[5].plot(head_msln_err[j], label=str(j), alpha=0.2, ls="--")
+
 				for _ax, eef in zip(ax[6:], eef_force):
 					_ax.plot(eef_force[eef][j], label=str(j), alpha=0.2, ls="--")
 
@@ -356,17 +375,20 @@ def main(cfg: DictConfig):
 	#print('-'*10)
 	# -- Plotting -- #
 
-	plot_mean_std_cartesian(hand_xpos_err, ax[0], cfg.simulation.n_steps, ylabel="Error (m)", title="Hand Translation Error", ylim=(0, 0.4), clip_std=True)
+	plot_mean_std_cartesian(joint1_err, ax[0], cfg.simulation.n_steps, ylabel="Angle (rad)", title=f"{JOINT1_NAME} Posture Error", ylim=(-3, 3))
+	plot_mean_std_cartesian(joint2_err, ax[1], cfg.simulation.n_steps, ylabel="Angle (rad)", title=f"{JOINT2_NAME} Posture Error", ylim=(-3, 3))
 
-	plot_mean_std_polar(hand_msln_err, ax[1], cfg.simulation.n_steps, title="Hand Alignment Error")
+	plot_mean_std_cartesian(hand_xpos_err, ax[2], cfg.simulation.n_steps, ylabel="Error (m)", title="Hand Translation Error", ylim=(0, 0.4), clip_std=True)
 
-	plot_mean_std_cartesian(joint1_err, ax[2], cfg.simulation.n_steps, ylabel="Angle (rad)", title=f"{JOINT1_NAME} Posture Error", ylim=(-3, 3))
-	
-	plot_mean_std_cartesian(joint2_err, ax[3], cfg.simulation.n_steps, ylabel="Angle (rad)", title=f"{JOINT2_NAME} Posture Error", ylim=(-3, 3))
-	
-	plot_mean_std_polar(eye_msln_err, ax[4], cfg.simulation.n_steps, title="Eye Alignment Error")
-	
-	plot_mean_std_polar(head_msln_err, ax[5], cfg.simulation.n_steps, title="Head Alignment Error")
+	if cfg.plot_angle_polar:
+		plot_mean_std_polar(hand_msln_err, ax[3], cfg.simulation.n_steps, title="Hand Alignment Error")
+		plot_mean_std_polar(eye_msln_err, ax[4], cfg.simulation.n_steps, title="Eye Alignment Error")
+		plot_mean_std_polar(head_msln_err, ax[5], cfg.simulation.n_steps, title="Head Alignment Error")
+	else:
+		plot_mean_std_cartesian(hand_msln_err, 	ax[3], cfg.simulation.n_steps, ylabel="Angle (rad)", title="Hand Alignment Error", ylim=(-3, 3))
+		plot_mean_std_cartesian(eye_msln_err, 	ax[4], cfg.simulation.n_steps, ylabel="Angle (rad)", title="Eye Alignment Error", ylim=(-3, 3))
+		plot_mean_std_cartesian(head_msln_err, 	ax[5], cfg.simulation.n_steps, ylabel="Angle (rad)", title="Head Alignment Error", ylim=(-3, 3))
+		
 
 	for _ax, eef in zip(ax[6:], eef_force):
 		eef_name_pretty = ' '.join(eef.name.split('_')).capitalize()
@@ -381,7 +403,7 @@ def main(cfg: DictConfig):
 	fig.savefig(fig_save_name)
 	logging.info(f"Saved figure at {fig_save_name}")
 
-	plt.show()
+	# plt.show()
 
 
 if __name__ == "__main__":

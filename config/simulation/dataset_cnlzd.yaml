@@ -1,25 +1,37 @@
 defaults:
   - dataset
   - _self_
-  - override policy/module/prereaching/controller: smooth
   - override env/env/proprio_params: all
   - override policy/module/prereaching/target_scheduler/rand_sched: wide
   - override env/env/toy_controller/toys_path: eye
   - override policy/module/prereaching/target_scheduler/attn_sched/v1sh/periphery_mask: logpolar
+  
+  - override policy/module/prereaching/field_params: mature #eyesonly headonly #armreach # mature # strong # weak
+  - override policy/module/prereaching/joint_ctrl_params: weak # default
+  - override policy/module/prereaching/target_scheduler/weights: attn #fixed # attn
+  - override policy/module/prereaching/controller: multi # multi smooth
+  - override policy/module/prereaching/low_pass_target_beta: smooth_arms # none smooth_arms
+  - override policy/module/prereaching/noise_params: spike # consistent default spike
+  - override env/env/toy_controller/toys_path: head # eye # moving_head none
+  - override env/env/vision_params: logpolar
+  - override env/env/init_pose: sitting # sitting supine
 
 
 
 policy:
   module:
     prereaching:
-      reference_qpos: ${env.env.init_pose.target_joint_posture}
       controller:
-        alpha: 0.5
+        gravity_compensation_on: true # false
+      reference_qpos: ${env.env.init_pose.target_joint_posture}
       target_scheduler:
-        period: 1
+        period: 0.1
         attn_sched:
           dominant_eye: eye_${simulation.dominant_eye}
+          window_len: 21
           max_distance: 10.0
+      handedness: left
+      isolate_actuator_groups: true
 
 logging:
   prefix: scene
@@ -33,7 +45,8 @@ logging:
     _tp${get_c:${env.env.toy_controller.toys_path.name}}\
     _sp${to_str:${policy.module.prereaching.target_scheduler.period}}\
     _fs${env.env.frame_skip}\
-    _mp${get_c:${env.env.init_pose.name},3}"
+    _mp${get_c:${env.env.init_pose.name},3}\
+    _h${get_c:${policy.module.prereaching.handedness}}"
 
 hydra:
   sweeper:

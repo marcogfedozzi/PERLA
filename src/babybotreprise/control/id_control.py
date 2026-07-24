@@ -8,7 +8,7 @@ from babybotreprise.control.utils import JointGroup
 
 from typing import Dict, List, Optional
 from numpy.typing import NDArray
-from functools import cached_property
+from functools import cached_property, partial
 
 def safe_invert(A, rcond=1e-6):
 	if abs(np.linalg.det(A)) >= rcond:
@@ -29,7 +29,26 @@ def operational_inertiaMatrix_from_configurational(Omega, A):
 	"""
 	return Inv(A @ Omega @ A.T )
 
+	
+def regularized_operational_inertiaMatrix_from_configurational(Omega, A, lam_max=0.05, sigma_thresh=0.05):
+	"""
+	Returns the pseudo-inertia matrix of the robot in task space, 
+	given the **inverse** inertia matrix in configuration space and the task jacobian.
+	"""
+	L_inv = A @ Omega @ A.T
+	lam = adaptive_lam(L_inv, lam_max, sigma_thresh)
+
+	return RegInv(L_inv, lam**2)
+
+def adaptive_lam(A, lam_max=0.05, sigma_thresh=0.05):
+	sigma_min = np.linalg.eigvalsh(A)[0]
+	if sigma_min >= sigma_thresh:
+		return 0.0
+
+	return lam_max * (1 - sigma_min/sigma_thresh)**2
+
 Lambd = operational_inertiaMatrix_from_configurational
+RegLambd = 	regularized_operational_inertiaMatrix_from_configurational
 
 def crux(A, Omega):
 	r"""
@@ -48,11 +67,17 @@ def crux(A, Omega):
 
 	- M is the inertia matrix of the robot in the configuration space
 	"""
-	return Omega @ A.T @ Lambd(Omega, A)
+	return Omega @ A.T @ RegLambd(Omega, A)
 
-def cruxT(J, M_inv):
+def cruxT(A, Omega):
 	"""Avoid unnecessary computation when the Transpose of the inverse is needed."""
-	return  Lambd(M_inv, J) @ J @ M_inv
+	return  RegLambd(Omega, A) @ A @ Omega
+
+def adaptive_lam(Lambda_inv, lam_max=0.05, sigma_thresh=0.05):
+    sigma_min = np.linalg.eigvalsh(Lambda_inv)[0]  # smallest eigenvalue, Lambda_inv is symmetric PSD
+    if sigma_min >= sigma_thresh:
+        return 0.0
+    return lam_max * (1 - sigma_min/sigma_thresh)**2
 
 dynamically_consistent_generalized_inverse = crux
 Khatib = crux
@@ -180,36 +205,61 @@ class IDController(TaskController):
 		return f"IKController({self.eef}) || subtree: {self.subtree_type}"
 
 class NoiseGenerator:
+	def __call__(self):
+		pass
+class GaussianNoiseGenerator(NoiseGenerator):
 	def __init__(self, ranges: NDArray,  noise_var: float, noise_lambda: float = 1.0) -> None:
 		self.nv = noise_var
 
 		self.stds = (ranges[:,1] - ranges[:,0]) / 6 # assume gaussian with limits = 3*std
 		self.mus = (ranges[:,1] + ranges[:,0]) / 2
-		self.prev_noise = np.zeros_like(self.mus)
 		self._lambda = noise_lambda
+
+		self.prev_noise = np.zeros_like(self.mus)
+
+	def sample(self):
+		return self.nv * self.stds * np.random.randn(len(self.mus)) + self.mus
+	
 	def __call__(self):
-		noise = self._lambda * (self.nv * self.stds * np.random.randn(len(self.mus)) + self.mus) + (1-self._lambda)*self.prev_noise
+		noise = self._lambda * self.sample() + (1-self._lambda)*self.prev_noise
 		self.prev_noise = noise
 		return noise
+	
+class SpikeNoiseGenerator(NoiseGenerator):
+	
+	def __init__(self, ranges: NDArray, spike_chance=0.1, spike_size=1):
+		self.p = spike_chance
+		self.spike_size = spike_size
+		self.maxs = ranges[:,1]
+		self.mins = ranges[:,0]
+
+	def __call__(self):
+		out = np.zeros_like(self.maxs)
+
+		if np.random.uniform() < self.p:
+			idx = np.random.choice(len(self.maxs))
+			spikes = self.maxs if np.random.choice(2) else self.mins
+			out[idx] = self.spike_size*spikes[idx]
+
+		return out
 
 class NoisyIDController(IDController):
 
-	def __init__(self, env: me.MIMoEnv, eef: EEFPoint, subtree_type: str, noise_var: float, noise_lambda: float = 1.0, *args, **kwargs):
-		super().__init__(env, eef, subtree_type)
-		self.noise_gen = NoiseGenerator(self.model.actuator_ctrlrange[self._indexes['actuator_ids']], noise_var, noise_lambda)
+	def __init__(self, env: me.MIMoEnv, eef: EEFPoint, subtree_type: str, use_underactuation: bool, noise_generator: NoiseGenerator, *args, **kwargs):
+		super().__init__(env, eef, subtree_type, use_underactuation, *args, **kwargs)
+		self.noise_gen = noise_generator(self.model.actuator_ctrlrange[self._indexes['actuator_ids']])
 
 	def _step(self, qact = None, Q = None, M = None):
 		y, Q = super()._step(qact, Q, M)
 		y[self._indexes['dof_ids']] += self.noise_gen()
 		return y, Q
 
-
 class NoiseController(TaskController):
 
-	def __init__(self, env: me.MIMoEnv, subtree_type: str, noise_var: float, noise_lambda: float = 1.0, *args, **kwargs):
+	def __init__(self, env: me.MIMoEnv, subtree_type: str, noise_generator: NoiseGenerator, *args, **kwargs):
 
 		super().__init__(env, subtree_type)
-		self.noise_gen = NoiseGenerator(self.model.actuator_ctrlrange[self._indexes['actuator_ids']], noise_var, noise_lambda)
+		self.noise_gen = noise_generator(self.model.actuator_ctrlrange[self._indexes['actuator_ids']])
 
 	def _step(self, qact = None, Q = None, m = None):
 		y = qact
@@ -361,7 +411,6 @@ class MultiController(TaskController):
 		super().__init__(env, 'anything', False)
 		self.controllers: List[_Controller] = []
 		self.env = env
-		#self._indexes = IndexGetter(self.env.model)(subtree_type='anything', check_constraints=False) # get all the actuable dofs, even if constrained
 
 		self.gears = np.ones(self.env.model.nv) # NOTE: consider the gear of unactuated joints as 1
 		self.gears[self._indexes['dof_ids']] = self.env.model.actuator_gear[self.env.mimo_actuators, 0]
@@ -375,21 +424,30 @@ class MultiController(TaskController):
 		self._default_Q = np.zeros((self.model.nv, self.model.nv))
 		self._default_Q[self._indexes['dof_ids'],self._indexes['dof_ids']] = 1
 
-		#self.ranges = self.env.model.actuator_ctrlrange[self._indexes['actuator_ids']]
+	def add_controller(self, subtree_type, eef: Optional[EEFPoint]=None, fields=None, controller_kwargs: Dict = {}):
 
-	def add_controller(self, subtree_type, eef: Optional[EEFPoint]=None, fields=None, noise_var:float=0, noise_lambda=1.0, controller_kwargs: Dict = {}):
+		_is_gaussian_noise 	= controller_kwargs.get('noise_var', 0) 	> 0
+		_is_spike_noise 	= controller_kwargs.get('spike_chance', 0) 	> 0
 
-		assert (eef is not None and fields is not None) or noise_var > 0, "Expected either a frame and fields or a positive noise variance."
+		if not((eef is not None and fields is not None) or _is_gaussian_noise or _is_spike_noise > 0):
+			raise ValueError("Expected either a frame and fields or noise parameters.")
+
+		if _is_gaussian_noise:
+			controller_kwargs['noise_generator'] = partial(GaussianNoiseGenerator, noise_var=controller_kwargs['noise_var'], noise_lambda=controller_kwargs.get('noise_lambda', 1))
+
+		elif _is_spike_noise:
+			controller_kwargs['noise_generator'] = partial(SpikeNoiseGenerator, spike_chance=controller_kwargs['spike_chance'], spike_size=controller_kwargs.get('spike_size', 1))
+
 
 		if eef is None or fields is None:
 			CType = NoiseController
 			eef = None
 		else:
 			eef.add_fields(fields)
-			
-			CType = NoisyIDController if noise_var > 0 else IDController
 
-		controller = CType(env=self.env, subtree_type=subtree_type, eef=eef, noise_var=noise_var, noise_lambda=noise_lambda, **controller_kwargs)
+			CType = IDController if not(_is_gaussian_noise or _is_spike_noise) else NoisyIDController
+
+		controller = CType(env=self.env, subtree_type=subtree_type, eef=eef, **controller_kwargs)
 		self.controllers.append(controller)
 
 	def add_joint_controller(self, target_posture: Dict[str, float], control_params: Dict = {}):
@@ -432,7 +490,6 @@ class MultiController(TaskController):
 		"""
 		
 		y = qact
-		#y = qact
 
 		for i, cntrlr in enumerate(self.controllers):
 			#if isinstance(cntrlr, IDController):
@@ -441,16 +498,14 @@ class MultiController(TaskController):
 			#	print(f"{i} - {cntrlr.__class__.__name__}")
 
 			#print({self.model.joint(joint_id).name: val for joint_id, val in zip(self.env.mimo_joints, qact)})
+			#print({str(self._indexes["actuator_names"][idx]): y[self._indexes['dof_ids']][idx] for idx in range(len(self._indexes['actuator_ids']))})
 			#print('*'*10)
 			y, Q = cntrlr._step(y, Q, M) # NOTE: already clipped. Good?
+			#print({str(self._indexes["actuator_names"][idx]): y[self._indexes['dof_ids']][idx] for idx in range(len(self._indexes['actuator_ids']))})
 			#print(Q)
 			#print()
-
-			#ctrl += newctrl
-
-			#qact[self._indexes['dof_ids']] = self._clip_ctrl(ctrl)
-
 			#print('-'*10)
+
 		#print('='*10)
 		return y, Q
 
@@ -485,8 +540,8 @@ class MultiController(TaskController):
 class SmoothMultiController(MultiController):
 	"""Smooth the control signal with a low-pass filter."""
 
-	def __init__(self, env: me.MIMoEnv, alpha: float = 0.5):
-		super().__init__(env)
+	def __init__(self, env: me.MIMoEnv, alpha: float = 0.5, gravity_compensation_on: bool = True):
+		super().__init__(env, gravity_compensation_on)
 		self.alpha = alpha
 		self.prev_ctrl = np.zeros((self.env.model.nu), dtype=np.float64)
 
