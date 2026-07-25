@@ -1,5 +1,6 @@
 #!/bin/sh
 
+
 #SBATCH  --job-name=bbr-collect
 #SBATCH  --ntasks=1
 #SBATCH  --cpus-per-task=20
@@ -12,16 +13,18 @@ WORKDIR=/work/$USER/bbr
 FASTWORK=/fastwork/$USER/bbr # highly volatile memory, data is copied there
 DATADIR=/scratch # location of the data from *within* the container
 SEED="${1}"
+MUJOCO_GL=egl
+PYOPENGL_PLATFORM=egl
 
 BIND="$WORKDIR/:/home,$FASTWORK:$DATADIR" # bind scratchdir to container
 
 cd $WORKDIR
 module load apptainer-1.4.1 # the "new singularity"
 
-apptainer exec -c --nv -H /home --bind $BIND bbr-phase0-collect.sif python3 /home/run/run_collection.py \
+apptainer exec -c --nv -H /home --bind $BIND  --env "MUJOCO_GL=$MUJOCO_GL,PYOPENGL_PLATFORM=$PYOPENGL_PLATFORM" bbr-phase0-collect.sif python3 /home/run/run_collection.py \
  collection.n_samples=50 collection.runseed=$SEED \
- ds_variants/collection=frame_skip \
  dataset.path=$DATADIR/data_$SEED \
+ +params.policy.module.prereaching.target_scheduler.attn_sched.v1sh.device=cpu \
  --config-name run_collection
  
 #policy.module.prereaching.target_scheduler.attn_sched.v1sh.device=cpu\

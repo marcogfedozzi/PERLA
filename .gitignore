@@ -44,6 +44,7 @@ toyreach_data/
 data_*/
 videos
 video*_local
+
 plots
 plots_local
 results

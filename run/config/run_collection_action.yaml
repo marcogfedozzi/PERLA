@@ -27,9 +27,8 @@ collection:
   params:
     simulation.seed: ${seed_range:${collection.seed_start},${collection.seed_stop},${collection.seed_step}}
     policy.module.prereaching.target_scheduler.period:
-      - 1
-      - 5
-      - 10
+      - 0.1
+      - 0.5
     env/env/init_pose:
       - supine
       - sitting

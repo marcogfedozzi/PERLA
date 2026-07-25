@@ -3,7 +3,6 @@ defaults:
   - _self_
   - override env/env/proprio_params: all
   - override policy/module/prereaching/target_scheduler/rand_sched: wide
-  - override env/env/toy_controller/toys_path: eye
   - override policy/module/prereaching/target_scheduler/attn_sched/v1sh/periphery_mask: logpolar
   
   - override policy/module/prereaching/field_params: mature #eyesonly headonly #armreach # mature # strong # weak
@@ -11,7 +10,7 @@ defaults:
   - override policy/module/prereaching/target_scheduler/weights: attn #fixed # attn
   - override policy/module/prereaching/controller: multi # multi smooth
   - override policy/module/prereaching/low_pass_target_beta: smooth_arms # none smooth_arms
-  - override policy/module/prereaching/noise_params: spike # consistent default spike
+  - override policy/module/prereaching/noise_params: consistent # consistent default spike
   - override env/env/toy_controller/toys_path: head # eye # moving_head none
   - override env/env/vision_params: logpolar
   - override env/env/init_pose: sitting # sitting supine

@@ -12,18 +12,19 @@ WORKDIR=/work/$USER/bbr
 FASTWORK=/fastwork/$USER/bbr # highly volatile memory, data is copied there
 DATADIR=/scratch # location of the data from *within* the container
 SEED="${1}"
-
-BIND="$WORKDIR/:/home,$FASTWORK:$DATADIR" # bind scratchdir to container
-
 cd $WORKDIR
 module load apptainer-1.4.1 # the "new singularity"
 
-apptainer exec -c --nv -H /home --bind $BIND bbr-phase0-collect.sif python3 /home/run/run_collection.py \
+BIND="$WORKDIR/:/home,$FASTWORK:$DATADIR" # bind scratchdir to container
+
+MUJOCO_GL=egl
+PYOPENGL_PLATFORM=egl
+
+apptainer exec -c --nv -H /home --bind $BIND  --env "MUJOCO_GL=$MUJOCO_GL,PYOPENGL_PLATFORM=$PYOPENGL_PLATFORM" bbr-phase0-collect.sif python3 /home/run/run_collection.py \
  collection.n_samples=50 collection.runseed=$SEED \
  dataset.path=$DATADIR/toyreach_data_$SEED \
+ +params.policy.module.prereaching.target_scheduler.attn_sched.v1sh.device=cpu \
  --config-name run_collection_action
- 
-#policy.module.prereaching.target_scheduler.attn_sched.v1sh.device=cpu\
     
 
 # notice that the container will read/write from files that, from the point of view of the container, are in $DATADIR

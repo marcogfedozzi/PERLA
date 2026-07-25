@@ -15,6 +15,7 @@ Example usage:
 import itertools
 import random
 import subprocess
+import logging
 
 import hydra
 from hydra.core.hydra_config import HydraConfig
@@ -82,7 +83,7 @@ def main(cfg: DictConfig) -> None:
     # Set random seed if specified
     if runseed is not None:
         random.seed(runseed)
-        print(f"Random seed set to: {runseed}")
+        logging.info(f"Random seed set to: {runseed}")
     
     # Create all combinations of parameters
     param_names = list(params.keys())
@@ -90,21 +91,21 @@ def main(cfg: DictConfig) -> None:
     forward_overrides = _collect_forward_overrides(param_names)
     all_combinations = list(itertools.product(*param_values))
     
-    print(f"Total possible combinations: {len(all_combinations)}")
-    print(f"Sampling: {n_samples} combinations")
+    logging.info(f"Total possible combinations: {len(all_combinations)}")
+    logging.info(f"Sampling: {n_samples} combinations")
     
     # Randomly sample N combinations
     n_to_sample = min(n_samples, len(all_combinations))
     if n_to_sample < n_samples:
-        print(f"Warning: Requested {n_samples} samples but only {len(all_combinations)} "
+        logging.info(f"Warning: Requested {n_samples} samples but only {len(all_combinations)} "
               f"combinations exist. Using all {len(all_combinations)} combinations.")
     sampled = random.sample(all_combinations, n_to_sample)
     
     # Launch Hydra runs for each sampled combination
     for i, param_combo in enumerate(sampled):
-        print(f"\n{'='*60}")
-        print(f"Running sample {i+1}/{n_to_sample}")
-        print(f"{'='*60}")
+        logging.info(f"\n{'='*60}")
+        logging.info(f"Running sample {i+1}/{n_to_sample}")
+        logging.info(f"{'='*60}")
         
         # Build command-line arguments for this run
         cmd = [
@@ -127,8 +128,8 @@ def main(cfg: DictConfig) -> None:
             #"--cfg", "job" # TEST
         ])
         
-        print(f"Command: {' '.join(cmd)}")
-        print("-" * 60)
+        logging.info(f"Command: {' '.join(cmd)}")
+        logging.info("-" * 60)
         
         # Run the simulation
         subprocess.run(cmd, cwd=original_cwd, check=False)

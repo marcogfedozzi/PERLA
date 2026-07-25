@@ -9,7 +9,8 @@ else
     TARGET_GID=$(id -g)
 fi
 
-mount -t cifs -o credentials=$CRED_FILE,uid=$TARGET_UID,gid=$TARGET_GID //10.245.71.15/home/cognitive_interactions/Experiments/2025/Fedozzi/bbr/data ./data
+mount -t cifs -o credentials=$CRED_FILE,uid=$TARGET_UID,gid=$TARGET_GID //10.245.71.15/home/cognitive_interactions/Experiments/2025/Fedozzi/bbr/data_new ./data
+mount -t cifs -o credentials=$CRED_FILE,uid=$TARGET_UID,gid=$TARGET_GID //10.245.71.15/home/cognitive_interactions/Experiments/2025/Fedozzi/bbr/data_old ./data_old
 mount -t cifs -o credentials=$CRED_FILE,uid=$TARGET_UID,gid=$TARGET_GID //10.245.71.15/home/cognitive_interactions/Experiments/2025/Fedozzi/bbr/plots ./plots
 mount -t cifs -o credentials=$CRED_FILE,uid=$TARGET_UID,gid=$TARGET_GID //10.245.71.15/home/cognitive_interactions/Experiments/2025/Fedozzi/bbr/videos ./videos
 mount -t cifs -o credentials=$CRED_FILE,uid=$TARGET_UID,gid=$TARGET_GID //10.245.71.15/home/cognitive_interactions/Experiments/2025/Fedozzi/bbr/models ./models
