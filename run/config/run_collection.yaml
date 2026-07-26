@@ -30,6 +30,7 @@ collection:
     simulation.frame_skip: [10]
     simulation.n_steps: [2048]
     collector.frames_per_batch: [128]
+    #policy.module.prereaching.target_scheduler.attn_sched.v1sh.device: [cpu]
     policy.module.prereaching.target_scheduler.period:
       - 0.1
       - 0.5

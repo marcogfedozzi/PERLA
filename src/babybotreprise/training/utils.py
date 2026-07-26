@@ -608,7 +608,7 @@ class _LightningModule(pl.LightningModule):
 
 		logging.debug(f"### Module setup for stage {stage} ###")
 
-		dl: pl.LightningDataModule
+		dl: bbr.training.datamodule.WrapperReplayBufferEnsemble # pl.LightningDataModule
 		#if stage == "fit":
 		#	dl = self.trainer.datamodule.train_dataloader()
 		if stage in ["fit", "validate"]:
@@ -650,6 +650,9 @@ class _LightningModule(pl.LightningModule):
 		batch = self(batch)
 		loss, loss_dict = self._compute_loss(batch)
 		_maybe_optim(loss)
+		loss.detach_() # won't need the backprop graph after optim
+		for _l in loss_dict.values():
+			_l.detach_()
 		self._log_loss(loss, loss_dict, stage)
 
 		return self._step_return(loss, loss_dict, batch)

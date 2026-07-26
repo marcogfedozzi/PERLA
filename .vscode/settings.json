@@ -92,6 +92,13 @@
         ".venv",
         "paper_figures"
     ],
+    "python.analysis.include": [
+        "./src/**/*.py",
+        "./scripts/**/*.py",
+        "./test/**/*.py",
+        "./run/**/*.py",
+        "./MIMo/**/*.py",
+    ], 
     "python.analysis.diagnosticSeverityOverrides": {
         "reportShadowedImports": false
     },

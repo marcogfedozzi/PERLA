@@ -14,5 +14,5 @@ activation_fn: # more reliable from sweep
 
 embedding_size: 64 # no significant difference observed between 64,128,256 in sweep, going for smallest to reduce complexity
 
-
+datamodule.prefetch: 16
 

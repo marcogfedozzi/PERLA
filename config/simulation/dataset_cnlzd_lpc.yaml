@@ -1,7 +1,8 @@
 defaults:
   - dataset_cnlzd
-  - _self_
   - override env/env: lpc_vision
+  - override env/env/vision_params: logpolar_lowres
+  - _self_
 
 logging:
   prefix: scenelpc

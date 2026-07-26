@@ -7,6 +7,7 @@ from tensordict.nn import dispatch
 from functools import partial
 import torchvision.transforms.functional as F
 from torchvision.transforms import ColorJitter, GaussianBlur, RandomResizedCrop, InterpolationMode
+import torchvision
 
 class ExtractProprioTransform(torchrl.envs.transforms.Transform):
 	def __init__(self, out_keys_lengths: List[int],
@@ -268,5 +269,34 @@ class MultiRandomResizedCrop(torchrl.envs.transforms.Transform):
 			tensordict.set(out_key, F.resized_crop(out, *params, self.maybe_get_size(out), self._RRC.interpolation, antialias=self._RRC.antialias))
 
 		tensordict = tensordict.reshape(td_shape)
+		
+		return tensordict
+
+class MultiPILResize(torchrl.envs.transforms.Transform):
+	"""A simple wrapper to apply resizing to PIL images"""
+	def __init__(self, 
+		size: int | List[int], interpolation = InterpolationMode.BILINEAR,
+		in_keys = None, out_keys = None, 
+		in_keys_inv = None, out_keys_inv = None):
+
+		torchrl.envs.transforms.Transform.__init__(
+			self, in_keys=in_keys, out_keys=out_keys, 
+			in_keys_inv=in_keys_inv, out_keys_inv=out_keys_inv
+		)
+
+		self.size = size
+		self.interpolation = interpolation
+
+	
+	
+	@dispatch(source="in_keys", dest="out_keys")
+	def forward(self, tensordict: TensorDictBase) -> TensorDictBase:
+	
+		for in_key, out_key in zip(self.in_keys, self.out_keys):
+
+			out: torch.Tensor = tensordict.get(in_key, None)
+
+			# move channel around			
+			tensordict.set(out_key, F.resize(out.permute(0,1,4,2,3), self.size, self.interpolation).permute(0,1,3,4,2))
 		
 		return tensordict

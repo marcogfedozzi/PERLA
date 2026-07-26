@@ -397,11 +397,6 @@ class LitDataModule(pl.LightningDataModule):
 			_to 	= int((_global_rank+1)*num_scenes)				
 			logging.debug(f"Rank {_global_rank} loading scenes from {_from} to {_to}")
 
-			#if self.val_scene_names is None: # unreachable
-			#	rng_scenes	 	= self._rng.permutation(self.scene_names)
-			#	scenes["train"] = rng_scenes[_from:_from+int(num_scenes * self.train_val_split)]
-			#	scenes["val"]	= rng_scenes[_from+int(num_scenes * self.train_val_split):_to]
-
 			vnum_scenes = len(self.val_scene_names) // _world_size
 			_vfrom 	= int(_global_rank*vnum_scenes)
 			_vto 	= int((_global_rank+1)*vnum_scenes)		

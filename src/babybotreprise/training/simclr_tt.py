@@ -21,6 +21,7 @@ import copy
 from babybotreprise.training.utils import _LightningModule
 from babybotreprise.training.losses import _Contrastive_Loss
 import logging
+from contextlib import nullcontext
 
 
 """
@@ -210,19 +211,6 @@ class _Lit_SimCLR_TT(_LightningModule):
 		return opts #, lr_scheduler_configs
 		
 	def _compute_loss(self, x: TensorDict) -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
-		"""Debug
-		z = torch.cat((x[("embedding", "zq")], x[("embedding", "zk")]), dim=0).detach()
-		sim = F.cosine_similarity(z[:, None], z[None, :], dim=-1)
-		positive_samples = self.loss._get_positive_samples(sim)
-		negative_samples = self.loss._get_negative_samples(sim)
-		_d = {
-			"pos_cs_mean": torch.mean(positive_samples).item(),
-			"pos_cs_std": torch.std(positive_samples).item(),
-			"neg_cs_mean": torch.mean(negative_samples).item(),
-			"neg_cs_std": torch.std(negative_samples).item(),
-		}
-		"""
-
 			
 		return self.loss(x[("embedding", "zq")], x[("embedding", "zk")]), {}
 
@@ -350,6 +338,8 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
 
 		self.k_net: TensorDictModule = self._make_knet(self.q_net, k_net_ema_decay, **kwargs)
 
+		self._maybe_no_grad = torch.no_grad if self._detach_k_net else nullcontext
+
 
 	def _step_return(self, loss: torch.Tensor, loss_dict: TensorDict, batch: TensorDict) -> Dict[str, torch.Tensor]:
 		# Generic version for any number of modalities
@@ -443,7 +433,11 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
 		self.q_net = self.q_net.to(self.device)
 		self.k_net = self.k_net.to(self.device)
 
-		return super().setup(stage)
+		out = super().setup(stage)
+		if self._detach_k_net:
+			self.k_net.requires_grad_(False)
+
+		return out
 	
 	def forward(self, x: TensorDict):
 
@@ -456,8 +450,11 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
 		x_k, idx_unshuffle = self._shuffle_batch(x_k) # shuffle for making use of BN
 
 		x = self.q_net(x)
-		x_k = self.k_net(x_k)
-		x_k = self._unshuffle_batch(x_k, idx_unshuffle) # undo shuffle
+
+		with self._maybe_no_grad():
+			x_k = self.k_net(x_k)
+			x_k = self._unshuffle_batch(x_k, idx_unshuffle) # undo shuffle
+			
 		#x[("embedding","zk")] = x_k[("embedding","zq")]
 		for k in x_k["embedding"].keys():
 			if k[-1] == "q":

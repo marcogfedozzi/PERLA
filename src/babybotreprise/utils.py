@@ -132,10 +132,11 @@ def get_scene_name(is_rand: bool = False,
 				   jp: str | List[str] | None = None, joint_params: str | None = None,
 				   np: str | List[str] | None = None, noise_params: str | None = None,
 				   tp: str | List[str] | None = None, toys_path: str | None = None,
-				   fs: int | List[int] | None = None, frame_skip: int | None = None,
+				   fs: float | List[float] | None = None, frame_skip: float | None = None,
 				   sp: float | List[float] | None = None, scheduler_period: float | None = None,
 				   mc: float | List[float] | None = None, max_ctrl: float | None = None,
 				   mp: str | None = None, mimo_pos: str | None = None,
+				   h: str | None = None, handedness: str | None = None,
 				   prefix: str = "scene",
 				   datadir: str = "data") -> Tuple[List[str], str]:
 	
@@ -156,6 +157,8 @@ def get_scene_name(is_rand: bool = False,
 		mc = max_ctrl
 	if mp is None:
 		mp = mimo_pos
+	if h is None:
+		h = handedness
 	
 	dirpath = os.path.join(os.getcwd(),  datadir)
 
@@ -261,7 +264,7 @@ def get_scene_name(is_rand: bool = False,
 
 			pattern += "_w" +  wp
 
-		for pval, name in zip([fp, jp, np, tp, sp, fs, mp], ["fp", "jp", "np", "tp", "sp", "fs", "mp"]):
+		for pval, name in zip([fp, jp, np, tp, sp, fs, mp, h], ["fp", "jp", "np", "tp", "sp", "fs", "mp", "h"]):
 			expr = r"\d+" if name in ('sp', 'fs') else r"\w+"
 
 			_outn = str(pval)
@@ -285,7 +288,7 @@ def get_scene_name(is_rand: bool = False,
 			pattern += f"_{name}" + str(expr)
 	
 	else:
-		for pval, name in zip([tp, fs, mc, mp], ["tp","fs","mc", "mp"]):
+		for pval, name in zip([tp, fs, mc, mp, h], ["tp","fs","mc", "mp", "h"]):
 			
 			if pval is not None:
 				if isinstance(pval, float):

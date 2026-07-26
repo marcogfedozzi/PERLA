@@ -1,6 +1,6 @@
 defaults:
   - _self_
-  - weights@scene_params.weights: mixed
+  - weights@scene_params.weights: attn
   - override hydra/launcher: joblib
 
 _convert_: partial
@@ -15,18 +15,19 @@ plot_params:
 
 datadir: data
 download_nonlocal: false
-# scenelpc_s0_w08_005_01_005_0_fpl_jpd_npd_tpc_sp025_fs4
+scene_name: scenelpc_s97_w0_0_1_0_0_fpw_jpd_npc_tpe_sp05_fs10_mpsup_hb
 scene_params:
-  prefix: scene
-  seed: 0
+  prefix: scenelpc
+  seed: 9
   weights: null
-  fp: l
+  fp: w
   jp: d
-  np: c
+  np: s
   tp: e
-  fs: 5
-  sp: 1
-  mp: tuc
+  sp: 0.5
+  fs: 10
+  mp: sup
+  h: b
 
 hydra:
   sweeper:

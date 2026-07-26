@@ -7,7 +7,7 @@
 #SBATCH  --mem=8G
 #SBATCH  --partition=gpuv
 #SBATCH  --gres=gpu:1
-#SBATCH  --time=4:00:00
+#SBATCH  --time=6:00:00
 
 WORKDIR=/work/$USER/bbr
 FASTWORK=/fastwork/$USER/bbr # highly volatile memory, data is copied there

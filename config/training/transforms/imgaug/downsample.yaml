@@ -1,0 +1,12 @@
+downsample_image:
+  _target_: torchrl.envs.transforms.Resize
+  _convert_: partial
+
+  w: 64
+  h: 64
+
+  in_keys:
+    - ${tuple:"input","eye_left"}
+    - ${tuple:"input","eye_right"}
+    - ${tuple:"target","eye_left"}
+    - ${tuple:"target","eye_right"}

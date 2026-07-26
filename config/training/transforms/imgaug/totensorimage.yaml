@@ -2,6 +2,8 @@ to_tensor_image:
   _target_: torchrl.envs.transforms.ToTensorImage
   _convert_: partial
 
+  dtype: ${type:torch.float32}
+
   in_keys:
     - ${tuple:"input","eye_left"}
     - ${tuple:"input","eye_right"}

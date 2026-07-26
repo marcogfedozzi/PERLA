@@ -1,3 +1,5 @@
+"""Plots the images collected in a trajectory, given the path to its storage."""
+
 import babybotreprise as bbr
 
 import torch
@@ -43,7 +45,11 @@ def unwrap_lp(img, eye, vision_params=None):
 def main(cfg: DictConfig):
 	file_dir = os.path.dirname(os.path.abspath(__file__))
 
-	scene_name, save_name = get_scene_name(datadir=cfg.datadir, **dict(cfg.scene_params))
+	if "scene_name" in cfg and cfg.scene_name is not None:
+		scene_name = [cfg.scene_name]
+		save_name = cfg.scene_name
+	else:
+		scene_name, save_name = get_scene_name(datadir=cfg.datadir, **dict(cfg.scene_params))
 
 	print(len(scene_name))
 
