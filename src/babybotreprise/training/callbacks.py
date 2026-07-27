@@ -473,6 +473,8 @@ class LogPacMap(pl.Callback):
 					step=trainer.global_step,
 			)
 
+			plt.close()
+
 	
 	def _log_pacmap(self, trainer, repr_q, repr_k, key:str, indexes=None):
 		fig, ax = plt.subplots(1,1)
@@ -491,6 +493,8 @@ class LogPacMap(pl.Callback):
 				fig.canvas.buffer_rgba()),],
 				step=trainer.global_step,
 		)
+
+		plt.close()
 
 
 	
@@ -573,6 +577,7 @@ class LogSimilarityMatrixCallback(pl.Callback):
 
 			trainer.logger.log_image(f"sim/{pair[0]}_{pair[1]}",[PIL.Image.frombytes('RGBA', fig.canvas.get_width_height(),
 				fig.canvas.buffer_rgba()),], step=trainer.global_step)
+			plt.close()
 
 class LogSimilarityMetricsCallback(pl.Callback):
 	def __init__(self, every_n_epochs: int = 1):
@@ -778,6 +783,7 @@ class LogRegressed2DPosCallback(pl.Callback):
 			], 
 			step=trainer.global_step
 		)
+		plt.close()
 
 
 	def draw_point(self, ax, img, normalized_pos2d, color, write_title=False):

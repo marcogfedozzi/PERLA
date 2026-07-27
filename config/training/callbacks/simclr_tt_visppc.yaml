@@ -1,7 +1,7 @@
 defaults:
  # - logmodel
   - early_stop
-  - loginputvideo
+ # - loginputvideo
   - lr_monitor
   - checkpoint
   - progressbar

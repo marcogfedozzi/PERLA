@@ -26,6 +26,7 @@ collection:
   # These are combined into all possible configurations, then randomly sampled
   params:
     simulation.seed: ${seed_range:${collection.seed_start},${collection.seed_stop},${collection.seed_step}}
+
     policy.module.prereaching.target_scheduler.period:
       - 0.1
       - 0.5
@@ -35,13 +36,13 @@ collection:
     policy/module/prereaching/noise_params:
       - consistent
       - default
+      - spike
     policy/module/prereaching/field_params:
+      - weak
       - strong
-      - mature
     policy/module/prereaching/joint_ctrl_params:
       - default
       - weak
-      - strong
 
 hydra:
   searchpath:

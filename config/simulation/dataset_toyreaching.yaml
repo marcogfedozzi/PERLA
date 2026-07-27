@@ -6,6 +6,7 @@ defaults:
   - override policy/module/prereaching/joint_ctrl_params: weak
   - override policy/module/prereaching/target_scheduler: mocap
   - override env/env: lpc_vision
+  - override env/env/vision_params: logpolar_lowres
   - override env/env/proprio_params: all
   - override env/env/toy_controller/toys_path: moving_head
 
@@ -29,10 +30,10 @@ logging:
 
 
 collector:
-  frames_per_batch: 6
+  frames_per_batch: 64
   
 simulation:
-  n_steps: 600 # 30sec with frame_skip 50 ms
+  n_steps: 512 # a little less than 30sec with frame_skip 50 ms
   frame_skip: 10
   skip: 1
   

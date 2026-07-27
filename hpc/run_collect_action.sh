@@ -23,7 +23,6 @@ PYOPENGL_PLATFORM=egl
 apptainer exec -c --nv -H /home --bind $BIND  --env "MUJOCO_GL=$MUJOCO_GL,PYOPENGL_PLATFORM=$PYOPENGL_PLATFORM" bbr-phase0-collect.sif python3 /home/run/run_collection.py \
  collection.n_samples=50 collection.runseed=$SEED \
  dataset.path=$DATADIR/toyreach_data_$SEED \
- +params.policy.module.prereaching.target_scheduler.attn_sched.v1sh.device=cpu \
  --config-name run_collection_action
     
 
