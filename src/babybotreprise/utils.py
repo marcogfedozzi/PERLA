@@ -109,6 +109,9 @@ def map_nested_apply(obj: Mapping, func):
 		else:
 			obj[k] = func(v)
 
+def convert_cfg_type(dtype_str: str):
+	return "${{type:{}}}".format(dtype_str)
+
 
 def convert_all_keys_tuple(cfg: Dict, key_name: str):
 	"""Recursively convert all the values under keys that contain 'key_name' to tuples or list of tuples"""

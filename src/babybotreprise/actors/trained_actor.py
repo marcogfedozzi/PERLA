@@ -6,7 +6,7 @@ from babybotreprise.training.utils import (
 	instantiate_transforms,
 	order_td_modules,
 )
-from babybotreprise.utils import convert_key_tuple, convert_keylist_tuple, convert_all_keys_tuple
+from babybotreprise.utils import convert_key_tuple, convert_keylist_tuple, convert_all_keys_tuple, convert_cfg_type
 
 import lightning.pytorch as pl
 import hydra
@@ -30,7 +30,7 @@ class TrainedPolicy(torch.nn.Module):
 		"to_tensor_image",
 
 		#"double_to_float_transform",
-		"double_to_float_transform_vision",
+		#"double_to_float_transform_vision",
 		"double_to_float_transform_ppc",
 		"double_to_float_transform_qpos",
 		#"double_to_float_transform_action"
@@ -83,12 +83,16 @@ class TrainedPolicy(torch.nn.Module):
 			if "_args_" in trsf:
 				trsf["_args_"] 		= convert_keylist_tuple(trsf["_args_"])
 
+			if "dtype" in trsf:
+				trsf["dtype"]		= convert_cfg_type(trsf["dtype"])
+
 		trsf_dict = OmegaConf.create({name: cfg_transforms[name] for name in self._ordered_trsf_list if name in cfg_transforms})
 
 		return instantiate_transforms(trsf_dict)
 	
 	def forward(self, td: TensorDict) -> TensorDict:
 		td_trsf = td.unsqueeze(0)
+		
 		td_trsf = self.transforms(td_trsf)
 
 		td_out = self.module(td_trsf).squeeze()

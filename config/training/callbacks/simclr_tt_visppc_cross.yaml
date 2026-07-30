@@ -1,10 +1,10 @@
 defaults:
-  - logmodel
+  # - logmodel
   - early_stop
   - lr_monitor
   - checkpoint
   - progressbar
-  - logpacmap
+  # - logpacmap
   - logsimilarity
   - eval_multimodal
   - _self_

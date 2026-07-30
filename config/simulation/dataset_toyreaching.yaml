@@ -26,7 +26,8 @@ logging:
     _tp${get_c:${env.env.toy_controller.toys_path.name}}\
     _sp${to_str:${policy.module.prereaching.target_scheduler.period}}\
     _fs${env.env.frame_skip}\
-    _mp${get_c:${env.env.init_pose.name},3}"
+    _mp${get_c:${env.env.init_pose.name},3}\
+    _h${get_c:${policy.module.prereaching.handedness}}"
 
 
 collector:

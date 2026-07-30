@@ -17,6 +17,7 @@ simulation:
 video:
   path: ${hydra:runtime.cwd}/videos_local
 
+scripted_run_id: "00000000"
 
 trained_policy:
   # run_id: ef6e86b2 # simclr_tt_visppc_Cross
@@ -32,18 +33,21 @@ trained_policy:
 
   ## Untrained Backbone ##
 
-  run_id: 1b9a454e # linear head with qvel, untrained backbone
+  #run_id: 1b9a454e # linear head with qvel, untrained backbone
   #run_id: 8e86e86e # small non-linear head with qvel, untrained backbone
   #run_id: 3eb09a86 # medium non-linear head with qvel, untrained backbone
 
+  ## Fixed policy baseline ##
 
-  project_name: regress-simclr-action-reach-qvel
+  run_id: ???
+
+  project_name: regress-simclr-action-fixid
   
-  checkpoint_path: ${hydra:runtime.cwd}/models/${trained_policy.project_name}/${trained_policy.run_id}/checkpoints/ 
+  checkpoint_path: ${hydra:runtime.cwd}/models/${trained_policy.project_name}/${oc.select:trained_policy.run_id, ${scripted_run_id}}/checkpoints/ 
 
 collect:
   #datapath: ${hydra:runtime.cwd}/trajectories/open_loop.csv
-  datapath: ${hydra:runtime.cwd}/trajectories/ol_${trained_policy.run_id}_${simulation.seed}.parquet
+  datapath: ${hydra:runtime.cwd}/trajectories/ol_${oc.select:trained_policy.run_id, ${scripted_run_id}}_${simulation.seed}.parquet
   ablation: True
   plot: False
   all_actuators: True

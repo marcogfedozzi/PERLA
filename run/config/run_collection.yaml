@@ -4,9 +4,14 @@
 
 defaults:
   - /dataset_cnlzd_lpc@_global_
-  #- optional override /ds_variants/collection: null
-  #- optional /ds_variants/move: null
   - _self_
+
+simulation:
+  frame_skip: 10
+  n_steps: 2048
+
+collector:
+  frames_per_batch: 128
 
 collection:
   # Number of random samples to draw from all possible combinations
@@ -27,9 +32,7 @@ collection:
   # These are combined into all possible configurations, then randomly sampled
   params:
     simulation.seed: ${seed_range:${collection.seed_start},${collection.seed_stop},${collection.seed_step}}
-    simulation.frame_skip: [10]
-    simulation.n_steps: [2048]
-    collector.frames_per_batch: [128]
+    
     #policy.module.prereaching.target_scheduler.attn_sched.v1sh.device: [cpu]
     policy.module.prereaching.target_scheduler.period:
       - 0.1

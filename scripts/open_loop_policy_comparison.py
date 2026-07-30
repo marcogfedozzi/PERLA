@@ -26,6 +26,7 @@ import torch
 import mujoco
 from omegaconf.errors import ConfigAttributeError
 from babybotreprise.analysis import DataStoring
+from babybotreprise.control.id_control import cruxT, RegInv
 
 FAKE_RUN_ID = "00000000"
 
@@ -84,11 +85,6 @@ class OpenLoopActionAnalyzer():
 
 		# -- Update Inertial Mass matrix -- #
 		mujoco.mj_fullM(self.model, self.M, self.data.qM)
-		
-		if abs(np.linalg.det(self.M)) >= 1e-6:
-			self.M_inv = np.linalg.inv(self.M)
-		else:
-			self.M_inv = np.linalg.pinv(self.M, rcond=1e-6)
 
 		# -- Update hands Jacobian -- #
 
@@ -112,8 +108,11 @@ class OpenLoopActionAnalyzer():
 		tau = np.zeros(self.model.nv)
 		tau[self.dof_indexes] = ctrl
 
-		lF = self.lJ @ self.M_inv @ tau
-		rF = self.rJ @ self.M_inv @ tau
+		M_inv = RegInv(self.M)
+
+		# F = \bar{J}^T \tau # Khatib dynamically consistent pseudo-inverse
+		lF = cruxT(self.lJ, M_inv) @ tau
+		rF = cruxT(self.rJ, M_inv) @ tau
 
 		out = {
 			"Run_ID": self.run_id,
@@ -152,7 +151,7 @@ def main(cfg: DictConfig):
 
 	run_func = run_without_trained if run_id is None else run_with_trained
 
-	run_id = run_id or FAKE_RUN_ID
+	run_id = run_id or cfg.scripted_run_id
 
 	act_names = []
 	act_indexes = []

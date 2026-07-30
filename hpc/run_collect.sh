@@ -13,8 +13,17 @@ WORKDIR=/work/$USER/bbr
 FASTWORK=/fastwork/$USER/bbr # highly volatile memory, data is copied there
 DATADIR=/scratch # location of the data from *within* the container
 SEED="${1}"
+USE_FS_LONG="${2}"
 MUJOCO_GL=egl
 PYOPENGL_PLATFORM=egl
+
+FS_LONG="simulation.frame_skip=100 simulation.n_steps=512 collector.frames_per_batch=64"
+
+if [ "$USE_FS_LONG" = "--fs-long" ]; then
+	FS_LONG_ARGS="$FS_LONG"
+else
+	FS_LONG_ARGS=""
+fi
 
 BIND="$WORKDIR/:/home,$FASTWORK:$DATADIR" # bind scratchdir to container
 
@@ -23,8 +32,8 @@ module load apptainer-1.4.1 # the "new singularity"
 
 apptainer exec -c --nv -H /home --bind $BIND  --env "MUJOCO_GL=$MUJOCO_GL,PYOPENGL_PLATFORM=$PYOPENGL_PLATFORM" bbr-phase0-collect.sif python3 /home/run/run_collection.py \
  collection.n_samples=50 collection.runseed=$SEED \
+ $FS_LONG_ARGS \
  dataset.path=$DATADIR/data_$SEED \
- +params.policy.module.prereaching.target_scheduler.attn_sched.v1sh.device=cpu \
  --config-name run_collection
  
 #policy.module.prereaching.target_scheduler.attn_sched.v1sh.device=cpu\

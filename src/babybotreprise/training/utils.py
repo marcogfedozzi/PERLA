@@ -650,11 +650,11 @@ class _LightningModule(pl.LightningModule):
 		batch = self(batch)
 		loss, loss_dict = self._compute_loss(batch)
 		_maybe_optim(loss)
-		loss.detach_() # won't need the backprop graph after optim
 		for _l in loss_dict.values():
 			_l.detach_()
-		self._log_loss(loss, loss_dict, stage)
+		self._log_loss(loss.detach(), loss_dict, stage) # log detached loss
 
+		# return log still attached to computation graph for auto optim
 		return self._step_return(loss, loss_dict, batch)
 	
 	def _optim(self, loss: torch.Tensor):

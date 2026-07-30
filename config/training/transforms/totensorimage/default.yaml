@@ -1,9 +1,0 @@
-to_tensor_image:
-  _target_: torchrl.envs.transforms.ToTensorImage
-
-  in_keys:
-    - eye_left
-    - eye_right
-  out_keys:
-    - eye_left
-    - eye_right

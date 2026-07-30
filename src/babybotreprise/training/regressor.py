@@ -63,8 +63,11 @@ class LitRegressor(_LightningModule):
 				logging.warning("Error encountered when loading the state dict: "+str(e)+"\nRetrying loading with weights_only=False...")
 				sd = torch.load(ckpt_path, weights_only=False)
 
-			# DEBUG
-			backbone.load_state_dict(sd['state_dict'], strict=False)
+			try:
+				backbone.load_state_dict(sd['state_dict'], strict=True)
+			except KeyError as e:
+				logging.warning(f"Failed to load backbone state dict due to error: {e}; retrying with non-strict state dict loading.")
+				backbone.load_state_dict(sd['state_dict'], strict=False)
 		
 		if not train_backbone:
 			backbone.freeze()
@@ -77,11 +80,6 @@ class LitRegressor(_LightningModule):
 
 		self.target_keys = [] # used to compute loss
 
-		#self.head_in_keys = head_in_keys # only consider the in_keys of the first block of the head
-		#self.out_keys = head_out_keys # only consider the out_keys of the last block of the head
-
-		#for idx, (n, h) in enumerate(heads.items()):
-
 		# Double check that modules are ordered based on their keys
 		heads = order_td_modules(heads)
 		
@@ -93,11 +91,6 @@ class LitRegressor(_LightningModule):
 			_tk[0] = "input"
 			self.target_keys.append(tuple(_tk))
 		
-		#self.head_in_keys += h.in_keys
-		
-		#self.out_keys += out_keys
-		#self.target_keys += tgt_keys
-
 		self._prepare(*args, **kwargs)
 
 		self.module = self._make_module(embedding_key, backbone, heads)
@@ -227,8 +220,7 @@ class MaskedRegressor(LitRegressor):
 				red_loss = (x[out_k] * 0).sum()
 			else:
 				unred_loss = nn.functional.l1_loss(x[tgt_k], x[out_k], reduction="none").mean(dim=-1) # avg across x,y position
-				masked_loss = unred_loss[mask] #* mask
-				#red_loss = masked_loss.sum() / mask.sum()
+				masked_loss = unred_loss[mask]
 				red_loss = masked_loss.mean()
 
 				all_losses[tuple(list(out_k)+["mean"])] = red_loss.detach()
@@ -399,10 +391,11 @@ class LitMultimodalRegressorExtra(LitMultimodalRegressor):
 			extra_input_keys: NestedKey,
 			*args, **kwargs):
 
+			self.save_hyperparameters(ignore=['input_features_normalizer'])
 			super().__init__(*args, **kwargs, input_features_normalizer=input_features_normalizer, extra_input_keys=extra_input_keys)
 
 	def _prepare(self, input_features_normalizer, extra_input_keys, *args, **kwargs):
-			self.input_features_normalizer = input_features_normalizer
+			self.__dict__["input_features_normalizer"] = input_features_normalizer
 			self.extra_input_keys = extra_input_keys
 		
 	def _make_module(self, embedding_key:  List[NestedKey], backbone: TensorDictModule, heads: TensorDictModule) -> TensorDictSequential:

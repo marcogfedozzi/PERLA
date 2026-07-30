@@ -4,9 +4,14 @@
 
 defaults:
   - /dataset_toyreaching@_global_
-#  - optional override /ds_variants/collection: frame_skip
-#  - optional override /ds_variants/move: default
   - _self_
+
+simulation:
+  frame_skip: 10
+  n_steps: 2048
+
+collector:
+  frames_per_batch: 128
 
 collection:
   # Number of random samples to draw from all possible combinations
@@ -30,6 +35,10 @@ collection:
     policy.module.prereaching.target_scheduler.period:
       - 0.1
       - 0.5
+    policy.module.prereaching.handedness:
+      - left
+      - right
+      - both
     env/env/init_pose:
       - supine
       - sitting

@@ -2,5 +2,5 @@ defaults:
  - wandb
 
 project: regress-${module.project_name}
-name: ${module.run_id}
+name: rgr_${module.run_id}_${seed}
 log_model: false
