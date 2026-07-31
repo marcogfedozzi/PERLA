@@ -65,7 +65,8 @@
         "nohup.out", 
         "wandb",
         ".venv",
-        "paper_figures"
+        "paper_figures",
+        "./config"
     ],
     "python.analysis.ignore": [
         "**/__pycache__",
@@ -90,7 +91,8 @@
         "nohup.out",
         "wandb",
         ".venv",
-        "paper_figures"
+        "paper_figures",
+        "./config"
     ],
     "python.analysis.include": [
         "./src/**/*.py",
