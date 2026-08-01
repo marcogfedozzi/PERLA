@@ -1,7 +1,7 @@
 defaults:
   - _self_
   - target_scheduler: default
-  - field_params: lax
+  - field_params: mature
   - noise_params: default
   - joint_ctrl_params: default
   - controller: multi

@@ -78,6 +78,7 @@ class OpenLoopActionAnalyzer():
 		self.dof_indexes = dof_indexes
 
 		self.act_names = [f"act_{i:02d}_{act}" for i, act in enumerate(actuator_names)]
+		self.init_pose = env.env.init_pose.name
 
 	def update(self, step: int):
 		# Code from ik_control: IKController
@@ -119,6 +120,7 @@ class OpenLoopActionAnalyzer():
 			"Ablation_mode": ablation_mode,
 			"Seed": self.seed,
 			"Step": self.step,
+			"Pose": self.init_pose
 		}
 
 		for act_name, act in zip(self.act_names, ctrl):

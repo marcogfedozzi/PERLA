@@ -1,9 +1,9 @@
 defaults:
- - dataset
+ - dataset_toyreaching
  - policy/trained@trained_policy
  - override env/env: lpc_vision
  - override env/env/proprio_params: all
- - override env/env/init_pose: supine
+ - override env/env/init_pose: sitting
  - override env/env/toy_controller/toys_path: moving_head
  - override ds_variants/collection: frame_skip
  - override policy: default
