@@ -15,7 +15,7 @@ policy:
     prereaching:
       reference_qpos: ${env.env.init_pose.target_joint_posture}
       target_scheduler:
-        period: 1
+        period: 0.5
 
 logging:
   prefix: toyreach_scenelpc

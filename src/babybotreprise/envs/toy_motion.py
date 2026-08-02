@@ -73,8 +73,6 @@ class MIMoToysEnv(MIMoCustomEnv):
 		
 		self.reset_after_every_object = reset_after_every_object
 		self._is_toy_control_active = is_toy_control_active
-		if self._is_toy_control_active:
-			self.toy_ctrl.start() # start the countdown
 
 		self.ref_bname = reference_body_name
 		self.ref_bid = me_utils.get_body_id(self.model, body_name=self.ref_bname)
@@ -238,4 +236,6 @@ class MIMoToysEnv(MIMoCustomEnv):
 
 	def reset(self, *, seed = None, options = None):
 		self.toy_ctrl.reset()
+		if self._is_toy_control_active:
+			self.toy_ctrl.reset() # start the countdown
 		return super().reset(seed=seed, options=options)

@@ -565,4 +565,5 @@ class AutonomousMocapControl(MocapControl):
         self._reset_stack()
 
 
-        self.init_motion()
+        #self.init_motion()
+        self.start()

@@ -6,6 +6,7 @@ defaults:
  - override env/env/init_pose: sitting
  - override env/env/toy_controller/toys_path: moving_head
  - override ds_variants/collection: frame_skip
+ - override policy/module/prereaching/field_params: mature
  - override policy: default
 
  - _self_
@@ -18,6 +19,10 @@ video:
   path: ${hydra:runtime.cwd}/videos_local
 
 scripted_run_id: "00000000"
+
+env:
+  env:
+    render_mode: null
 
 trained_policy:
   # run_id: ef6e86b2 # simclr_tt_visppc_Cross
@@ -51,6 +56,7 @@ collect:
   ablation: True
   plot: False
   all_actuators: True
+  print_r2: False
 
 logging:
   prefix: compared_policies

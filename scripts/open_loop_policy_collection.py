@@ -27,9 +27,12 @@ import mujoco
 from omegaconf.errors import ConfigAttributeError
 from babybotreprise.analysis import DataStoring
 from babybotreprise.control.id_control import cruxT, RegInv
+from babybotreprise.visualizers import EnvRenderer
 
 FAKE_RUN_ID = "00000000"
 
+def get_clean_action(td: TensorDict, idxs):
+	return td["action"].detach().cpu().numpy()[idxs]
 class AblateModality:
     """
     Context manager to temporarily zero-out the output of a specific neural network module.
@@ -143,6 +146,7 @@ def main(cfg: DictConfig):
 	random.seed(cfg.simulation.seed)
 
 	env: MIMoToysEnv = bbr.utils.make_env(cfg)
+	#print(env.scene_composer.scene); return
 
 	# -- Scripted Policy -- #
 
@@ -185,13 +189,20 @@ def main(cfg: DictConfig):
 		action_analyzer = FakeActionAnalyzer()
 
 	
+	renderer_kwargs = dict(
+		env=env,
+		video_path=cfg.video.path, logging_name=f"open_loop_comparison_{cfg.simulation.seed}_{run_id}_{cfg.simulation.n_steps}",
+		frame_skip=cfg.simulation.frame_skip, dominant_eye=cfg.simulation.dominant_eye,s=2
+	)
+
+	
 	# -- Run simulation -- #
 
 	td = env.reset()
 	if cfg.simulation.n_pre_steps > 0:
 		td: TensorDict = env.rollout(cfg.simulation.n_pre_steps)[-1]
 
-	run_func(cfg, env, scripted_policy, storage_datapath, action_analyzer, td, act_names, act_indexes)
+	run_func(cfg, env, scripted_policy, storage_datapath, action_analyzer, td, act_names, act_indexes, renderer_kwargs)
 	
 	del scripted_policy
 	del env
@@ -204,23 +215,66 @@ def run_without_trained(cfg: DictConfig,
 						storage_datapath, 
 						action_analyzer,
 						td,
+						act_names, act_indexes,
+						renderer_kwargs,
 						*args, **kwargs):
+
+	if OmegaConf.select(cfg, "collect.all_actuators", default=False):
+		act_indexes_subsample = np.asarray(act_indexes)
+
+	else:
+		act_indexes_subsample = np.asarray([
+			act_names.index(n) for n in [
+				"head_swivel","head_tilt","head_tilt_side",
+				"right_shoulder_horizontal", "right_shoulder_abduction", "right_shoulder_internal",
+				"left_shoulder_horizontal", "left_shoulder_abduction", "left_shoulder_internal"
+			]
+		])
+	
+	ctrl = np.empty((len(act_indexes_subsample), cfg.simulation.n_steps))
 	
 	with tqdm(total=cfg.simulation.n_steps, desc="Step") as step_bar:
-		with DataStoring(storage_datapath, action_analyzer) as storage:
-			for step in range(cfg.simulation.n_steps):
+		with EnvRenderer(**renderer_kwargs) as renderer:
+			with DataStoring(storage_datapath, action_analyzer) as storage:
+				for step in range(cfg.simulation.n_steps):
 
-				action_analyzer.update(step)
+					action_analyzer.update(step)
 
-				td_waction = scripted_policy(td)
+					td_waction = scripted_policy(td)
+					ctrl[:, step] = get_clean_action(td_waction,act_indexes_subsample)
 
-				storage.add(td_waction)
+					storage.add(td_waction)
 
-				stepped_td = env.step(td_waction)
+					stepped_td = env.step(td_waction)
 
-				td = torchrl.envs.step_mdp(stepped_td)
+					td = torchrl.envs.step_mdp(stepped_td)
 
-				step_bar.update()
+					step_bar.update()
+					renderer.render(td_waction )
+
+	to_plot = OmegaConf.select(cfg, "collect.plot", default=False)
+	
+	if to_plot:
+		fig, axes = plt.subplots(ceil(len(act_indexes_subsample)/3),3, figsize=(10,10), dpi=100)
+
+		t = np.asarray(range(cfg.simulation.n_steps))
+
+		#colors = ["steelblue", "sandybrown"]
+
+		for idx, (ax, act_idx) in enumerate(zip(axes.flatten(),  act_indexes_subsample)):
+			
+			ax.plot(t, ctrl[idx], linestyle='-', label="Reflexive")
+
+			ax.set_title(act_names[act_idx])
+			ax.set_ylim([-1,1])
+
+		axes[0,1].legend(loc="upper center", bbox_to_anchor=(0.5, 1.5), ncol=1, fancybox=True)
+
+		fig.suptitle(f"Reflexive policy")
+		img_path = os.path.join("plots_local/policy/", f"open_loop_comparison_{cfg.simulation.seed}_reflexive_{cfg.simulation.n_steps}.pdf")
+		fig.savefig(img_path)
+		logging.info(f"Saved imaged at {img_path}")
+	
 
 	logging.info("Completed run")
 	
@@ -231,7 +285,8 @@ def run_with_trained(cfg: DictConfig,
 					storage_datapath, 
 					action_analyzer,
 					td,
-					act_names, act_indexes):
+					act_names, act_indexes,
+					renderer_kwargs):
 
 	# -- Trained Policy -- #
 
@@ -273,8 +328,6 @@ def run_with_trained(cfg: DictConfig,
 
 	ctrl = {l: np.empty((len(act_indexes_subsample), cfg.simulation.n_steps)) for l in LABELS}
 
-	def get_clean_action(td: TensorDict):
-		return td["action"].detach().cpu().numpy()[act_indexes_subsample]
 
 	with torch.no_grad():
 		with tqdm(total=cfg.simulation.n_steps, desc="Step") as step_bar:
@@ -286,10 +339,10 @@ def run_with_trained(cfg: DictConfig,
 					action_analyzer.update(step)
 
 					td_waction = scripted_policy(td)
-					ctrl["Reflexive"][:, step] = get_clean_action(td_waction)
+					ctrl["Reflexive"][:, step] = get_clean_action(td_waction, act_indexes_subsample)
 
 					trained_td_waction = trained_policy(t_td)
-					ctrl["Trained"][:, step] = get_clean_action(trained_td_waction)
+					ctrl["Trained"][:, step] = get_clean_action(trained_td_waction, act_indexes_subsample)
 					storage.add(trained_td_waction)
 
 					# --- Ablation --- #
@@ -297,21 +350,21 @@ def run_with_trained(cfg: DictConfig,
 					if vis_net is not None:
 						with AblateModality(vis_net):
 							td_novis_waction = trained_policy(td.copy())
-							ctrl["Trained-NoVis"][:, step] = get_clean_action(td_novis_waction)
+							ctrl["Trained-NoVis"][:, step] = get_clean_action(td_novis_waction, act_indexes_subsample)
 							storage.add(td_novis_waction, "NoVis")
 
 
 					if ppc_net is not None:
 						with AblateModality(ppc_net):
 							td_noppc_waction = trained_policy(td.copy())
-							ctrl["Trained-NoPPC"][:, step] = get_clean_action(td_noppc_waction)
+							ctrl["Trained-NoPPC"][:, step] = get_clean_action(td_noppc_waction, act_indexes_subsample)
 							storage.add(td_noppc_waction, "NoPPC")
 
 
 					if extra_input_module is not None:
 						with AblateModality(extra_input_module):
 							td_novel_waction = trained_policy(td.copy())
-							ctrl["Trained-NoVel"][:, step] = get_clean_action(td_novel_waction)
+							ctrl["Trained-NoVel"][:, step] = get_clean_action(td_novel_waction, act_indexes_subsample)
 							storage.add(td_novel_waction, "NoVel")
 
 
@@ -324,13 +377,32 @@ def run_with_trained(cfg: DictConfig,
 	logging.info("Completed run")
 
 	to_plot = OmegaConf.select(cfg, "collect.plot", default=False)
+	print_r2 = OmegaConf.select(cfg, "collect.print_r2", default=False)
+
+	if print_r2:
+
+		def r2_per_joint(scripted, net):
+			ss_res = np.sum((net - scripted) ** 2, axis=0)
+			ss_tot = np.sum((scripted - scripted.mean(axis=0)) ** 2, axis=0)
+			r2 = np.full(scripted.shape[1], np.nan)
+			valid = ss_tot > 1e-8
+			r2[valid] = 1 - ss_res[valid] / ss_tot[valid]
+			return r2
+
+		for label, c_sig in ctrl.items():
+			if label == "Reflexive":
+				continue
+
+			r2 = r2_per_joint(ctrl["Reflexive"], c_sig)
+
+			print(f"R2-{label}: {r2.mean()} +- {r2.std()}")
 
 	if to_plot:
 		fig, axes = plt.subplots(ceil(len(act_indexes_subsample)/3),3, figsize=(10,10), dpi=100)
 
 		t = np.asarray(range(cfg.simulation.n_steps))
 
-		colors = ["steelblue", "sandybrown"]
+		#colors = ["steelblue", "sandybrown"]
 
 		for idx, (ax, act_idx) in enumerate(zip(axes.flatten(),  act_indexes_subsample)):
 			for label, c_sig in ctrl.items():

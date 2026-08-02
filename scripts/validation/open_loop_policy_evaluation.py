@@ -170,115 +170,171 @@ AGNST_IDs = [
 # scripted_actions, net_actions: list of N trajectories, each (T_i, 44) array
 # activations already in [-1, 1]
 
-def classify_joints(scripted_df, act_cols, std_threshold=0.02):
+ACT_COL_PATTERN = r"^act_\d{2}_"
+
+def get_actuator_columns(df):
+    return df.filter(regex=ACT_COL_PATTERN).columns.tolist()
+
+
+def build_trajectory_list(df, act_cols, group_cols, sort_col="Step"):
     """
-    Determine which of the 44 joints are 'active' vs 'inactive'
-    based on variance of the scripted (reference) signal.
-    Pooling across all trajectories gives a stable estimate.
+    Groups df by group_cols (e.g. ["Seed"]), sorts each group by sort_col,
+    and returns a dict: group_key -> (T, n_joints) numpy array.
     """
-    joint_std = scripted_df[act_cols].std()                      # (44,)
-    active_mask = joint_std > std_threshold                        # bool (44,)
-    return active_mask, joint_std
+    trajectories = {}
+    for key, group in df.groupby(group_cols):
+        ordered = group.sort_values(sort_col)
+        trajectories[key] = ordered[act_cols].to_numpy()
+    return trajectories
 
-def compute_run_metrics(scripted_arr, net_arr, active_mask):
-    """scripted_arr, net_arr: (T, 44) numpy arrays, same episode, time-aligned."""
-    residual = net_arr - scripted_arr
-    abs_err = np.abs(residual)
 
-    active = active_mask.to_numpy()
+def classify_active_joints(scripted_trajs, act_cols, std_threshold=0.02):
+    """
+    scripted_trajs: dict seed -> (T, n_joints) array, pooled across seeds.
+    Returns a boolean array of shape (n_joints,).
+    """
+    pooled = np.concatenate(list(scripted_trajs.values()), axis=0)
+    joint_std = pooled.std(axis=0)
+    return joint_std > std_threshold
 
-    def r2_per_joint(scripted, net):
-        ss_res = np.sum((net - scripted) ** 2, axis=0)
-        ss_tot = np.sum((scripted - scripted.mean(axis=0)) ** 2, axis=0)
-        r2 = np.full(scripted.shape[1], np.nan)
-        valid = active & (ss_tot > 1e-8)
-        r2[valid] = 1 - ss_res[valid] / ss_tot[valid]
-        return r2
+def pick_active_joints(scripted_trajs, act_cols, *args, **kwargs):
+    mask = np.zeros(list(scripted_trajs.values())[0].shape[-1])
 
+    chosen_acts = ["head", "eye", "shoulder", "elbow"]
+
+    for idx, act_name in enumerate(act_cols):
+        for c_act in chosen_acts:
+            if c_act in act_name:
+                mask[idx] = 1
+                break
+    return np.ma.make_mask(mask)
+                       
+
+def compute_ss_tot(scripted_trajs):
+    """
+    SS_tot per joint, pooled across ALL scripted episodes (ablation-independent
+    reference statistic). Returns array shape (n_joints,).
+    """
+    pooled = np.concatenate(list(scripted_trajs.values()), axis=0)
+    return np.sum((pooled - pooled.mean(axis=0)) ** 2, axis=0)
+
+
+def evaluate_config(scripted_trajs, net_trajs, ss_tot, active_mask, eps=1e-8):
+    """
+    scripted_trajs, net_trajs: dicts keyed by seed, matched (same seeds in both).
+    ss_tot: array (n_joints,), precomputed globally from all scripted data.
+    active_mask: bool array (n_joints,).
+
+    Returns a dict with per-joint arrays AND pooled scalar summaries.
+    """
+    common_seeds = sorted(set(scripted_trajs) & set(net_trajs))
+    if not common_seeds:
+        raise ValueError("No overlapping seeds between scripted and net trajectories.")
+
+    scripted_pooled = np.concatenate([scripted_trajs[s] for s in common_seeds], axis=0)
+    net_pooled = np.concatenate([net_trajs[s] for s in common_seeds], axis=0)
+    residual = net_pooled - scripted_pooled
+
+    ss_res_per_joint = np.sum(residual ** 2, axis=0)
+
+    r2_per_joint = np.full(ss_tot.shape, np.nan)
+    valid = active_mask & (ss_tot > eps)
+    r2_per_joint[valid] = 1 - ss_res_per_joint[valid] / ss_tot[valid]
+
+    # pooled / variance-weighted R2, active joints only
+    r2_pooled = 1 - ss_res_per_joint[valid].sum() / ss_tot[valid].sum()
+
+    mae_per_joint = np.abs(residual).mean(axis=0)
     rmse_per_joint = np.sqrt((residual ** 2).mean(axis=0))
-    mae_per_joint = abs_err.mean(axis=0)
-    r2 = r2_per_joint(scripted_arr, net_arr)
 
     return {
-        "active_rmse":   rmse_per_joint[active].mean(),
-        "active_mae":    mae_per_joint[active].mean(),
-        "active_r2":     np.nanmean(r2[active]),
-        "active_p90":    np.percentile(abs_err[:, active], 90),
-        "inactive_rmse": rmse_per_joint[~active].mean(),
-        "inactive_mae":  mae_per_joint[~active].mean(),
+        "r2_per_joint": r2_per_joint,
+        "mae_per_joint": mae_per_joint,
+        "rmse_per_joint": rmse_per_joint,
+        "r2_pooled_active": r2_pooled,
+        "mae_pooled_active": mae_per_joint[active_mask].mean(),
+        "rmse_pooled_active": rmse_per_joint[active_mask].mean(),
+        "n_seeds": len(common_seeds),
     }
 
-def build_metrics_df(net_df, scripted_df, act_cols, active_mask, run_info):
+
+def per_seed_diagnostics(scripted_trajs, net_trajs, active_mask):
     """
-    net_df: full dataframe of all net-policy runs (all run_ids, ablations, seeds)
-    scripted_df: dataframe of scripted reference runs, keyed by seed
+    Diagnostic only (not a headline metric): MAE/RMSE per seed, active joints only,
+    to identify individual episodes with outsized error. No R2 here on purpose —
+    a single episode's SS_tot is too unstable a denominator to trust.
+    """
+    common_seeds = sorted(set(scripted_trajs) & set(net_trajs))
+    rows = []
+    for seed in common_seeds:
+        residual = net_trajs[seed] - scripted_trajs[seed]
+        rows.append({
+            "seed": seed,
+            "mae_active": np.abs(residual)[:, active_mask].mean(),
+            "rmse_active": np.sqrt((residual ** 2).mean(axis=0))[active_mask].mean(),
+        })
+    return pd.DataFrame(rows).sort_values("rmse_active", ascending=False)
+
+#####
+def run_full_evaluation(net_df, scripted_df, run_info):
+    """
+    net_df: all net-policy rows (all run_ids, ablation modes, seeds).
+    scripted_df: all scripted reference rows.
     run_info: dict run_id -> {"architecture": ..., "pretraining": ...}
     """
-    rows = []
+    act_cols = get_actuator_columns(net_df)
 
-    grouped = net_df.groupby(["Run_ID", "Ablation_mode", "Seed"])
-    for (run_id, ablation, seed), group in grouped:
-        net_arr = group.sort_values("Step")[act_cols].to_numpy()
+    # global reference stats, computed once from all scripted data
+    all_scripted_trajs = build_trajectory_list(scripted_df, act_cols, group_cols=["Seed"])
+    #active_mask = classify_active_joints(all_scripted_trajs, act_cols)
+    active_mask = pick_active_joints(all_scripted_trajs, act_cols)
+    ss_tot = compute_ss_tot(all_scripted_trajs)
 
-        scripted_group = scripted_df[scripted_df["Seed"] == seed].sort_values("Step")
-        scripted_arr = scripted_group[act_cols].to_numpy()
+    results = []
+    for (run_id, ablation), group in net_df.groupby(["Run_ID", "Ablation_mode"]):
+        net_trajs = build_trajectory_list(group, act_cols, group_cols=["Seed"])
 
-        if len(scripted_arr) != len(net_arr):
-            # mismatched episode length — skip or truncate, your call
-            continue
+        scripted_sub = scripted_df[scripted_df["Ablation_mode"] == "full"]
+        scripted_trajs = build_trajectory_list(scripted_sub, act_cols, group_cols=["Seed"])
 
-        m = compute_run_metrics(scripted_arr, net_arr, active_mask)
-        m.update({
-            "Run_ID": run_id,
-            "Ablation_mode": ablation,
-            "Seed": seed,
+        #print(net_trajs)
+        #print(scripted_trajs)
+
+        metrics = evaluate_config(scripted_trajs, net_trajs, ss_tot, active_mask)
+
+        results.append({
+            "run_id": run_id,
+            "ablation_mode": ablation,
             "architecture": run_info[run_id]["architecture"],
             "pretraining": run_info[run_id]["pretraining"],
+            "r2_pooled_active": metrics["r2_pooled_active"],
+            "mae_pooled_active": metrics["mae_pooled_active"],
+            "rmse_pooled_active": metrics["rmse_pooled_active"],
+            "n_seeds": metrics["n_seeds"],
+            "r2_per_joint": metrics["r2_per_joint"],     # kept for drill-down
+            "mae_per_joint": metrics["mae_per_joint"],
+            "rmse_per_joint": metrics["rmse_per_joint"],
         })
-        rows.append(m)
 
-    metrics_df = pd.DataFrame(rows)
-    metrics_df = metrics_df.set_index(["Run_ID", "Ablation_mode", "Seed"]).sort_index()
-    return metrics_df
-
-def compare_configs(results_a, results_b, metric="active_rmse_mean", per_traj_values_a=None, per_traj_values_b=None):
-    """
-    Paired significance test across trajectories between two configs
-    (e.g. baseline vs. ablation), using per-trajectory active-joint RMSE.
-    per_traj_values_a/b: array of shape (N_traj,), one scalar per trajectory
-    """
-    stat, p_value = stats.wilcoxon(per_traj_values_a, per_traj_values_b)
-    return {"statistic": stat, "p_value": p_value}
-
-def build_trajectory_list(df: pd.DataFrame, ablation_mode: str):
-    """Returns a list of (T, 44) arrays, one per seed, for a given ablation mode."""
-    sub = df[df["Ablation_mode"] == ablation_mode]
-    act_cols = sub.filter(regex=r"^act_\d{2}_").columns.tolist()
-
-    trajectories = []
-    for seed, group in sub.groupby("Seed"):
-        group = group.sort_values("Step")
-        trajectories.append(group[act_cols].to_numpy())
-    return trajectories
+    results_df = pd.DataFrame(results).set_index(["run_id", "ablation_mode"])
+    return results_df, active_mask
+#####
 
 def main():
 
-    df_all = pd.read_parquet(TRAJECTORY_DIR) # form a single dataset given a collection of trajectory files
+    all_df = pd.read_parquet(TRAJECTORY_DIR) # form a single dataset given a collection of trajectory files
+    act_cols = get_actuator_columns(all_df)
 
-    df_scripted = df_all[df_all["Run_ID"] == "00000000"]
-    df_net = df_all[(df_all["Run_ID"] != "00000000")]
+    scripted_df = all_df[all_df["Run_ID"] == "00000000"]
+    net_df = all_df[(all_df["Run_ID"] != "00000000")]
 
-    step_count = df_all.groupby(["Run_ID", "Ablation_mode", "Seed"])["Step"].count()
+    step_count = all_df.groupby(["Run_ID", "Ablation_mode", "Seed"])["Step"].count()
     short_runs = step_count[step_count < 600].index.tolist()
 
     if len(short_runs) > 0:
         print(f"Failed to collect enough data for: {short_runs}")
     else:
         print("All runs correctly collected")
-    
-    act_cols = df_all.filter(regex=r"^act_\d{2}_").columns.tolist()
-
-    active_mask, joint_std = classify_joints(df_scripted, act_cols, 0.1)
 
     # print(np.sum(active_mask.to_numpy())); return
 
@@ -305,21 +361,28 @@ def main():
             for traj_id in ds_ids:
                 run_info[traj_id]["pretraining"] = ds_name
 
-    metrics_df = build_metrics_df(df_net, df_scripted, act_cols, active_mask, run_info)
+    results_df, active_mask = run_full_evaluation(net_df, scripted_df, run_info)
 
-    #print(metrics_df)
+    # rank configs by the single pooled headline number
+    ranking = results_df.sort_values("r2_pooled_active", ascending=False)
+    print(ranking[["architecture", "pretraining", "r2_pooled_active", "mae_pooled_active", "rmse_pooled_active"]])
 
-    def pprint(msg):
-        print(f"\n--- {msg} ---\n")
+    # roll up to architecture level
+    print(results_df.groupby(["architecture", "pretraining", "ablation_mode"])[
+            ["r2_pooled_active", "mae_pooled_active", "rmse_pooled_active"]
+        ].agg(["mean", "std", "count"]))
 
-    pprint("(Run_ID x Ablation_type) mean and std")
-    print(metrics_df.groupby(level=["Run_ID", "Ablation_type"]).agg(["mean", "std"]))
+    # drill into a specific config that looks bad, per-joint
+    """
+    bad_run = results_df.loc[("net_v3_a", "full")]
+    per_joint_r2 = pd.Series(bad_run["r2_per_joint"], index=act_cols)
+    per_joint_r2.sort_values().head(10)   # worst joints for this config
 
-    pprint("(Ablation_type) mean and std")
-    print(metrics_df.groupby(level="Ablation_type")["active_rmse"].agg(["mean", "std"]))
-
-    pprint("Ranked performance by (active) RMSE")
-    print(metrics_df.groupby(level="Run_ID")["active_rmse"].mean().sort_values())
+    # and drill further into per-seed outliers for a specific joint/config
+    scripted_trajs = build_trajectory_list(scripted_df[scripted_df.Ablation_mode == "full"], act_cols, ["Seed"])
+    net_trajs = build_trajectory_list(net_df[(net_df.Run_ID == "net_v3_a") & (net_df.Ablation_mode == "full")], act_cols, ["Seed"])
+    per_seed_diagnostics(scripted_trajs, net_trajs, active_mask)
+    """
 
     
 

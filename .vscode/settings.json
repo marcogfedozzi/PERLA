@@ -37,77 +37,35 @@
         ".smbcredentials": true,
         "uv.lock": true,
         "nohup.out": true,
-        ".venv" : true,
+        ".venv": true,
         "MIMo": true,
         "paper_figures": true
     },
-    "python.analysis.exclude": [
-        "**/__pycache__",
-        "./.git",
-        "./data",
-        "./data_local",
-        "./toyreach_data",
-        "./outputs",
-        "./multirun",
-        "./videos",
-        "./videos_local",
-        "./plots",
-        "./plots_local",
-        "./models",
-        "./old_models",
-        "./models-old",
-        "./outputs",
-        "./toys4k",
-        "./room_textures",
-        "./results", 
-        "**/node_modules", "**/.*",
-        "uv.lock",
-        "nohup.out", 
-        "wandb",
-        ".venv",
-        "paper_figures",
-        "./config"
-    ],
-    "python.analysis.ignore": [
-        "**/__pycache__",
-        "./.git",
-        "./data",
-        "./data_local",
-        "./toyreach_data",
-        "./outputs",
-        "./multirun",
-        "./videos",
-        "./videos_local",
-        "./plots",
-        "./plots_local",
-        "./models",
-        "./old_models",
-        "./models-old",
-        "./outputs",
-        "./toys4k",
-        "./room_textures",
-        "./results",
-        "uv.lock",
-        "nohup.out",
-        "wandb",
-        ".venv",
-        "paper_figures",
-        "./config"
-    ],
+
     "python.analysis.include": [
         "./src/**/*.py",
         "./scripts/**/*.py",
         "./test/**/*.py",
         "./run/**/*.py",
-        "./MIMo/**/*.py",
-    ], 
+        "./MIMo/**/*.py"
+    ],
+    "python.analysis.exclude": [
+        "**/__pycache__",
+        "**/node_modules",
+        "**/.*"
+    ],
+
+    "python.analysis.diagnosticMode": "openFilesOnly",
+    "python.analysis.autoSearchPaths": false,
+    "python.analysis.useLibraryCodeForTypes": true,
+    "python.analysis.excludeLibraryDiagnostics": true,
+
     "python.analysis.diagnosticSeverityOverrides": {
         "reportShadowedImports": false
     },
+
     "python.analysis.extraPaths": [
-        ".",
         "./MIMo"
-    ],
-    "python.analysis.excludeLibraryDiagnostics": true,
-    //"python.defaultInterpreterPath": "./.venv/bin/python"
+    ]
+
 }

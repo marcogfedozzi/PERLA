@@ -15,7 +15,7 @@ while true; do
     while true; do
         # Capture the output and extract the object name
         echo "Run # $i "
-        output=$(/usr/local/src/robot/cognitiveInteraction/babybot-reprise/.t_env/bin/python /usr/local/src/robot/cognitiveInteraction/babybot-reprise/test/prereaching_test.py simulation.seed=$SEED  2>&1)
+        output=$(uv run ./test/prereaching_test.py simulation.seed=$SEED  2>&1)
         last_line=$(echo "$output" | tail -n 2)
         echo "Last line of output: $last_line"
         #failed_item=$(echo "$last_line" | grep -oP 'Object\s*name\s*=\s*\K[^_]+_[^_,]+' )
