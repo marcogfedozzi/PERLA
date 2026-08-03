@@ -258,20 +258,36 @@ def evaluate_config(scripted_trajs, net_trajs, ss_tot, active_mask, eps=1e-8):
     }
 
 
-def per_seed_diagnostics(scripted_trajs, net_trajs, active_mask):
+def per_seed_diagnostics(scripted_trajs, net_trajs, active_mask, act_cols):
     """
     Diagnostic only (not a headline metric): MAE/RMSE per seed, active joints only,
     to identify individual episodes with outsized error. No R2 here on purpose —
     a single episode's SS_tot is too unstable a denominator to trust.
     """
     common_seeds = sorted(set(scripted_trajs) & set(net_trajs))
+
+    
+    def r2_per_joint(scripted, net, active_mask, eps = 1e-8):
+        ss_res = np.sum((net - scripted) ** 2, axis=0)
+        ss_tot = np.sum((scripted - scripted.mean(axis=0)) ** 2, axis=0)
+        r2 = np.full(scripted.shape[1], np.nan)
+        valid = active_mask & (ss_tot > eps)
+        r2[valid] = 1 - ss_res[valid] / ss_tot[valid]
+        return r2
+
     rows = []
     for seed in common_seeds:
         residual = net_trajs[seed] - scripted_trajs[seed]
+        r2 = r2_per_joint(scripted_trajs[seed], net_trajs[seed], active_mask)
         rows.append({
             "seed": seed,
             "mae_active": np.abs(residual)[:, active_mask].mean(),
             "rmse_active": np.sqrt((residual ** 2).mean(axis=0))[active_mask].mean(),
+            "mean_r2_active_per_joint": np.nanmean(r2),
+            "min_r2_active_per_joint": np.nanmin(r2),
+            "max_r2_active_per_joint": np.nanmax(r2),
+            "argmin_r2_active": act_cols[np.nanargmin(r2)],
+            "argmax_r2_active": act_cols[np.nanargmax(r2)]
         })
     return pd.DataFrame(rows).sort_values("rmse_active", ascending=False)
 
@@ -321,6 +337,7 @@ def run_full_evaluation(net_df, scripted_df, run_info):
 #####
 
 def main():
+    pd.set_option('display.max_columns', None)
 
     all_df = pd.read_parquet(TRAJECTORY_DIR) # form a single dataset given a collection of trajectory files
     act_cols = get_actuator_columns(all_df)
@@ -377,12 +394,13 @@ def main():
     bad_run = results_df.loc[("net_v3_a", "full")]
     per_joint_r2 = pd.Series(bad_run["r2_per_joint"], index=act_cols)
     per_joint_r2.sort_values().head(10)   # worst joints for this config
+    """
 
     # and drill further into per-seed outliers for a specific joint/config
     scripted_trajs = build_trajectory_list(scripted_df[scripted_df.Ablation_mode == "full"], act_cols, ["Seed"])
-    net_trajs = build_trajectory_list(net_df[(net_df.Run_ID == "net_v3_a") & (net_df.Ablation_mode == "full")], act_cols, ["Seed"])
-    per_seed_diagnostics(scripted_trajs, net_trajs, active_mask)
-    """
+    net_trajs = build_trajectory_list(net_df[(net_df.Run_ID == "b188e09e") & (net_df.Ablation_mode == "full")], act_cols, ["Seed"])
+    seed_df = per_seed_diagnostics(scripted_trajs, net_trajs, active_mask, act_cols)
+    print(seed_df)
 
     
 

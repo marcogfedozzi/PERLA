@@ -303,11 +303,12 @@ class MocapControl:
     def add_oscillation(self, stack: deque, osc_center_frame: iFrame,
                         rotation_amp: float, rotation_freq: float, 
                         linear_amp: float, linear_freq: float, 
+                        linear_xv_vel_noise: Tuple[float, float],
                         time: float, check_collision: bool = False):
         
         
         rot_func = self._oscillate_rotation(rotation_amp, rotation_freq)
-        lin_func = self._oscillate_linear(linear_amp, linear_freq)
+        lin_func = self._oscillate_linear(linear_amp, linear_freq, linear_xv_vel_noise)
 
         lin_rot_oscillate = lambda f, t: (lin_func(f, t) or rot_func(f, t))
 
@@ -507,7 +508,7 @@ class AutonomousMocapControl(MocapControl):
             elif isinstance(point, Oscillation):
                 self.add_oscillation(motion_stack, motion_frame,
                     point.rotation.amplitude, point.rotation.frequency,
-                    point.linear.amplitude, point.linear.frequency,
+                    point.linear.amplitude, point.linear.frequency, point.linear.xz_vel_noise,
                     point.rotation.time, point.check_collision
                 )
         

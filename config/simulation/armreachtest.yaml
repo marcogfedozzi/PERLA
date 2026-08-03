@@ -3,15 +3,16 @@ defaults:
   - _self_
   - override policy/module/prereaching/field_params: mature #eyesonly headonly #armreach # mature # strong # weak
   - override policy/module/prereaching/joint_ctrl_params: weak # default
-  - override policy/module/prereaching/target_scheduler/weights: attn #fixed # attn
+  - override policy/module/prereaching/target_scheduler: mocap #fixed # attn
+  #- override policy/module/prereaching/target_scheduler/weights: attn #fixed # attn
   - override policy/module/prereaching/controller: multi # multi smooth
   - override policy/module/prereaching/low_pass_target_beta: smooth_arms # none smooth_arms
   #- override policy/module/prereaching/target_scheduler: mocap
-  - override policy/module/prereaching/noise_params: spike # consistent default spike
-  - override env/env/toy_controller/toys_path: head # eye # moving_head none
-  - override env/env/vision_params: logpolar
+  - override policy/module/prereaching/noise_params: default # consistent default spike
+  - override env/env/toy_controller/toys_path: moving_head # eye # moving_head none
+  - override env/env/vision_params: logpolar_lowres
   - override env/env/init_pose: sitting # sitting supine
-#  - override env/env: no_toy_ctrl
+  - override env/env: lpc_vision
 
 n_reps: 10
 fixed_target:  # [0.3, 0.2, 0.0] # [0.2, 0.0, 0] # null [0.3, 0, -0.2]
@@ -42,7 +43,7 @@ policy:
         gravity_compensation_on: true # false
       target_scheduler:
         fixed_tgt: ${fixed_target} # sampled and overwritten in code
-        period: 0.1
+        period: 0.5 # 0.1
         attn_sched:
           window_len: 21
       handedness: left

@@ -1,6 +1,6 @@
 head:
   misalignment:
-    k: 5
+    k: 1
     s: 1
     pow: 1
   orientation:
@@ -12,11 +12,11 @@ head:
   #   k: [0, 0.7]
 eyes:
   misalignment:
-    k: 0.001
+    k: 5
     s: 1
-    pow: 1
-  #viscosity:
-  #  k: [0, 0.01]
+    pow: 2
+  viscosity:
+    k: [0, 0.1]
 arms: 
   translation:
     k: 50 # 50

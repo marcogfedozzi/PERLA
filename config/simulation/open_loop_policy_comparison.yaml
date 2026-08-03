@@ -24,6 +24,14 @@ env:
   env:
     render_mode: null
 
+
+policy:
+  module:
+    prereaching:
+      handedness: both
+      target_scheduler:
+        period: 0.25
+
 trained_policy:
   # run_id: ef6e86b2 # simclr_tt_visppc_Cross
   # run_id: b82b7e8b #simclr_jepa_visppc # loss=MSE
