@@ -6,6 +6,7 @@ defaults:
   - variants: default # specified to be called in wandb sweep
   - variants/net: ae
   - variants/vision: cartesian # specified to be called in wandb sweep
+  - variants/regime: default
   - variants/frame_skip: mix
   - override datamodule/scene_params/weights: attn
   - override module/optimizer: adamw

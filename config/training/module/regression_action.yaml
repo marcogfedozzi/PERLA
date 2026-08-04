@@ -2,6 +2,7 @@ defaults:
   - optimizer: adam
   - lr_scheduler: none
   - projector@heads.target_head.module: linear
+  - loss: wrapped_mse
   - _self_
 
 _target_: babybotreprise.training.regressor.LitMultimodalRegressor

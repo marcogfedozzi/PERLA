@@ -49,6 +49,7 @@ collection:
     policy/module/prereaching/field_params:
       - weak
       - strong
+      - mature
     policy/module/prereaching/joint_ctrl_params:
       - default
       - weak

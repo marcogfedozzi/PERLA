@@ -332,11 +332,28 @@ class MoCo_TT_Loss(_Contrastive_Loss):
 		return self.criterion(logits, labels)
 
 class WrappedMSELoss(_Contrastive_Loss):
-	def __init__(self, batch_size):
+	def __init__(self, batch_size, reduction="none"):
 		super().__init__(-1, batch_size, 1, 1)
+		self.reduction = reduction
 
 	def forward(self, input, target):
-		return torch.nn.functional.mse_loss(input, target)
+		return torch.nn.functional.mse_loss(input, target, self.reduction)
+
+class WrappedWeightedMSELoss(WrappedMSELoss):
+	
+	def __init__(self, batch_size, weights, reduction="none"):
+		super().__init__(batch_size, reduction)
+		self.weights = torch.nn.Buffer(torch.tensor(weights))
+		self.red_func = lambda x: x
+
+		if self.reduction == "mean": self.red_func = torch.mean
+		elif self.reduction == "sum": self.red_func = torch.sum
+		
+	
+	def forward(self, input, target):
+		per_dim_se = (input - target)**2
+		weighted_se = self.weights.unsqueeze(0) * per_dim_se
+		return self.red_func(weighted_se)
 
 class WeightedLossSum(nn.Module):
 	def __init__(self, losses=None, weights=[], **kwargs):

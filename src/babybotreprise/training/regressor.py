@@ -31,11 +31,12 @@ class LitRegressor(_LightningModule):
 				#head_in_keys: NestedKey,
 				#head_out_keys: NestedKey,
 				train_backbone: bool = False,
+				loss: nn.Module = nn.MSELoss,
 				*args, **kwargs):
 		
 		super().__init__(optimizer=optimizer, lr_scheduler=lr_scheduler)
 
-		self.save_hyperparameters(ignore=["heads"])
+		self.save_hyperparameters(ignore=["heads", "loss"])
 
 		cfg = get_wandb_config(project_name, entity_name, run_id)
 
@@ -95,6 +96,10 @@ class LitRegressor(_LightningModule):
 
 		self.module = self._make_module(embedding_key, backbone, heads)
 
+		# --- #
+
+		self.loss = loss
+
 	def _prepare(self, *args, **kwargs):
 		pass
 
@@ -115,7 +120,8 @@ class LitRegressor(_LightningModule):
 		loss = 0
 		all_losses = {}
 		for tgt_k, out_k in zip(self.target_keys, self.out_keys):
-			unreduced_l = nn.functional.mse_loss(x[out_k], x[tgt_k], reduction="none")
+			#unreduced_l = nn.functional.mse_loss(x[out_k], x[tgt_k], reduction="none")
+			unreduced_l = self.loss(x[out_k], x[tgt_k])
 
 			loss +=  unreduced_l.mean() / len(self.out_keys)
 			all_losses["loss_"+'_'.join(out_k)] = unreduced_l.mean(dim=0).detach()
