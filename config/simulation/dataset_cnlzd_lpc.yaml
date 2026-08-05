@@ -2,13 +2,14 @@ defaults:
   - dataset_cnlzd
   - override env/env: lpc_vision
   - override env/env/vision_params: logpolar_lowres
+  - override env/env/toy_controller/toys_path: moving_head # eye # moving_head none
   - _self_
 
 logging:
   prefix: scenelpc
 
 
-hydra:
-  sweeper:
-    params:
-      simulation.seed: range(10,16)
+#hydra:
+#  sweeper:
+#    params:
+#      simulation.seed: range(10,16)

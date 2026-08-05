@@ -37,6 +37,7 @@ def _override_key(override: str) -> str:
 
 def _collect_forward_overrides(param_names: list[str]) -> list[str]:
     task_overrides = list(HydraConfig.get().overrides.task)
+
     ignored_prefixes = (
         "collection.",
         "+collection.",
@@ -79,6 +80,8 @@ def main(cfg: DictConfig) -> None:
     runseed = collection_cfg["runseed"]
     params = collection_cfg["params"]
     cfg_name = collection_cfg["cfg_name"]
+
+    static_overrides = OmegaConf.to_container(cfg.static_override, resolve=True)
     
     # Set random seed if specified
     if runseed is not None:
@@ -119,13 +122,15 @@ def main(cfg: DictConfig) -> None:
 
         # Forward user-provided Hydra overrides that should apply to the child run config.
         cmd.extend(forward_overrides)
+        print(forward_overrides)
+        print(static_overrides)
         
         # Add additional options
         cmd.extend([
             f"hydra.run.dir=outputs/sample_run_{i}",
             "overwrite=true",
             "--config-name", cfg_name,
-            #"--cfg", "job" # TEST
+            "--cfg", "job" # TEST
         ])
         
         logging.info(f"Command: {' '.join(cmd)}")

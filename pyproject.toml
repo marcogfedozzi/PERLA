@@ -45,14 +45,8 @@ eval = [
 [project.urls]
 Homepage = "https://gitlab.iit.it/cognitiveInteraction/babybot-reprise"
 
-
-#[tool.setuptools.packages.find]
-# where = ["."]
-# include = ["src"]
-#where = ["src"]
-
 [tool.uv.build-backend]
-module-name = "babybotreprise"
+# module-name = "babybotreprise"
 module-root = "src"
 
 [tool.uv.workspace]

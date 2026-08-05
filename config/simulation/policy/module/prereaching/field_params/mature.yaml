@@ -12,17 +12,17 @@ head:
   #   k: [0, 0.7]
 eyes:
   misalignment:
-    k: 5
+    k: 20
     s: 1
     pow: 2
   viscosity:
-    k: [0, 0.1]
+    k: [0, 0.3]
 arms: 
   translation:
     k: 50 # 50
     s: 1
     pow: 1
-    max: 0.4
+    max: 0.3
   misalignment:
     k: 0.7 #0.8
     s: 1

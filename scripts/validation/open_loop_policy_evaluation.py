@@ -5,7 +5,7 @@ from collections import defaultdict
 
 TRAJECTORY_DIR = "trajectories/"
 
-JEPA_IDs = [
+OLD_JEPA_IDs = [
     "f0a6c082",
     "4418eb98",
     "c5cd4d51",
@@ -45,7 +45,7 @@ JEPA_IDs = [
     "fb742c3b",
 ]
 
-CLTT_IDs = [
+OLD_CLTT_IDs = [
     "ff4ce196",
     "9d732bb8",
     "551b489f",
@@ -85,7 +85,7 @@ CLTT_IDs = [
     "14638ec9",
 ]
 
-NONE_IDs = [
+OLD_NONE_IDs = [
     "fe0cd5c2",
     "5488a150",
     "90630adc",
@@ -99,7 +99,7 @@ NONE_IDs = [
     "fb742c3b",
 ]
 
-CNLZD_IDs = [
+OLD_CNLZD_IDs = [
     "f0a6c082",
     "4418eb98",
     "c5cd4d51",
@@ -133,7 +133,7 @@ CNLZD_IDs = [
     "79ec6fdc",
 ]
 
-AGNST_IDs = [
+OLD_AGNST_IDs = [
     "3999bf43",
     "99990126",
     "c7b26ea0",
@@ -169,6 +169,170 @@ AGNST_IDs = [
 # --- Data shapes ---
 # scripted_actions, net_actions: list of N trajectories, each (T_i, 44) array
 # activations already in [-1, 1]
+
+JEPA_IDs = [
+    "17c52c1d",
+    "15a45581",
+    "66a7e319",
+    "924d3b45",
+    "7177229c",
+    "c489baf4",
+    "72c9b561",
+    "d677263b",
+    "40724f8e",
+    "4bc62fa1",
+    "9a1da0ae",
+    "dda90f49",
+    "9f19dbd1",
+    "3f92c71f",
+    "eccff32b",
+
+    "a1421a0b",
+    "934694df",
+    "0c4f38e9",
+    "1621afd6",
+    "8fc9c2c0",
+	"9b6e33bf",
+	"1a419581",
+	"2fa1a144",
+	"b31ab412",
+	"5bc0be39",
+	"7e719ef5",
+	"c65a1b05",
+	"31f9d0bc",
+	"b6f073a0",
+	"ddbad259",
+
+    "446c0ec1",
+    "9a95d6c3",
+    "fa4d128f",
+    "52dec9c6",
+    "b6fc9136",
+]
+
+CLTT_IDs = [
+    "722d50fa",
+    "06b7e1d4",
+    "fe19da3e",
+    "ca3f287d",
+    "196baf61",
+	"da17f238",
+	"58698cc9",
+	"213720cb",
+	"77711efa",
+	"572385d9",
+	"0a778b14",
+	"02fac7d8",
+	"121deefd",
+	"54c169ce",
+	"e11a870a",
+
+    "12da192c",
+    "cec1d402",
+    "a42797ca",
+    "04e203f4",
+    "9eed4b27",
+    "441ca0ca",
+    "3360a5df",
+    "7984c945",
+    "63bd7c52",
+    "3f2fdc2b",
+    "09a18574",
+    "c5c1c9b3",
+    "dba9e203",
+    "83bc4849",
+    "93d3359a",
+
+    "33fc7f6a",
+    "4f8d5080",
+    "2c01c07f",
+    "f741fd3b",
+    "8753d834",
+]
+
+NONE_IDs = [
+    "446c0ec1",
+    "9a95d6c3",
+    "fa4d128f",
+    "52dec9c6",
+    "b6fc9136",
+
+    "33fc7f6a",
+    "4f8d5080",
+    "2c01c07f",
+    "f741fd3b",
+    "8753d834",
+]
+
+CNLZD_IDs = [
+    "17c52c1d",
+    "15a45581",
+    "66a7e319",
+    "924d3b45",
+    "7177229c",
+    "c489baf4",
+    "72c9b561",
+    "d677263b",
+    "40724f8e",
+    "4bc62fa1",
+    "9a1da0ae",
+    "dda90f49",
+    "9f19dbd1",
+    "3f92c71f",
+    "eccff32b",
+
+    "722d50fa",
+    "06b7e1d4",
+    "fe19da3e",
+    "ca3f287d",
+    "196baf61",
+	"da17f238",
+	"58698cc9",
+	"213720cb",
+	"77711efa",
+	"572385d9",
+	"0a778b14",
+	"02fac7d8",
+	"121deefd",
+	"54c169ce",
+	"e11a870a",
+
+]
+
+AGNST_IDs = [
+    "a1421a0b",
+    "934694df",
+    "0c4f38e9",
+    "1621afd6",
+    "8fc9c2c0",
+    "9b6e33bf",
+    "1a419581",
+    "2fa1a144",
+    "b31ab412",
+    "5bc0be39",
+    "7e719ef5",
+    "c65a1b05",
+    "31f9d0bc",
+    "b6f073a0",
+    "ddbad259",
+
+    "12da192c",
+    "cec1d402",
+    "a42797ca",
+    "04e203f4",
+    "9eed4b27",
+    "441ca0ca",
+    "3360a5df",
+    "7984c945",
+    "63bd7c52",
+    "3f2fdc2b",
+    "09a18574",
+    "c5c1c9b3",
+    "dba9e203",
+    "83bc4849",
+    "93d3359a"
+]
+    
 
 ACT_COL_PATTERN = r"^act_\d{2}_"
 
@@ -336,8 +500,17 @@ def run_full_evaluation(net_df, scripted_df, run_info):
     return results_df, active_mask
 #####
 
-def main():
-    pd.set_option('display.max_columns', None)
+def main():    # Prevent Pandas from wrapping broad tables onto multiple lines/pages
+    pd.set_option('display.expand_frame_repr', False)
+
+    # Tell Pandas your terminal width is arbitrarily wide (e.g., 1000 characters)
+    pd.set_option('display.width', 1000)
+
+    # Reduce floating-point precision to make numbers narrower (e.g., 0.180580 -> 0.181)
+    pd.set_option('display.precision', 3)
+
+    # Truncate long column header names if needed
+    pd.set_option('display.max_colwidth', 15)
 
     all_df = pd.read_parquet(TRAJECTORY_DIR) # form a single dataset given a collection of trajectory files
     act_cols = get_actuator_columns(all_df)

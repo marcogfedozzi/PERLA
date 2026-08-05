@@ -3,13 +3,13 @@ defaults:
   - _self_
   - override policy/module/prereaching/field_params: mature #eyesonly headonly #armreach # mature # strong # weak
   - override policy/module/prereaching/joint_ctrl_params: weak # default
-  - override policy/module/prereaching/target_scheduler: mocap #fixed # attn
-  #- override policy/module/prereaching/target_scheduler/weights: attn #fixed # attn
+  - override policy/module/prereaching/target_scheduler: default #mocap #fixed # attn
+  - override policy/module/prereaching/target_scheduler/weights: attn #fixed # attn
   - override policy/module/prereaching/controller: multi # multi smooth
   - override policy/module/prereaching/low_pass_target_beta: smooth_arms # none smooth_arms
   #- override policy/module/prereaching/target_scheduler: mocap
   - override policy/module/prereaching/noise_params: default # consistent default spike
-  - override env/env/toy_controller/toys_path: moving_head # eye # moving_head none
+  - override env/env/toy_controller/toys_path: random_head # eye # moving_head none
   - override env/env/vision_params: logpolar_lowres
   - override env/env/init_pose: sitting # sitting supine
   - override env/env: lpc_vision
@@ -26,7 +26,7 @@ simulation:
   n_pre_steps: 50
   n_steps: 200
   seed: 101
-  dominant_eye: right
+  dominant_eye: left
   frame_skip: 10
 
 env:
@@ -50,7 +50,7 @@ policy:
       isolate_actuator_groups: true
 
 video:
-  record: true # false
+  record: false # false
   start_after: 0
   record_for: 10000
   path: ${hydra:runtime.cwd}/videos_local
@@ -65,9 +65,13 @@ logging:
         _mp${get_c:${env.env.init_pose.name},3}\
         _nreps${n_reps}"
 
+#hydra:
+#  sweeper:
+#    params:
+#      policy/module/prereaching/noise_params: consistent,default
+#      policy/module/prereaching/field_params: lax,strong,armreach
+#      policy/module/prereaching/joint_ctrl_params: default
 hydra:
-  sweeper:
-    params:
-      policy/module/prereaching/noise_params: consistent,default
-      policy/module/prereaching/field_params: lax,strong,armreach
-      policy/module/prereaching/joint_ctrl_params: default
+  launcher:
+    n_jobs: 1
+    max_nbytes: 1M

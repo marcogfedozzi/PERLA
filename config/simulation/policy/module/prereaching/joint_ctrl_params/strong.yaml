@@ -1,12 +1,12 @@
 head:
-  kp: 0
+  kp: 5
 eyes:
-  kp: 0
+  kp: 0.001
 arms:
-  kp: 1
+  kp: 2
   kv: 1.2
 legs:
-  kp: 5
+  kp: 2
   kv: 1.2
 
-name: default
+name: strong

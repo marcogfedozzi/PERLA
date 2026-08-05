@@ -191,7 +191,7 @@ def main(cfg: DictConfig):
 	
 	renderer_kwargs = dict(
 		env=env,
-		video_path=cfg.video.path, logging_name=f"open_loop_comparison_{cfg.simulation.seed}_{run_id}_{cfg.simulation.n_steps}",
+		video_path=cfg.video.path, logging_name=cfg.logging.name,
 		frame_skip=cfg.simulation.frame_skip, dominant_eye=cfg.simulation.dominant_eye,s=2
 	)
 
@@ -271,7 +271,7 @@ def run_without_trained(cfg: DictConfig,
 		axes[0,1].legend(loc="upper center", bbox_to_anchor=(0.5, 1.5), ncol=1, fancybox=True)
 
 		fig.suptitle(f"Reflexive policy")
-		img_path = os.path.join("plots_local/policy/", f"open_loop_comparison_{cfg.simulation.seed}_reflexive_{cfg.simulation.n_steps}.pdf")
+		img_path = os.path.join("plots_local/policy/", f"{cfg.logging.name}.pdf")
 		fig.savefig(img_path)
 		logging.info(f"Saved imaged at {img_path}")
 	
@@ -415,7 +415,7 @@ def run_with_trained(cfg: DictConfig,
 		axes[0,1].legend(loc="upper center", bbox_to_anchor=(0.5, 1.5), ncol=len(LABELS), fancybox=True)
 
 		fig.suptitle(f"Reflexive vs Trained [{cfg.trained_policy.run_id}] policy")
-		img_path = os.path.join("plots_local/policy/", f"open_loop_comparison_{cfg.simulation.seed}_{cfg.trained_policy.run_id}_{cfg.simulation.n_steps}.pdf")
+		img_path = os.path.join("plots_local/policy/", f"{cfg.logging.name}.pdf")
 		fig.savefig(img_path)
 		logging.info(f"Saved imaged at {img_path}")
 	

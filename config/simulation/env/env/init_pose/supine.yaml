@@ -4,7 +4,8 @@ fixed_joint_posture: {}
   # Arms tucked below the body
 
 target_joint_posture:
-
+  robot:head_swivel: 0.0
+  robot:head_tilt: 0.0
   robot:head_tilt_side: 0.0
   robot:left_eye_horizontal: 0.0
   robot:left_eye_vertical: 0.0

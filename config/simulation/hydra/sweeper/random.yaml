@@ -1,0 +1,3 @@
+_target_: hydra_plugins.random_sweeper.random_sweeper.RandomSweeper
+num_samples: 1
+seed: 42

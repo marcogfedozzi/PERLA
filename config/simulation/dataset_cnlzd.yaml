@@ -47,18 +47,18 @@ logging:
     _mp${get_c:${env.env.init_pose.name},3}\
     _h${get_c:${policy.module.prereaching.handedness}}"
 
-hydra:
-  sweeper:
-    params:
-      simulation.seed: 0 #range(0,6)
-      #env/env: default
-      env/env/init_pose: supine,sitting,prone,prone_tucked
-      policy.module.prereaching.target_scheduler.period: 1 #0.25,1,5,10
-      policy/module/prereaching/target_scheduler/weights: mixed #attn,rand_multi
-      policy/module/prereaching/noise_params: consistent #,default
-      policy/module/prereaching/field_params: weak #lax,strong
-      policy/module/prereaching/joint_ctrl_params: default
-
-  launcher:
-    n_jobs: 1
-    max_nbytes: 1M
+#hydra:
+#  sweeper:
+#    params:
+#      simulation.seed: 0 #range(0,6)
+#      #env/env: default
+#      env/env/init_pose: supine,sitting,prone,prone_tucked
+#      policy.module.prereaching.target_scheduler.period: 1 #0.25,1,5,10
+#      policy/module/prereaching/target_scheduler/weights: mixed #attn,rand_multi
+#      policy/module/prereaching/noise_params: consistent #,default
+#      policy/module/prereaching/field_params: weak #lax,strong
+#      policy/module/prereaching/joint_ctrl_params: default
+#
+#  launcher:
+#    n_jobs: 1
+#    max_nbytes: 1M

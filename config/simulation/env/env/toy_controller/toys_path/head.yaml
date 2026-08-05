@@ -61,4 +61,4 @@ points:
 
 offset_body: upper_body
 time_between_motions: 3
-name: eye
+name: head

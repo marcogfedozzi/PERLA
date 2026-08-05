@@ -4,7 +4,7 @@ defaults:
  - override env/env: lpc_vision
  - override env/env/proprio_params: all
  - override env/env/init_pose: sitting
- - override env/env/toy_controller/toys_path: moving_head
+ - override env/env/toy_controller/toys_path: random_head
  - override ds_variants/collection: frame_skip
  - override policy/module/prereaching/field_params: mature
  - override policy: default
@@ -14,6 +14,7 @@ defaults:
 
 simulation:
   n_steps: 600
+  n_pre_steps: 50
 
 video:
   path: ${hydra:runtime.cwd}/videos_local
@@ -54,13 +55,14 @@ trained_policy:
 
   run_id: ???
 
-  project_name: regress-simclr-action-fixid
+  project_name: regress-simclr-action-weightedloss
   
   checkpoint_path: ${hydra:runtime.cwd}/models/${trained_policy.project_name}/${oc.select:trained_policy.run_id, ${scripted_run_id}}/checkpoints/ 
 
 collect:
   #datapath: ${hydra:runtime.cwd}/trajectories/open_loop.csv
-  datapath: ${hydra:runtime.cwd}/trajectories/ol_${oc.select:trained_policy.run_id, ${scripted_run_id}}_${simulation.seed}.parquet
+  datadir: trajectories
+  datapath: ${hydra:runtime.cwd}/${collect.datadir}/ol_${oc.select:trained_policy.run_id, ${scripted_run_id}}_${simulation.seed}_tp${get_c:${env.env.toy_controller.toys_path.name}}.parquet
   ablation: True
   plot: False
   all_actuators: True
@@ -68,7 +70,7 @@ collect:
 
 logging:
   prefix: compared_policies
-  name: "${logging.prefix}_${trained_policy.run_id}_s${simulation.seed}\
+  name: "${logging.prefix}_${oc.select:trained_policy.run_id, ${scripted_run_id}}_s${simulation.seed}\
     _tp${get_c:${env.env.toy_controller.toys_path.name}}\
     _fs${env.env.frame_skip}\
     _mp${get_c:${env.env.init_pose.name},3}"

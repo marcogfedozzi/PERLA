@@ -1,0 +1,35 @@
+
+defaults:
+  - dataset_toyreaching
+  - _self_
+  - override hydra/sweeper: random
+
+
+simulation:
+  frame_skip: 10
+  n_steps: 2048
+
+collector:
+  frames_per_batch: 128
+
+
+dataset: 
+  path: ${hydra:runtime.cwd}/data_local
+
+hydra:
+  sweeper:
+    num_samples: 10
+    seed: 42
+    params:
+      simulation.seed: range(600,700)
+      policy.module.prereaching.target_scheduler.period: 0.1, 0.5
+      policy.module.prereaching.handedness: left,right,both
+      env/env/init_pose: supine,sitting
+      policy/module/prereaching/target_scheduler/weights: attn,rand_multi
+      policy/module/prereaching/noise_params: consistent,default,spike
+      policy/module/prereaching/field_params: mature
+      policy/module/prereaching/joint_ctrl_params: default,weak
+
+  launcher:
+    n_jobs: 1
+    max_nbytes: 1M
