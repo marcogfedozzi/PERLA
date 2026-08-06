@@ -1,6 +1,5 @@
 #!/bin/sh
 
-
 #SBATCH  --job-name=bbr-collect
 #SBATCH  --ntasks=1
 #SBATCH  --cpus-per-task=20
@@ -30,8 +29,8 @@ BIND="$WORKDIR/:/home,$FASTWORK:$DATADIR" # bind scratchdir to container
 cd $WORKDIR
 module load apptainer-1.4.1 # the "new singularity"
 
-apptainer exec -c --nv -H /home --bind $BIND  --env "MUJOCO_GL=$MUJOCO_GL,PYOPENGL_PLATFORM=$PYOPENGL_PLATFORM" bbr-phase0-collect.sif python3 /home/run/run_collection.py \
- collection.n_samples=50 collection.runseed=$SEED \
+apptainer exec -c --nv -H /home --bind $BIND  --env "MUJOCO_GL=$MUJOCO_GL,PYOPENGL_PLATFORM=$PYOPENGL_PLATFORM" bbr-phase0-collect.sif python3 scripts/phase0_dataset_creation.py -m  \
+ hydra.sweeper.num_samples=50 simulation.seed=$SEED \
  $FS_LONG_ARGS \
  dataset.path=$DATADIR/data_$SEED \
  --config-name run_collection

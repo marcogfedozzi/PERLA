@@ -595,7 +595,7 @@ def main():
     group_definitions = {
         "Head": ["head"],
         "Eye": ["eye"],
-        "Arm": ["shoulder", "elbow"],  # Combines shoulder and elbow joints
+        "Arm": ["shoulder", "elbow"],
     }
 
     # Map group names to their respective joint indices in act_cols
@@ -611,16 +611,29 @@ def main():
     
 
     # 2. Filter out short runs safely
+
+
+
     step_count = all_df.groupby(["Run_ID", "Ablation_mode", "Seed"])["Step"].count()
-    short_runs = step_count[step_count < 600].index.tolist()
+    max_step_count = step_count.max()
+    print(max_step_count)
     
+    short_runs = step_count[step_count < max_step_count].index.tolist()
     if len(short_runs) > 0:
         print(f"Failed to collect enough data for: {short_runs}. Dropping from eval.")
         # Drop short runs by keeping only combinations with exactly 600 steps
-        valid_runs = step_count[step_count == 600].reset_index()
+        valid_runs = step_count[step_count == max_step_count].reset_index()
         all_df = pd.merge(all_df, valid_runs[["Run_ID", "Ablation_mode", "Seed"]], 
                           on=["Run_ID", "Ablation_mode", "Seed"], how="inner")
     else:
+        seed_per_run_count = all_df.groupby(["Run_ID", "Ablation_mode"])["Seed"].count()/max_step_count
+        max_seed = seed_per_run_count.max()
+        print(f"Found a total of {max_seed} different seeds")
+
+        missing_seed = seed_per_run_count[seed_per_run_count < max_seed].index.tolist()
+
+        assert len(missing_seed) == 0, f"Failed to collect enough seed for {missing_seed}"
+
         print("All runs correctly collected")
 
     # 3. Build Metadata Dictionary (from your code)
