@@ -94,9 +94,9 @@ class AttentionTargetScheduler(TargetScheduler):
 
 		self.head_eef = head_eef_site_name
 
-		assert dominant_eye in ["eye_left", "eye_right", "left", "right", "left_eye", "right_eye"], f"Invalid dominant eye: {dominant_eye}"
+		#assert dominant_eye in ["eye_left", "eye_right", "left", "right", "left_eye", "right_eye"], f"Invalid dominant eye: {dominant_eye}"
 
-		self.dominant_eye = "eye_left" if "left" in dominant_eye else "eye_right"
+		self.dominant_eye = dominant_eye #"eye_left" if "left" in dominant_eye else "eye_right"
 
 		if self.is_logpolar:
 			padding_mode = "toroidal"
@@ -234,7 +234,14 @@ class RandomTargetScheduler(TargetScheduler):
 		point[:, 1] = radius * np.sin(azimuth) * np.sin(polar)
 		point[:, 2] = radius * np.cos(azimuth)
 
+		#print('*'*10)
+		#print(self.reference_body)
+		#print(point+self.offset)
 		point = me_utils.body_pos_to_world(self.env.data, point+self.offset, self.env.model.body(self.reference_body).id)
+		#print(me_utils.get_body_position(self.env.data, self.env.model.body(self.reference_body).id))
+		#print(me_utils.get_body_rotation(self.env.data, self.env.model.body(self.reference_body).id))
+		#print(point)
+		#print('*'*10)
 
 		return point
 	

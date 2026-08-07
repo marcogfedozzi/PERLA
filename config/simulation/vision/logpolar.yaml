@@ -1,0 +1,21 @@
+eye_ver:  ""
+map:           logpolar
+resolution:    highres
+dominant_map:  ${vision_map}
+class:         ${cls:mimoVision.vision.LogPolarVision}
+params:
+  eye_left:
+    width:  256
+    height: 256
+    maxRadius: 128
+    logFraction: 1
+
+  eye_right: ${oc.select:.eye_left}
+
+
+periphery_mask:
+  _target_: babybotreprise.vision.filters.LogPolarPeripheryMask
+  _partial_: true
+
+  inner_radius: 0.4
+  outer_radius: 0.6

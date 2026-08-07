@@ -203,7 +203,7 @@ class PrereachingReflex:
             self.fields[h] = []
             fp = 'head' if h == 'head' else 'eyes'
             for fname, fparams in self.field_params[fp].items():
-                self.fields[h].extend(get_fields(fname, fparams, 'head'))
+                self.fields[h].extend(get_fields(fname, fparams, fp))
         
         # ARMs Fields
 
@@ -247,15 +247,12 @@ class PrereachingReflex:
             #for (target, s_tgt) in zip(self.targets.values(), sampled_tgt):
             #
             #    target.xpos = s_tgt
-            #print('*'*50)
             for (tgt_name, s_tgt) in zip(self.targets, sampled_tgt):
                 self.real_target_xpos[tgt_name] = s_tgt
 
         # target smoothing, to avod sudden jumps between successive targets and achieve a smoother control
         for tgt_name, target in self.targets.items():
-            #print(f"{tgt_name}: {self.real_target_xpos[tgt_name]} - {target.xpos} = {self.real_target_xpos[tgt_name] - target.xpos}")
             target.xpos += (1 - np.exp( -self.dt / self.betas[tgt_name])) * (self.real_target_xpos[tgt_name] - target.xpos)
-            #print(f"{tgt_name}: {self.targets[tgt_name].xpos} [{self.real_target_xpos[tgt_name]}] (({1 - np.exp( -self.dt / self.betas[tgt_name])}))")
             
         return self.controller.step()
     

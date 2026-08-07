@@ -3,7 +3,6 @@ defaults:
   - _self_
   - override env/env/proprio_params: all
   - override policy/module/prereaching/target_scheduler/rand_sched: wide
-  - override policy/module/prereaching/target_scheduler/attn_sched/v1sh/periphery_mask: logpolar
   
   - override policy/module/prereaching/field_params: mature #eyesonly headonly #armreach # mature # strong # weak
   - override policy/module/prereaching/joint_ctrl_params: weak # default
@@ -12,7 +11,7 @@ defaults:
   - override policy/module/prereaching/low_pass_target_beta: smooth_arms # none smooth_arms
   - override policy/module/prereaching/noise_params: consistent # consistent default spike
   - override env/env/toy_controller/toys_path: head # eye # moving_head none
-  - override env/env/vision_params: logpolar
+  - override vision: logpolar
   - override env/env/init_pose: sitting # sitting supine
 
 
@@ -26,7 +25,6 @@ policy:
       target_scheduler:
         period: 0.1
         attn_sched:
-          dominant_eye: eye_${simulation.dominant_eye}
           window_len: 21
           max_distance: 10.0
       handedness: left

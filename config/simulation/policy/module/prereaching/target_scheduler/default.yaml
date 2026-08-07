@@ -20,4 +20,4 @@ rand_sched: null
 
 attn_sched: null
 
-reference_body: mimo_location
+reference_body: upper_body # mimo_location

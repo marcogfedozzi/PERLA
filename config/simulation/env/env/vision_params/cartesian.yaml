@@ -1,5 +1,0 @@
-eye_left:
-  width:  256
-  height: 256
-
-eye_right: ${oc.select:.eye_left}

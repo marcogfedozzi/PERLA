@@ -1,0 +1,20 @@
+eye_ver:  ""
+
+map:           cartesian
+resolution:    highres
+dominant_map:  ${vision_map}
+class:         ${cls:mimoVision.vision.SimpleVision}
+
+params:
+  eye_left:
+    width:  256
+    height: 256
+
+  eye_right: ${oc.select:.eye_left}
+
+periphery_mask:
+  _target_: babybotreprise.vision.filters.CartesianPeripheryMask
+  _partial_: true
+
+  inner_radius: 0.06
+  outer_radius: 0.12

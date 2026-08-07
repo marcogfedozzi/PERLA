@@ -1,7 +1,6 @@
 defaults:
  - dataset_toyreaching
  - policy/trained@trained_policy
- - override env/env: lpc_vision
  - override env/env/proprio_params: all
  - override env/env/init_pose: sitting
  - override env/env/toy_controller/toys_path: random_head

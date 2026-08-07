@@ -3,16 +3,15 @@ defaults:
   - _self_
   - override policy/module/prereaching/field_params: mature #eyesonly headonly #armreach # mature # strong # weak
   - override policy/module/prereaching/joint_ctrl_params: weak # default
-  - override policy/module/prereaching/target_scheduler: default #mocap #fixed # attn
-  - override policy/module/prereaching/target_scheduler/weights: attn #fixed # attn
+  - override policy/module/prereaching/target_scheduler: mocap #default #mocap 
+  - override policy/module/prereaching/target_scheduler/weights: none #attn #fixed # attn
   - override policy/module/prereaching/controller: multi # multi smooth
   - override policy/module/prereaching/low_pass_target_beta: smooth_arms # none smooth_arms
   #- override policy/module/prereaching/target_scheduler: mocap
   - override policy/module/prereaching/noise_params: default # consistent default spike
   - override env/env/toy_controller/toys_path: random_head # eye # moving_head none
-  - override env/env/vision_params: logpolar_lowres
+  - override vision: logpolar_lowres
   - override env/env/init_pose: sitting # sitting supine
-  - override env/env: lpc_vision
 
 n_reps: 10
 fixed_target:  # [0.3, 0.2, 0.0] # [0.2, 0.0, 0] # null [0.3, 0, -0.2]
@@ -33,7 +32,6 @@ env:
   env:
     render_mode: rgb_array
   #  is_toy_control_active: false
-    vision_class: ${cls:mimoVision.vision.LogPolarVision}
 
 
 policy:
@@ -58,7 +56,11 @@ video:
 fig_savedir: plots_local/armreach
 
 logging:
+
+  attn_weights_pretty: ${to_str:${policy.module.prereaching.target_scheduler.weights}}
+
   name: "hnd_newctrl_s${simulation.seed}\
+        _w${logging.attn_weights_pretty}\
         _fp${get_c:${policy.module.prereaching.field_params.name}}\
         _jp${get_c:${policy.module.prereaching.joint_ctrl_params.name}}\
         _np${get_c:${policy.module.prereaching.noise_params.name}}\

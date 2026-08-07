@@ -10,7 +10,6 @@ defaults:
   - override env/env/toy_controller/toys_path: eye
   - override env/env: default # cartesian_vision
   #- override env/env: cartesian_vision
-  - override policy/module/prereaching/target_scheduler/attn_sched/v1sh/periphery_mask: logpolar #cartesian
   #- override policy/module/prereaching/target_scheduler/attn_sched/v1sh/periphery_mask: cartesian
   - override hydra/launcher: joblib
 

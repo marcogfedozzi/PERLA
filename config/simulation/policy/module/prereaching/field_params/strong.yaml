@@ -2,7 +2,7 @@ head:
   misalignment:
     k: 5
   orientation:
-    k: 1.5
+    k: 10
     frame: null
   viscosity:
     k: [0, 0.01]
@@ -13,7 +13,7 @@ eyes:
     s: 1
     pow: 1
   viscosity:
-    k: [0, 0.3]
+    k: [0, 0.35]
 
 arms: 
   translation:

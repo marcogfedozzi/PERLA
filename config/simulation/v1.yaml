@@ -1,6 +1,7 @@
 defaults:
   - policy: default
   - env: default
+  - vision: cartesian
   - _self_
   - policy/module/grasping/left_hand/close_pose: v1
   - policy/module/grasping/left_hand/open_pose:  v1
@@ -23,6 +24,9 @@ env:
     frame_skip: ${simulation.frame_skip}
     render_mode: rgb_array
     MIMo_version: v1
+
+# Vision params
+
 
 loglevel: info
 

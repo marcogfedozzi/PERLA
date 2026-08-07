@@ -123,7 +123,8 @@ class MocapControl:
 
         stack.append(self.MotionStackEntry(self.env.data, target, time, func(self._reach_point)))
         if wait > 0:
-            stack.append(self.StackEntry(self.env.data, target, wait, func(self._wait)))
+            stack.append(self.MotionStackEntry(self.env.data, target, wait, func(self._reach_point)))
+            #stack.append(self.StackEntry(self.env.data, target, wait, func(self._wait)))
 
     def return_to_init(self, time: float):
         self.return_to_init_time = time

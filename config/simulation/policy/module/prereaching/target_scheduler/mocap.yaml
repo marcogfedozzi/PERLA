@@ -1,3 +1,9 @@
+defaults:
+  - _self_
+  - rand_sched: none # fake just to enable easy switching of interpolation between this and default
+  - attn_sched: none
+  - weights: none
+  
 _target_: babybotreprise.control.target_scheduler.MocapTargetScheduler
 _partial_: true # to be called with env and num_controllers
 

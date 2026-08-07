@@ -4,7 +4,7 @@ head:
     s: 1
     pow: 1
   orientation:
-    k: 1
+    k: 10
     s: 1
     pow: 1
     frame: null
@@ -16,7 +16,7 @@ eyes:
     s: 1
     pow: 2
   viscosity:
-    k: [0, 0.3]
+    k: [0, 0.4]
 arms: 
   translation:
     k: 50 # 50

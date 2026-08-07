@@ -1,7 +1,6 @@
 defaults:
   - dataset_cnlzd
-  - override env/env: lpc_vision
-  - override env/env/vision_params: logpolar_lowres
+  - override vision: lpc_lowres
   - override env/env/toy_controller/toys_path: moving_head # eye # moving_head none
   - _self_
 

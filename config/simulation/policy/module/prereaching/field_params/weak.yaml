@@ -2,11 +2,13 @@ head:
   misalignment:
     k: 3
   orientation:
-    k: 1
+    k: 3
     frame: null
 eyes:
   misalignment:
-    k: 0.0005
+    k: 0.1
+  #viscosity:
+  #  k: [0, 0.2]
 arms: 
   translation:
     k: 20
