@@ -86,7 +86,7 @@ def register_resolvers():
 	OmegaConf.register_new_resolver("pi_times", lambda x: float(np.pi * x))
 	OmegaConf.register_new_resolver("get_thetas", lambda x: [float(np.pi * i / x) for i in range(x)])
 	OmegaConf.register_new_resolver("to_str", _to_str)
-	OmegaConf.register_new_resolver("get_c", lambda name, idx=1: name[0:idx])
+	OmegaConf.register_new_resolver("get_c", lambda name, idx=1: ''.join(map(lambda x: x[:idx], name.split('_'))))
 	OmegaConf.register_new_resolver("tuple", lambda *args: tuple(args))
 	OmegaConf.register_new_resolver("list", lambda *args: list(args))
 	OmegaConf.register_new_resolver("flatten", lambda: lambda x: x.reshape(-1))
