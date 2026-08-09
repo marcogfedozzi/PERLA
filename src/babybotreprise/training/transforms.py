@@ -64,6 +64,21 @@ class ExtractJointsTransform(torchrl.envs.transforms.Transform):
 	
 		return tensordict
 
+class JointAngle2SinCos(torchrl.envs.transforms.Transform):
+	"""Transform angles in [sin,cos] representation, doubling the size of the vector"""
+			
+
+	@dispatch(source="in_keys", dest="out_keys")
+	def forward(self, tensordict: TensorDictBase) -> TensorDictBase:
+		for in_key, out_key in zip(self.in_keys, self.out_keys):
+			obs = tensordict.get(in_key, None)
+			out_sin = torch.sin(obs)
+			out_cos = torch.cos(obs)
+			out = torch.cat([out_sin, out_cos], dim=-1)
+
+			tensordict.set(out_key, out)
+	
+		return tensordict
 class ComputeDistanceTransform(torchrl.envs.transforms.Transform):
 	def __init__(self, norm = None,
 				 in_keys = None, out_keys = None, 

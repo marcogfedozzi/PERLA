@@ -1,0 +1,9 @@
+batch_size_transform:
+  _target_: babybotreprise.training.transforms.JointAngle2SinCos
+  _convert_: partial
+
+  in_keys: 
+    - ${tuple:"input","qpos"}
+    - ${tuple:"target","qpos"}
+  
+  out_keys: ${.in_keys}

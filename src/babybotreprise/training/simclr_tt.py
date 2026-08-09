@@ -311,14 +311,17 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
 	BRANCH_KEYS = {}
 	
 	def __init__(self, 
-			loss: _Contrastive_Loss,
+			loss: _Contrastive_Loss | Dict[str, _Contrastive_Loss],
 			lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR],
 			optimizer: Type[torch.optim.Optimizer],
 			detach_k_net: bool = False,
 			W: Optional[Dict] = None,
 			k_net_ema_decay: Optional[float] = None,
 			**kwargs):
-		
+
+		if isinstance(loss, _Contrastive_Loss):
+			loss = {branch: loss for branch in self.BRANCH_KEYS}
+
 		super().__init__(loss=loss, lr_scheduler=lr_scheduler, optimizer=optimizer, **kwargs)
 
 		self.save_hyperparameters({
@@ -429,7 +432,7 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
 		raise NotImplementedError("Setting module is not implemented for LitVis_SimCLR_TT")
 
 	def setup(self, stage):
-
+		
 		self.q_net = self.q_net.to(self.device)
 		self.k_net = self.k_net.to(self.device)
 
@@ -472,7 +475,7 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
 
 		for branch, keys in self.BRANCH_KEYS.items():
 			if keys[0] in h.keys() and keys[1] in h.keys():
-				metrics_losses[branch] = self.loss(h[keys[0]], h[keys[1]])
+				metrics_losses[branch] = self.loss[branch](h[keys[0]], h[keys[1]])
 				metrics_keys[branch] = keys
 		
 		loss = 0
@@ -657,13 +660,14 @@ class LitVisPPC_Cross_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 
 	
 	def __init__(self, 
-			loss: _Contrastive_Loss, 
+			loss: _Contrastive_Loss | Dict[str, _Contrastive_Loss], 
 			lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR], 
 			optimizer: Type[torch.optim.Optimizer], 
 			vis_encoder: nn.Module,
 			vis_projector: nn.Module,
 			ppc_encoder: nn.Module,
 			ppc_projector: nn.Module,
+			multi_projector: nn.Module,
 			multi2vis_projector: nn.Module,
 			multi2ppc_projector: nn.Module,
 			projector_optimizer: Type[torch.optim.Optimizer] = None,
@@ -684,13 +688,14 @@ class LitVisPPC_Cross_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 						 ppc_encoder=ppc_encoder, ppc_projector=ppc_projector, ppc_key=ppc_key,
 						 multi2vis_projector=multi2vis_projector, multi2ppc_projector=multi2ppc_projector,
 						 intermodal_weight=intermodal_weight, intramodal_weight=intramodal_weight,
-						 W=W, k_net_ema_decay=k_net_ema_decay,
+						 W=W, k_net_ema_decay=k_net_ema_decay, multi_projector=multi_projector,
 						 **kwargs)
 		
 		
 	def _make_qnet(self, 
 				   vis_encoder, vis_projector, dominant_eye,
 				   ppc_encoder, ppc_projector, ppc_key,
+				   multi_projector,
 				   multi2vis_projector, multi2ppc_projector,
 				   module_wrapper=None, **kwargs):
 		
@@ -723,13 +728,17 @@ class LitVisPPC_Cross_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 				in_keys=[("embedding", "hvq"), ("embedding", "hpq")],
 				out_keys=[("embedding", "hvpq")])
 		})
+
+		_modules.update({
+			"multi_projector": TensorDictModule(multi_projector, in_keys=[("embedding", "hvpq")], out_keys=[("embedding", "hsq")])
+		})
 		
 		# --- Multimodal Projection (vis) --- #
 
 		# Vsion-to-proprio inter-modality projector
 		if multi2vis_projector is not None and self.W["multi_vis"] != 0:
 			_modules.update({
-				"multi2vis_projector": TensorDictModule(multi2vis_projector, in_keys=[("embedding", "hvpq")], out_keys=[("embedding", "zvsq")]),
+				"multi2vis_projector": TensorDictModule(multi2vis_projector, in_keys=[("embedding", "hsq")], out_keys=[("embedding", "zvsq")]),
 			})
 
 		# --- Multimodal Projection (ppc) --- #
@@ -738,7 +747,7 @@ class LitVisPPC_Cross_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 		
 		if multi2ppc_projector is not None and self.W["multi_ppc"] != 0:
 			_modules.update({
-				"multi2ppc_projector": TensorDictModule(multi2ppc_projector, in_keys=[("embedding", "hvpq")], out_keys=[("embedding", "zpsq")]),
+				"multi2ppc_projector": TensorDictModule(multi2ppc_projector, in_keys=[("embedding", "hsq")], out_keys=[("embedding", "zpsq")]),
 			})   
 
 		return TensorDictSequential(_modules)
@@ -1031,13 +1040,13 @@ class LitVisPPC_SimCLR_JEPA(_Lit_SimCLR_TT_Twin):
 
 		_modules.update({
 			"vis_diff": TensorDictModule(
-				lambda vis, ppc : torch.cat((vis, ppc), 1), 
+				lambda visq, visk : torch.cat((visq, visk), 1), 
 				in_keys=[("embedding", "hvq"), ("embedding", "hvk")],
 				out_keys=[("embedding", "hv_diff")])
 		})
 		_modules.update({
 			"ppc_diff": TensorDictModule(
-				lambda vis, ppc : torch.cat((vis, ppc), 1), 
+				lambda ppcq, ppck : torch.cat((ppcq, ppck), 1), 
 				in_keys=[("embedding", "hpq"), ("embedding", "hpk")],
 				out_keys=[("embedding", "hp_diff")])
 		})
@@ -1055,7 +1064,7 @@ class LitVisPPC_SimCLR_JEPA(_Lit_SimCLR_TT_Twin):
 
 		_modules.update({
 			"ppc_concat": TensorDictModule(
-				lambda vis, ppc : torch.cat((vis, ppc), 1), 
+				lambda ppc, vis : torch.cat((ppc, vis), 1), 
 				in_keys=[("embedding", "hpq"), ("embedding", "hv_diff")],
 				out_keys=[("embedding", "hpf")])
 		})

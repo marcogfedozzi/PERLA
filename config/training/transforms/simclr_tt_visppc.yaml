@@ -33,6 +33,8 @@ defaults:
 
   - double2float/ppconly@_here_
   - double2float/ppctargets@_here_
+  
+  - ppcaug/angle2sincos@_here_
   - imgaug/totensorimage@_here_
 
   - pin_memory

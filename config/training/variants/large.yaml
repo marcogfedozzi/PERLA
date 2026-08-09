@@ -2,7 +2,7 @@
 
 datamodule:
   train_size: 128
-  val_size: 64
+  val_size: 32
   test_size: 16
 
 trainer:

@@ -80,6 +80,7 @@ def register_resolvers():
 		
 
 	OmegaConf.register_new_resolver("mult", 	lambda x, y: x * y)
+	OmegaConf.register_new_resolver("sum", 		lambda *args: sum(list(args)))
 	OmegaConf.register_new_resolver("deg2rad", 	lambda x: float(np.deg2rad(x)))
 	OmegaConf.register_new_resolver("type", 	lambda x: hydra.utils.get_object(x))
 	OmegaConf.register_new_resolver("cls", 		lambda x: hydra.utils.get_class(x))

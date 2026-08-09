@@ -52,14 +52,14 @@ datamodule:
     fp: null #['w', 's']
     jp: null
     np: null
-    tp: e
+    tp: null
     sp: null #0.25
     mp: null
     h: null
   val_scene_params:
     seed: ${tuple:60,89}
   test_scene_params:
-    seed: ${tuple:80,99}
+    seed: ${tuple:90,99}
     jp: null
   datapath:  ${hydra:runtime.cwd}/data
   use_temp_local_datapath: true

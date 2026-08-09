@@ -11,13 +11,41 @@ parameters:
     min: 0
     max: 10
 
-  embedding_size:
-    values: [64,128,256]
+  #module.vis_encoder.embedding_size:
+  #  values: [64,128]
+  #module.ppc_encoder.embedding_size:
+  #  values: [16,32]
   
-  module.loss.temperature:
-    distribution: log_uniform_values
-    min: 0.01
-    max: 0.5
+  #module.loss.vis.temperature:
+  #  distribution: log_uniform_values
+  #  min: 0.01
+  #  max: 0.3
+    
+  #module.loss.ppc.temperature:
+  #  distribution: log_uniform_values
+  #  min: 0.001
+  #  max: 0.01
+
+  #module.loss.multi_vis.temperature:
+  #  distribution: log_uniform_values
+  #  min: 0.01
+  #  max: 0.1
+    
+  #module.loss.multi_ppc.temperature:
+  #  distribution: log_uniform_values
+  #  min: 0.1
+  #  max: 0.5
+
+  #datamodule.sample_weights_table.fs.100:
+  #  distribution: int_uniform
+  #  min: 1
+  #  max: 99
+  
+  #datamodule.train_replay_buffer_params.num_buffer_sampled:
+  #  values: [4,8,16,32]
+
+  #activation_fn._target_: # more reliable from sweep
+  #  values: [torch.nn.GELU, torch.nn.ReLU]
   
   #module/cltt_loss_fn@module.loss:
   #  values: [simclr_loss, moco_loss]
@@ -25,6 +53,41 @@ parameters:
   # TODO: test separately from sweep once good params are found
   #datamodule/scene_params/weights:
   #  values: [attn,rand_multi]
+  
+  module.loss.vis.ignore_radius:
+    distribution: int_uniform
+    min: 1
+    max: 10
+
+  module.loss.multi_vis.ignore_radius:
+    distribution: int_uniform
+    min: 1
+    max: 10
+
+  module.loss.ppc.ignore_radius:
+    distribution: int_uniform
+    min: 1
+    max: 10
+
+  module.loss.multi_ppc.ignore_radius:
+    distribution: int_uniform
+    min: 1
+    max: 10
+
+  module.optimizer.lr:
+    distribution: log_uniform_values
+    min: 3e-5
+    max: 3e-3
+
+  module.projector_optimizer.lr:
+    distribution: log_uniform_values
+    min: 3e-5
+    max: 3e-3
+
+  module.k_net_ema_decay:
+    distribution: log_uniform_values
+    min: 0.9
+    max: 0.999
   
 early_terminate:
   type: hyperband
@@ -35,16 +98,22 @@ run_cap: 100
 
 command:
   - ${env}
-  - uv
-  - run
+  - python
   - ${program}
   - ${args_no_hyphens}
+  #- +hpc=quick
   - trainer.num_nodes=1
   - trainer.devices=1
-  - logger.project=smiclr_tt
-  - datamodule.batch_size=128
-  - module.intramodal_weight=0
-  - variants/net=simclr_tt_visppc_aug
-  - variants=lean
+  - logger.project=hpc-smiclr_tt_cross
+  - datamodule.batch_size=512
+  - variants/net=simclr_tt_visppc_cross
+  - variants/frame_skip=mix
+  - variants=default
+  - module.vis_encoder.embedding_size=64
+  - module.ppc_encoder.embedding_size=32
+  - datamodule.train_replay_buffer_params.sample_from_all=false
+  - +datamodule.train_replay_buffer_params.num_buffer_sampled=16
+  - datamodule.scene_params.weights=null # test parameters on everything
+  #- datamodule.sample_weights_table.fs.10=100
   - --config-name
   - simclr_tt

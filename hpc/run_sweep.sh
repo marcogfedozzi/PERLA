@@ -5,13 +5,34 @@
 #SBATCH  --gres=gpu:1
 #SBATCH  --ntasks-per-node=1
 #SBATCH  --partition=gpuv
-#SBATCH  --time=01:00:00
+#SBATCH  --time=2:00:00
 #SBATCH  --mem=16G
 
 WORKDIR=/work/$USER/bbr
 FASTWORK=/fastwork/$USER/bbr # highly volatile memory, data is copied there
 DATADIR=/scratch # location of the data from *within* the container
-SWEEP_ID="${1}"
+
+parse_args() {
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            -c|--count)
+				COUNT="--count ${2}"
+				shift 2
+                ;;
+            -s|--sweep-id)
+				SWEEP_ID="${2}"
+				shift 2
+                ;;
+            \?)
+                echo "Usage: $0 [--count] [SWEEP_ID]"
+                exit 0
+                ;;
+        esac
+    done
+}
+
+parse_args "$@"
+echo "Starting run wandb agent $SWEEP_ID $COUNT"
 
 BIND="$WORKDIR/:/home,$FASTWORK:$DATADIR,$FASTWORK/tmp:/tmp,$FASTWORK/var/tmp:/var/tmp" # bind scratchdir to container
 
@@ -21,7 +42,8 @@ mkdir -p $FASTWORK/var/tmp
 cd $WORKDIR
 module load apptainer-1.4.1 # the "new singularity"
 
-srun apptainer exec -c --nv -H /home --bind $BIND bbr-phase0-train.sif wandb agent $SWEEP_ID
+
+srun apptainer exec -c --nv -H /home --bind $BIND bbr-phase0-train.sif wandb agent $SWEEP_ID $COUNT
 
 # notice that the container will read/write from files that, from the point of view of the container, are in $DATADIR
 # but that for the host are located in $FASTWORK

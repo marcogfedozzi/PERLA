@@ -211,6 +211,7 @@ class ProprioEncoder(nn.Module):
         channels = hidden_channels + [embedding_size]
 
         layers = _make_linear_blocks(channels, activation_fn, normalization)
+        layers.append(nn.LazyLinear(embedding_size))
         self.layers = nn.Sequential(*layers)
 
     def forward(self, x):

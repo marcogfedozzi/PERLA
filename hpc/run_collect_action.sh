@@ -21,7 +21,7 @@ MUJOCO_GL=egl
 PYOPENGL_PLATFORM=egl
 
 apptainer exec -c --nv -H /home --bind $BIND  --env "MUJOCO_GL=$MUJOCO_GL,PYOPENGL_PLATFORM=$PYOPENGL_PLATFORM" bbr-phase0-collect.sif python3 scripts/phase0_dataset_creation.py -m  \
- hydra.sweeper.num_samples=100 simulation.seed=$SEED \
+ hydra.sweeper.num_samples=100 hydra.sweeper.seed=$SEED \
  dataset.path=$DATADIR/toyreach_data_move_$SEED \
  --config-name run_collection_action
     

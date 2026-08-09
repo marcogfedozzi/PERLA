@@ -2,11 +2,11 @@
 
 #SBATCH  --job-name=bbr-collect
 #SBATCH  --ntasks=1
-#SBATCH  --cpus-per-task=20
+#SBATCH  --cpus-per-task=4
 #SBATCH  --mem=8G
 #SBATCH  --partition=gpuv
 #SBATCH  --gres=gpu:1
-#SBATCH  --time=6:00:00
+#SBATCH  --time=4:00:00
 
 WORKDIR=/work/$USER/bbr
 FASTWORK=/fastwork/$USER/bbr # highly volatile memory, data is copied there
@@ -55,8 +55,8 @@ cd $WORKDIR
 module load apptainer-1.4.1 # the "new singularity"
 
 apptainer exec -c --nv -H /home --bind $BIND  --env "MUJOCO_GL=$MUJOCO_GL,PYOPENGL_PLATFORM=$PYOPENGL_PLATFORM" bbr-phase0-collect.sif python3 scripts/phase0_dataset_creation.py -m  \
- hydra.sweeper.num_samples=50 simulation.seed=$SEED \
- $USE_MOCAP_ARGS\
+ hydra.sweeper.num_samples=50 hydra.sweeper.seed=$SEED \
+ $USE_MOCAP_ARGS \
  $FS_LONG_ARGS \
  dataset.path=$DATADIR/data_$SEED \
  --config-name run_collection

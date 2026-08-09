@@ -1,4 +1,5 @@
 _target_: torchrl.modules.MLP
+_convert_: full
 in_features: ${embedding_size}
 out_features: 128
 num_cells: [64, 128]
@@ -6,4 +7,6 @@ activation_class: ${activation_fn}
 norm_class:
   _target_: torch.nn.LayerNorm #BatchNorm1d
   _partial_: True
-norm_kwargs:  [{"normalized_shape": 64}, {"normalized_shape": 128}]
+norm_kwargs:   
+  - normalized_shape: ${oc.select:...num_cells.0}
+  - normalized_shape: ${oc.select:...num_cells.1}
