@@ -25,6 +25,7 @@ from omegaconf import DictConfig, OmegaConf
 from omegaconf.errors import ConfigAttributeError
 from torchrl.data import LazyMemmapStorage, FlatStorageCheckpointer
 from functools import partial
+import json
 
 class WrapperReplayBufferEnsemble(ReplayBufferEnsemble):
 	"""
@@ -169,11 +170,14 @@ class LitDataModule(pl.LightningDataModule):
 		self.squeeze_batch = squeeze_batch
 		self.shuffle_scenes = shuffle_scenes	
 		self.shuffle_val_scenes = shuffle_val_scenes if shuffle_val_scenes is not None else shuffle_scenes	
-		self.shuffle_test_scenes = shuffle_test_scenes if shuffle_test_scenes is not None else shuffle_scenes	
+		self.shuffle_test_scenes = shuffle_test_scenes if shuffle_test_scenes is not None else shuffle_scenes
 
-		self.scene_names, scene_pattern = bbr.utils.get_scene_name(**scene_params, datadir=self.datapath)
-		self.val_scene_names, val_pattern = bbr.utils.get_scene_name(**val_scene_params, datadir=self.datapath) if val_scene_params is not None else [None, None]
-		self.test_scene_names, test_pattern = bbr.utils.get_scene_name(**test_scene_params, datadir=self.datapath)
+		self.scene_names 	= {}	
+		scene_pattern 		= {}
+
+		self.scene_names["train"], scene_pattern["train"] 	= bbr.utils.get_scene_name(**scene_params, datadir=self.datapath)
+		self.scene_names["val"],   scene_pattern["val"] 	= bbr.utils.get_scene_name(**val_scene_params, datadir=self.datapath) if val_scene_params is not None else [None, None]
+		self.scene_names["test"],  scene_pattern["test"] 	= bbr.utils.get_scene_name(**test_scene_params, datadir=self.datapath)
 
 		#self.scene_weights = bbr.utils.weight_scene_name(self.scene_names, sample_weights_table)
 		#self.val_scene_weights = bbr.utils.weight_scene_name(self.val_scene_names, sample_weights_table) if self.val_scene_names is not None else None
@@ -193,15 +197,15 @@ class LitDataModule(pl.LightningDataModule):
 		
 		_maybe_sample = partial(bbr.utils.sample_from_subsets, weights_table=sample_weights_table, rng_generator=self._rng) if sample_weights_table else lambda scene_names, N: scene_names[:N]
 
-		assert len(self.scene_names) > 0, f"No scene names found for pattern {scene_pattern} in path {self.datapath}"
-		assert self.val_scene_names is None or len(self.val_scene_names) > 0, f"No validation scene names found for pattern {val_pattern} in path {self.datapath}"
-		assert len(self.test_scene_names) > 0, f"No test scene names found for pattern {test_pattern} in path {self.datapath}"
+		assert len(self.scene_names["train"]) > 0, f"No scene names found for pattern {scene_pattern['train']} in path {self.datapath}"
+		assert self.scene_names["val"] is None or len(self.scene_names["val"]) > 0, f"No validation scene names found for pattern {scene_pattern['val']} in path {self.datapath}"
+		assert len(self.scene_names["test"]) > 0, f"No test scene names found for pattern {scene_pattern['test']} in path {self.datapath}"
 
-		if self.val_scene_names is None and self.train_val_split is not None:
+		if self.scene_names["val"] is None and self.train_val_split is not None:
 			logging.warning("Validation scene parameters were specified, together with a train-val split: the latter will be ignored.")
 
-		msg = " " if self.val_scene_names is None else f", {len(self.val_scene_names)} for validation, "
-		logging.debug(f"Found {len(self.scene_names)} scenes for training{msg}and {len(self.test_scene_names)} scenes for testing")
+		msg = " " if self.scene_names["val"] is None else f", {len(self.scene_names['val'])} for validation, "
+		logging.debug(f"Found {len(self.scene_names['train'])} scenes for training{msg}and {len(self.scene_names['test'])} scenes for testing")
 
 		if train_size is not None and val_size is not None and self.train_val_split is not None:
 			logging.warning("Both train_size/val_size and train_val_split were specified: the latter will be overridden by train_size/val_size.")
@@ -211,59 +215,41 @@ class LitDataModule(pl.LightningDataModule):
 
 		if test_size is not None:
 			assert test_size > 0, "max_test_sizes must be positive"
-			assert len(self.test_scene_names) >= test_size, f"Not enough test scenes available; got {len(self.test_scene_names)}, requested {test_size}"
+			assert len(self.scene_names["test"]) >= test_size, f"Not enough test scenes available; got {len(self.scene_names['test'])}, requested {test_size}"
 
-			self.test_scene_names = _maybe_shuffle(_maybe_sample(self.test_scene_names, test_size))
+			self.scene_names["test"] = _maybe_shuffle(_maybe_sample(self.scene_names["test"], test_size))
 			logging.debug(f"Using only the first {test_size} test scenes")
 
-		if self.val_scene_names is not None and val_size is not None:
+		if self.scene_names["val"] is not None and val_size is not None:
 			assert val_size > 0, "max_val_sizes must be positive"
-			assert len(self.val_scene_names) > 0, "No validation scenes available to limit"
-			assert len(self.val_scene_names) >= val_size, f"Not enough validation scenes available; got {len(self.val_scene_names)}, requested {val_size}"
+			assert len(self.scene_names["val"]) > 0, "No validation scenes available to limit"
+			assert len(self.scene_names["val"]) >= val_size, f"Not enough validation scenes available; got {len(self.scene_names['val'])}, requested {val_size}"
 
-			self.val_scene_names = _maybe_shuffle(_maybe_sample(self.val_scene_names, val_size))
+			self.scene_names["val"] = _maybe_shuffle(_maybe_sample(self.scene_names["val"], val_size))
 			logging.debug(f"Using only the first {val_size} validation scenes")
 
 		if train_size is not None:
 			assert train_size > 0, "max_train_sizes must be positive"
 
-			if self.val_scene_names is None and val_size is not None:
+			if self.scene_names["val"] is None and val_size is not None:
 				# Val is not specified and will be split from train each epoch
 				#
-				assert len(self.scene_names) >= (train_size + val_size), f"Not enough training scenes to limit both training and validation sets; got {len(self.scene_names)}, requested {train_size + val_size}"
-				self.val_scene_names = _maybe_shuffle(_maybe_sample(self.scene_names[train_size:], val_size))
-				self.scene_names = _maybe_shuffle(_maybe_sample(self.scene_names, train_size))
+				assert len(self.scene_names["train"]) >= (train_size + val_size), f"Not enough training scenes to limit both training and validation sets; got {len(self.scene_names['train'])}, requested {train_size + val_size}"
+				self.scene_names["val"] = _maybe_shuffle(_maybe_sample(self.scene_names["train"][train_size:], val_size))
+				self.scene_names["train"] = _maybe_shuffle(_maybe_sample(self.scene_names["train"], train_size))
 
 				logging.debug(f"Using only the first {train_size} training scenes and {val_size} validation scenes")
 
 			else:
-				assert len(self.scene_names) >= train_size, f"Not enough training scenes available; got {len(self.scene_names)}, requested {train_size}"
-				self.scene_names = _maybe_shuffle(_maybe_sample(self.scene_names, train_size))
+				assert len(self.scene_names["train"]) >= train_size, f"Not enough training scenes available; got {len(self.scene_names['train'])}, requested {train_size}"
+				self.scene_names["train"] = _maybe_shuffle(_maybe_sample(self.scene_names["train"], train_size))
 				logging.debug(f"Using only the first {train_size} training scenes")
 
-		logging.debug(f"Train scene pattern {scene_pattern}, Val scene pattern {val_pattern}, Test scene pattern {test_pattern}")
+		logging.debug(f"Train scene pattern {scene_pattern['train']}, Val scene pattern {scene_pattern['val']}, Test scene pattern {scene_pattern['test']}")
 
 		self._check_batch_size()
 
-		# --- Transforms --- #
-
-		self.transforms = transforms
-
-		# --- Replay Buffers --- #
-
-		self.replay_buffers: Dict[str, List[ReplayBuffer]] = {"train": [], "val": [], "test": []}
-
-		self.replay_buffers_params = {}
-		self.replay_buffers_params["batch_size"] 			= self._batch_size
-		self.replay_buffers_params["steps_per_epoch"] 		= self.steps_per_epoch
-		self.replay_buffers_params["squeeze_ensemble"] 		= self.squeeze_batch
-		self.replay_buffers_params["randomize_ensemble"] 	= self.randomize_batch_order
-		self.replay_buffers_params["transform"] 			= self.transforms
-
-		self.train_replay_buffer_params = self.DEFAULT_RB_PARAMS if not train_replay_buffer_params else train_replay_buffer_params
-		self.val_replay_buffer_params = self.DEFAULT_RB_PARAMS if not validation_replay_buffer_params else validation_replay_buffer_params
-		self.test_replay_buffer_params = self.DEFAULT_RB_PARAMS if not test_replay_buffer_params else test_replay_buffer_params
-
+		
 		# -- Define data storage path -- #
 
 		if self.use_temp_local_datapath or \
@@ -279,15 +265,49 @@ class LitDataModule(pl.LightningDataModule):
 		# while data_dst points to the temporary local directory where the data will be recreated,
 		# needed if the memmap'd version is compressed (e.g. flat) and we do not want to modify the
 		# original data.
+
+		# --- Transforms --- #
+
+		self.transforms = transforms
+
+		# --- Replay Buffers --- #
+
+		self.replay_buffers: Dict[str, List[ReplayBuffer]] = {"train": [], "val": [], "test": []}
+
+		self.shared_replay_buffers_params = {}
+		self.shared_replay_buffers_params["batch_size"] 			= self._batch_size
+		self.shared_replay_buffers_params["squeeze_ensemble"] 		= self.squeeze_batch
+		self.shared_replay_buffers_params["randomize_ensemble"] 	= self.randomize_batch_order
+		self.shared_replay_buffers_params["transform"] 				= self.transforms
+
+		self.replay_buffers_params = {}
+
+		self.replay_buffers_params["train"] = self.DEFAULT_RB_PARAMS if not train_replay_buffer_params else train_replay_buffer_params
+		self.replay_buffers_params["val"] 	= self.DEFAULT_RB_PARAMS if not validation_replay_buffer_params else validation_replay_buffer_params
+		self.replay_buffers_params["test"] 	= self.DEFAULT_RB_PARAMS if not test_replay_buffer_params else test_replay_buffer_params
+
+
+		self.min_scene_len = {stage: self.steps_per_epoch or np.inf for stage in self.replay_buffers}
+
+		# Compute shortest trajectory to inform the replaybuffers in case of multigpu env
+		for stage in self.scene_names:
+			for scene_name in self.scene_names[stage]:
+				# read length in datapath/scenename/storage/_storage_shape/meta.json:data[0]
+				with open(os.path.join(self.data_src, scene_name, "storage", "_storage_shape", "meta.json")) as file:
+					data = json.load(file)
+					scene_len = data["data"][0]
+					if scene_len < self.min_scene_len[stage]:
+						self.min_scene_len[stage] = scene_len
+
 		self.operate_on_batch = self._init_norm_transform_func
 
 	def _check_batch_size(self) -> None:
 
-		assert  self._batch_size % len(self.scene_names) == 0, f"Batch size must be divisible by the number of scenes; got {self._batch_size} and {len(self.scene_names)}"
-		assert  self._batch_size % len(self.test_scene_names) == 0, f"Batch size must be divisible by the number of test scenes; got {self._batch_size} and {len(self.test_scene_names)}"
+		assert  self._batch_size % len(self.scene_names["train"]) == 0, f"Batch size must be divisible by the number of scenes; got {self._batch_size} and {len(self.scene_names['train'])}"
+		assert  self._batch_size % len(self.scene_names["test"]) == 0, f"Batch size must be divisible by the number of test scenes; got {self._batch_size} and {len(self.scene_names['test'])}"
 		
-		if self.val_scene_names is not None:
-			assert  self._batch_size % len(self.val_scene_names) == 0, f"Batch size must be divisible by the number of validation scenes; got {self._batch_size} and {len(self.val_scene_names)}"
+		if self.scene_names["val"] is not None:
+			assert  self._batch_size % len(self.scene_names["val"]) == 0, f"Batch size must be divisible by the number of validation scenes; got {self._batch_size} and {len(self.scene_names['val'])}"
 
 	def prepare_data(self) -> None:
 		# NOTE: while some values are set in this function, that is called only on rank 0,
@@ -296,6 +316,7 @@ class LitDataModule(pl.LightningDataModule):
 
 		# Retrieve all the names of the scenes
 		# Download all those data if needed
+		
 
 		def close_tmp_dir():
 			if os.path.exists(self.local_datapath):
@@ -320,8 +341,8 @@ class LitDataModule(pl.LightningDataModule):
 				logging.info(f"Downloading data from {self.datapath} to {self.local_datapath}. This might take a while.")
 				
 				from tqdm import tqdm
-				with tqdm(total=len(self.scene_names), desc="Downloading data") as pbar:
-					for scene_name in self.scene_names:
+				with tqdm(total=len(self.scene_names["train"]), desc="Downloading data") as pbar:
+					for scene_name in self.scene_names["train"]:
 						remote_scene_path = os.path.join(self.datapath, scene_name)
 						local_scene_path = os.path.join(self.local_datapath, scene_name)
 
@@ -340,6 +361,7 @@ class LitDataModule(pl.LightningDataModule):
 				logging.info(f"Data downloaded to {self.local_datapath}")
 			else:
 				logging.warning(f"Data at {self.datapath} is not local. Loading the data from the mount will incur in extra time for each sample.")
+
 			
 	def _get_replay_buffer(self, scene_path: str, storage_path: str, shuffle: bool = True) -> ReplayBuffer:
 		# https://docs.pytorch.org/rl/0.9/reference/data.html#checkpointing-replay-buffers
@@ -392,17 +414,17 @@ class LitDataModule(pl.LightningDataModule):
 
 			scenes = {}
 
-			num_scenes = len(self.scene_names) // _world_size
+			num_scenes = len(self.scene_names["train"]) // _world_size
 			_from 	= int(_global_rank*num_scenes)
 			_to 	= int((_global_rank+1)*num_scenes)				
 			logging.debug(f"Rank {_global_rank} loading scenes from {_from} to {_to}")
 
-			vnum_scenes = len(self.val_scene_names) // _world_size
+			vnum_scenes = len(self.scene_names["val"]) // _world_size
 			_vfrom 	= int(_global_rank*vnum_scenes)
 			_vto 	= int((_global_rank+1)*vnum_scenes)		
 
-			scenes["train"] = self.scene_names[_from:_to]
-			scenes["val"] 	= self.val_scene_names[_vfrom:_vto]
+			scenes["train"] = self.scene_names["train"][_from:_to]
+			scenes["val"] 	= self.scene_names["val"][_vfrom:_vto]
 
 			logging.debug(f"Rank {_global_rank} loading val scenes from {_vfrom} to {_vto} for training and {_vfrom} to {_vto} for validation")
 			
@@ -419,16 +441,31 @@ class LitDataModule(pl.LightningDataModule):
 						raise E
 					logging.debug(f"[{_stage.upper()}] Load ok")
 
+				self.replay_buffers_params[_stage]["steps_per_epoch"] = floor(self.min_scene_len[_stage]*len(self.replay_buffers[_stage])/self.batch_size)
+
+				if self.replay_buffers_params[_stage].get("num_buffer_sampled"):
+					self.replay_buffers_params[_stage]["num_buffer_sampled"] = min(len(self.replay_buffers['train']), int(self.replay_buffers_params[_stage]["num_buffer_sampled"] / _world_size))
+
+
+				logging.info(f"{_stage}{_global_rank}\t: Steps-per-epoch: {self.replay_buffers_params[_stage].get('steps_per_epoch')}\t--- " +
+				 f"Num-buffer-sampled: {self.replay_buffers_params[_stage].get('num_buffer_sampled')}\t--- " +
+				 f"Len-buffers: {len(self.replay_buffers[_stage])}")
+
 			logging.info(f"Loaded {len(self.replay_buffers['train'])} training scenes and {len(self.replay_buffers['val'])} validation scenes")
 
 		if stage == "test":
 			self.replay_buffers["test"] = []
-			for i, scene_name in enumerate(self.test_scene_names):
+			for i, scene_name in enumerate(self.scene_names["test"]):
 				# Note that test examples are not shuffled
 
 				self.replay_buffers["test"].append(self._get_replay_buffer(os.path.join(self.data_src, scene_name), os.path.join(self.data_dst, scene_name), shuffle=shuffle[stage]))
 
-		
+			
+			self.replay_buffers_params[stage]["steps_per_epoch"] = floor(self.min_scene_len[stage]*len(self.replay_buffers[stage])/self.batch_size)
+
+			if self.replay_buffers_params[stage].get("num_buffer_sampled"):
+				self.replay_buffers_params["test"]["num_buffer_sampled"] = int(self.replay_buffers_params["test"]["num_buffer_sampled"] / _world_size)
+
 
 
 
@@ -478,19 +515,20 @@ class LitDataModule(pl.LightningDataModule):
 		
 		return WrapperReplayBufferEnsemble(
 			*self.replay_buffers["train"], 
-			**self.replay_buffers_params, 
-			**self.train_replay_buffer_params,
+			**self.shared_replay_buffers_params, 
+			**self.replay_buffers_params["train"],
 			generator=_torch_rng
 		)
 	
 	def val_dataloader(self) -> TRAIN_DATALOADERS:
+
 		_torch_rng = torch.Generator()
 		_torch_rng.manual_seed(self._seed)
 
 		return WrapperReplayBufferEnsemble(
 			*self.replay_buffers["val"], 
-			**self.replay_buffers_params, 
-			**self.val_replay_buffer_params,
+			**self.shared_replay_buffers_params, 
+			**self.replay_buffers_params["val"],
 			generator=_torch_rng
 		)
 	
@@ -500,8 +538,8 @@ class LitDataModule(pl.LightningDataModule):
 
 		return WrapperReplayBufferEnsemble(
 			*self.replay_buffers["test"], 
-			**self.replay_buffers_params, 
-			**self.test_replay_buffer_params,
+			**self.shared_replay_buffers_params, 
+			**self.replay_buffers_params["test"],
 			generator=_torch_rng
 		)
 
@@ -514,7 +552,7 @@ class LitDataModule(pl.LightningDataModule):
 		if self.squeeze_batch:
 			return self._batch_size
 		else:
-			return torch.Size([len(self.scene_names), self._batch_size // len(self.scene_names)])
+			return torch.Size([len(self.scene_names["train"]), self._batch_size // len(self.scene_names["train"])])
 	
 	@batch_size.setter
 	def batch_size(self, value: int) -> None:

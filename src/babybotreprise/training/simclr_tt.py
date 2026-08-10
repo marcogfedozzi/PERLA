@@ -57,19 +57,21 @@ class _Lit_SimCLR_TT(_LightningModule):
 		# optimizer classes and kwargs for later optimizer construction
 		self._optimizer_class = optimizer
 		self._projector_optimizer_class = projector_optimizer if projector_optimizer is not None else optimizer
-	
-	def setup(self, stage):
 
-		if self.trainer.world_size > 1:
-			logging.info("Running in DDP mode - activating all_gather for SimCLR_TT")
-
-			self._shuffle_batch = self._batch_shuffle_ddp
-			self._unshuffle_batch = self._batch_unshuffle_ddp
-		else:
-			self._shuffle_batch = self._batch_shuffle_local
-			self._unshuffle_batch = self._batch_unshuffle_local
-
-		return super().setup(stage)
+	# Cleanup - needed only if batchnorm is present in the Net.
+	# TODO: check for its presence and add this back
+	#def setup(self, stage):
+	#
+	#	if self.trainer.world_size > 1:
+	#		logging.info("Running in DDP mode - activating all_gather for SimCLR_TT")
+	#
+	#		self._shuffle_batch = self._batch_shuffle_ddp
+	#		self._unshuffle_batch = self._batch_unshuffle_ddp
+	#	else:
+	#		self._shuffle_batch = self._batch_shuffle_local
+	#		self._unshuffle_batch = self._batch_unshuffle_local
+	#
+	#	return super().setup(stage)
 
 	@classmethod
 	@torch.no_grad()
@@ -114,6 +116,8 @@ class _Lit_SimCLR_TT(_LightningModule):
 		# gather from all gpus
 		batch_size_this = x.shape[0]
 		batch_size_all = batch_size_this*self.trainer.world_size
+
+		logging.info(f"[Batch Shuffle DDP] RANK {self.local_rank} tensor size {x.shape}")
 
 		x_gather = self.all_gather(x, sync_grads=False) # [world_size, batch_size_this, ...]
 		
@@ -450,13 +454,14 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
 		if self._detach_k_net:
 			x_k = x_k.detach()
 
-		x_k, idx_unshuffle = self._shuffle_batch(x_k) # shuffle for making use of BN
+		# CLeanup: shuffling across devices unnecessary unless BatchNorm is used
+		#x_k, idx_unshuffle = self._shuffle_batch(x_k) # shuffle for making use of BN
 
 		x = self.q_net(x)
 
 		with self._maybe_no_grad():
 			x_k = self.k_net(x_k)
-			x_k = self._unshuffle_batch(x_k, idx_unshuffle) # undo shuffle
+			#x_k = self._unshuffle_batch(x_k, idx_unshuffle) # undo shuffle
 			
 		#x[("embedding","zk")] = x_k[("embedding","zq")]
 		for k in x_k["embedding"].keys():
@@ -884,11 +889,11 @@ class LitVisPPC_Diff_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 		x_k = TensorDict(batch_size=x.batch_size, device=x.device)
 
 		x_k["input"] = x["target"]
-		x_k, idx_unshuffle = self._shuffle_batch(x_k) # shuffle for making use of BN
+		#x_k, idx_unshuffle = self._shuffle_batch(x_k) # shuffle for making use of BN
 
 		x = self.q_net(x)
 		x_k = self.k_net(x_k)
-		x_k = self._unshuffle_batch(x_k, idx_unshuffle) # undo shuffle
+		#x_k = self._unshuffle_batch(x_k, idx_unshuffle) # undo shuffle
 
 		for k in x_k["embedding"].keys():
 			if k[-1] == "q":

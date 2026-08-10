@@ -521,7 +521,7 @@ class LogSimilarityMatrixCallback(pl.Callback):
 		self.every_n_epochs = every_n_epochs
 
 		self.features = {}
-		self._last_logged_epoch = 0
+		self._last_logged_epoch = -1e3 # log the first epoch by setting this low
 		self.keys_to_compare = keys_to_compare
 		self.M = max_display
 
@@ -529,24 +529,58 @@ class LogSimilarityMatrixCallback(pl.Callback):
 		for pair in keys_to_compare:
 			self._all_keys.update(pair)
 
+		self.sim = {pair: None for pair in self.keys_to_compare}
+
 
 	@rank_zero_only
-	def on_validation_batch_end(self, trainer, pl_module, outputs, batch, batch_idx, dataloader_idx = 0):
-		if batch_idx != 1:
-			return  # only log from the first batch to avoid OOM
-		
-		for key in outputs.keys():
+	def on_validation_batch_end(self, trainer, pl_module, outputs, batch: TensorDict, batch_idx, dataloader_idx = 0):
+		#if batch_idx != 1:
+		#	return  # only log from the first batch to avoid OOM
+		#for key in outputs.keys():
+#
+		#	if not key.startswith(self.TARGET_PREFIX):
+		#		continue
+#
+		#	clean_key = key.split(self.TARGET_PREFIX)[1]
+#
+		#	if not clean_key in self._all_keys:
+		#		continue
+#
+		#	self.features[clean_key] = outputs[key].detach().cpu()
+
+		if trainer.current_epoch - self._last_logged_epoch < self.every_n_epochs:
+			return
+
+		for pair in self.keys_to_compare:
+			feats = []
+			for k in pair:
+				feat = outputs.get(self.TARGET_PREFIX+k, None)
+				if feat is None:
+					break
+				feats.append(feat.detach().cpu())
+
+			if len(feats) < len(pair): continue
 			
+			sim = self._compute_similarity(*feats)
 
-			if not key.startswith(self.TARGET_PREFIX):
-				continue
+			if self.sim[pair] is None:
+				self.sim[pair] = sim
 
-			clean_key = key.split(self.TARGET_PREFIX)[1]
+			else:
+				self.sim[pair] = (self.sim[pair]*batch_idx + sim)/(batch_idx+1) # running average
 
-			if not clean_key in self._all_keys:
-				continue
 
-			self.features[clean_key] = outputs[key].detach().cpu()
+
+	def _compute_similarity(self, feat_1, feat_2):
+
+		z = F.normalize(torch.cat([feat_1, feat_2], dim=0), dim=1)
+		if self.M is not None and z.shape[0] > 2*self.M:
+			sim = torch.nn.functional.cosine_similarity(z[:self.M, None], z[None, :self.M], dim=-1).numpy()
+		else:
+			sim = torch.nn.functional.cosine_similarity(z[:, None], z[None, :], dim=-1).numpy()
+
+		return sim
+
 		
 	@rank_zero_only
 	def on_validation_epoch_end(self, trainer, pl_module):
@@ -556,18 +590,8 @@ class LogSimilarityMatrixCallback(pl.Callback):
 
 		self._last_logged_epoch = trainer.current_epoch
 
-		for pair in self.keys_to_compare:
-			if pair[0] not in self.features.keys() or pair[1] not in self.features.keys():
-				continue
-
-			feat_1 = self.features[pair[0]]
-			feat_2 = self.features[pair[1]]
-
-			z = F.normalize(torch.cat([feat_1, feat_2], dim=0), dim=1)
-			if self.M is not None and z.shape[0] > 2*self.M:
-				sim = torch.nn.functional.cosine_similarity(z[:self.M, None], z[None, :self.M], dim=-1).numpy()
-			else:
-				sim = torch.nn.functional.cosine_similarity(z[:, None], z[None, :], dim=-1).numpy()
+		for pair, sim in self.sim.items():
+			if sim is None: continue
 
 			fig, ax = plt.subplots(figsize=(4, 4))
 			im = ax.imshow(sim, vmin=-1, vmax=1, cmap="RdBu")
@@ -575,9 +599,15 @@ class LogSimilarityMatrixCallback(pl.Callback):
 			fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
 			fig.canvas.draw()
 
-			trainer.logger.log_image(f"sim/{pair[0]}_{pair[1]}",[PIL.Image.frombytes('RGBA', fig.canvas.get_width_height(),
+			trainer.logger.log_image(f"val/sim/{pair[0]}_{pair[1]}",[PIL.Image.frombytes('RGBA', fig.canvas.get_width_height(),
 				fig.canvas.buffer_rgba()),], step=trainer.global_step)
 			plt.close()
+
+	@rank_zero_only
+	def on_validation_epoch_start(self, trainer, pl_module):
+		# Reset all similarity average matrices
+		for pair in self.sim:
+			self.sim[pair] = None
 
 class LogSimilarityMetricsCallback(pl.Callback):
 	def __init__(self, every_n_epochs: int = 1):

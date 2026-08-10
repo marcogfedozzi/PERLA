@@ -12,6 +12,8 @@ WORKDIR=/work/$USER/bbr
 FASTWORK=/fastwork/$USER/bbr # highly volatile memory, data is copied there
 DATADIR=/scratch # location of the data from *within* the container
 
+COUNT=""
+
 parse_args() {
     while [[ $# -gt 0 ]]; do
         case "$1" in

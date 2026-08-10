@@ -10,9 +10,9 @@ defaults:
   - _self_
 
 log_similarity_callback:
-    every_n_epochs: 10
+    every_n_epochs: 20
     keys_to_compare: 
-    - ["vq", "vk"]  
-    - ["pq", "pk"]
-    - ["vsq","vk"]
-    - ["psq","pk"]
+    - ["zvq", "zvk"]  
+    - ["zpq", "zpk"]
+    - ["zvsq","zvk"]
+    - ["zpsq","zpk"]

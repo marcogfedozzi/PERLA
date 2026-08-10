@@ -32,28 +32,28 @@ ppc_encoder:
 loss:
   vis:
     temperature: 0.05 # 0.1
-    ignore_radius: 2
+    ignore_radius: 5
   ppc:
     temperature: 0.01
     ignore_radius: 5
   multi_vis:
     temperature: 0.1
-    ignore_radius: 1
+    ignore_radius: 5
   multi_ppc:
     temperature: 0.05
     ignore_radius: 1
 
 # optimizer choices
 optimizer:
-  lr: 1e-4
+  lr: 1.5e-3 # 1e-4
 
 projector_optimizer:
-  lr: 1e-3
+  lr: 8e-4 # 1e-3
 
 intramodal_weight: 1.0
 intermodal_weight: 1.0
 
-k_net_ema_decay: 0.99
+k_net_ema_decay: 0.9 # 0.99
 
 vis_projector:
   in_features: ${module.vis_encoder.embedding_size}

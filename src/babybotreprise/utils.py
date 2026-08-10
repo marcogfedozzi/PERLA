@@ -252,14 +252,17 @@ def get_scene_name(is_rand: bool = False,
 
 	if not is_rand:
 		if weights is not None:
-			isnonzero = False
-			for x in weights:
-				isnonzero |= x > 0
-				
-			if isnonzero:
-				wp = "_".join(map(lambda x: str(x).replace('.', ''), weights))
-				outname += "_w" + wp
-				pattern += "_w" +  wp
+			if len(weights) == 0:
+				pattern += "_w"
+			else:
+				isnonzero = False
+				for x in weights:
+					isnonzero |= x > 0
+					
+				if isnonzero:
+					wp = "_".join(map(lambda x: str(x).replace('.', ''), weights))
+					outname += "_w" + wp
+					pattern += "_w" +  wp
 			# else:
 			#	ignore the argument altogether if weights are all zeros
 
@@ -303,6 +306,7 @@ def get_scene_name(is_rand: bool = False,
 			pattern += f"_{name}" + str(pval)
 
 	pattern += r"$"
+
 
 	_filt = partial(_multi_filt, filt_list=params_filt, pattern=pattern)
 
