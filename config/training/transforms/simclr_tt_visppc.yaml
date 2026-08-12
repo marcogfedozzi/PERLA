@@ -19,6 +19,8 @@
 #
 #  - _self_
 defaults:
+  - pin_memory
+  - todevice
 
   - rename/tt_vistargets@_here_
   - rename/visonly@_here_
@@ -37,8 +39,6 @@ defaults:
   - ppcaug/angle2sincos@_here_
   - imgaug/totensorimage@_here_
 
-  - pin_memory
-  - todevice
 
   # Move to GPU before image transformation
 

@@ -7,24 +7,50 @@ then
 	exit 1
 fi
 
-set_file_names () {
-	# a function that reads all the trailing command line arguments and adds them to the FILES_TO_COPY array
+SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null 2>&1 && pwd )"
+SOURCE_SUBDIR="models"
+SAVE_SUBDIR=""
 
-	# loop over all the arguments
-	for arg in "$@"
-	do
-		if [[ $arg == -* ]]
-		then
-			# remove the dash from the argument
-			FILES_TO_EXCLUDE+=(${arg:1})
-		# otherwise, add it to the FILES_TO_COPY array
-		else
-			FILES_TO_COPY+=($arg)
-		fi
-	done
+parse_args() {
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            -s|--save-dir)
+                if [ -n "$2" ] && [[ ! "$2" =~ ^- ]]; then
+                    SAVE_SUBDIR="$2"
+                    shift 2
+                else
+                    echo "Error: $1 requires a directory name argument."
+                    exit 1
+                fi
+                ;;
+            -d|--source-dir)
+                if [ -n "$2" ] && [[ ! "$2" =~ ^- ]]; then
+                    SOURCE_SUBDIR="$2"
+                    shift 2
+                else
+                    echo "Error: $1 requires a directory name argument."
+                    exit 1
+                fi
+                ;;
+            \?)
+                echo "Usage: $0 [--save-dir DIR] [DATA_NUMBER]"
+                exit 0
+                ;;
+            *)
+                echo "Unrecognized argument $1"
+                exit 0
+                ;;
+        esac
+    done
 }
 
-set_file_names "$@"
+parse_args "$@"
+
+# if SAVE_SUBDIR is not set, assign it the same value as SOURCE_SUBDIR
+if [ -z "$SAVE_SUBDIR" ]
+then
+	SAVE_SUBDIR="$SOURCE_SUBDIR"
+fi
 
 # get the location of this bash script
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null 2>&1 && pwd )"
@@ -40,6 +66,8 @@ then
 	EXC=--exclude=${FILES_TO_EXCLUDE[@]}
 fi
 
-echo $STR" and saving them to $SAVE_DIR"
 
-ssh $FRANKLIN_USERNAME@fe01.franklin.iit.local tar -C /work/$FRANKLIN_USERNAME/bbr/models -cf - ${FILES_TO_COPY[@]} ${EXC} | tar -C $SAVE_DIR -xvf -
+SAVE_DIR="$SCRIPT_DIR/../$SAVE_SUBDIR"
+
+echo $STR" and saving them to $SAVE_DIR"
+rsync -avz "$FRANKLIN_USERNAME@fe01.franklin.iit.local:/work/$FRANKLIN_USERNAME/bbr/${SOURCE_SUBDIR}${DATADIR}/"* "$SAVE_DIR/"

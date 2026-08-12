@@ -186,7 +186,7 @@ def replace_cfg_targetpath(cfg: Dict | DictConfig, key: str, old_subpath: str, n
 	old_value: str = subcfg.get(tgt_k, None)
 
 	if old_value is None:
-		raise ValueError(f"No {tgt_k} value for {key} found in the supplied config file.")
+		raise KeyError(f"No {tgt_k} value for {key} found in the supplied config file.")
 
 	new_value = old_value.replace(old_subpath, new_subpath)
 

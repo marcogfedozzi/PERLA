@@ -64,12 +64,12 @@ srun apptainer exec  -c --nv -H /home --bind $BIND bbr-phase0-train.sif \
  datamodule.batch_size=512 \
  variants=large variants/net=simclr_tt_visppc_cross \
  variants/frame_skip=mix \
- datamodule.use_temp_local_datapath=false \
- datamodule.train_replay_buffer_params.sample_from_all=false \
+ #datamodule.use_temp_local_datapath=false \
  +datamodule.train_replay_buffer_params.num_buffer_sampled=16 \
  datamodule/scene_params/weights=${WEIGHTS} \
  seed=${SEED} \
  --config-name simclr_tt
+ datamodule.train_replay_buffer_params.sample_from_all=false \
 
 # notice that the container will read/write from files that, from the point of view of the container, are in $DATADIR
 # but that for the host are located in $FASTWORK

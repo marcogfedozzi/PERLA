@@ -41,7 +41,10 @@ class LitRegressor(_LightningModule):
 		cfg = get_wandb_config(project_name, entity_name, run_id)
 
 		# TAPULLO
-		replace_cfg_targetpath(cfg, key="module.loss", old_subpath="simclr_tt", new_subpath="losses")
+		try:
+			replace_cfg_targetpath(cfg, key="module.loss", old_subpath="simclr_tt", new_subpath="losses")
+		except KeyError:
+			pass
 		try:
 			replace_cfg_targetpath(cfg, key="module.loss.contrastive_loss", old_subpath="simclr_tt", new_subpath="losses")
 		except KeyError:

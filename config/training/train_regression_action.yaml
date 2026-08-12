@@ -10,12 +10,12 @@ datamodule:
 
   scene_params:
     prefix: toyreach_scenelpc
-    seed:  ${tuple:600,659}
-    tp: null
+    seed:  ${tuple:600,669}
+    tp: rh
   val_scene_params:
-    seed:  ${tuple:660,684}
+    seed:  ${tuple:670,689}
   test_scene_params:
-    seed:  ${tuple:685,699}
+    seed:  ${tuple:690,699}
 
 logger:
   project: regress-simclr-action-reach
