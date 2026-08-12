@@ -5,8 +5,10 @@
 #SBATCH  --gres=gpu:1
 #SBATCH  --ntasks-per-node=1
 #SBATCH  --partition=gpuv
-#SBATCH  --time=4:00:00
+#SBATCH  --time=1:00:00
 #SBATCH  --mem=4G
+
+# 5b1f6460, 5089576c, 049827ee, fd1b8d5e, 82611469, 05b474c1
 
 WORKDIR=/work/$USER/bbr
 FASTWORK=/fastwork/$USER/bbr # highly volatile memory, data is copied there
