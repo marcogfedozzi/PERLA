@@ -18,7 +18,7 @@ from scipy import stats
 from collections import defaultdict
 from functools import partial
 
-from babybotreprise.training.utils import convert_key_tuple, convert_keylist_tuple
+from babybotreprise.utils import convert_key_tuple, convert_keylist_tuple
 
 def rates(rates_canalizing, rates_agnostic, target_name="Hand and Toy"):
 	# 1. Binarize the data: True if the hand appeared > 0 times in the trajectory

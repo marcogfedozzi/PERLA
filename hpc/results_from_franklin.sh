@@ -70,4 +70,4 @@ fi
 SAVE_DIR="$SCRIPT_DIR/../$SAVE_SUBDIR"
 
 echo $STR" and saving them to $SAVE_DIR"
-rsync -avz "$FRANKLIN_USERNAME@fe01.franklin.iit.local:/work/$FRANKLIN_USERNAME/bbr/${SOURCE_SUBDIR}${DATADIR}/"* "$SAVE_DIR/"
+rsync -avz "$FRANKLIN_USERNAME@fe01.franklin.iit.local:/work/$FRANKLIN_USERNAME/bbr/${SOURCE_SUBDIR}"* "$SAVE_DIR/"

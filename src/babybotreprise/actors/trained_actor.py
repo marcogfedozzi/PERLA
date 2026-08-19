@@ -28,6 +28,7 @@ class TrainedPolicy(torch.nn.Module):
 		#"rename_transform_action",
 
 		"to_tensor_image",
+		"ppcaug_angle2sincos",
 
 		#"double_to_float_transform",
 		#"double_to_float_transform_vision",

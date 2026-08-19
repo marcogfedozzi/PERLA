@@ -492,7 +492,7 @@ class ObjectVisibleChecker():
 	
 	@target_pos.setter
 	def target_pos(self, target_pos: torch.Tensor):
-		self._tgt_pos =  target_pos.to(dtype=torch.float32)
+		self._tgt_pos =  torch.atleast_2d(target_pos.to(dtype=torch.float32))
 
 	@property
 	def eye_pos(self):
@@ -502,7 +502,7 @@ class ObjectVisibleChecker():
 	
 	@eye_pos.setter
 	def eye_pos(self, eye_pos: torch.Tensor):
-		self._eye_pos =  eye_pos.to(dtype=torch.float32)
+		self._eye_pos =  torch.atleast_2d(eye_pos.to(dtype=torch.float32))
 
 	@property
 	def eye_quat(self):
@@ -512,7 +512,7 @@ class ObjectVisibleChecker():
 	
 	@eye_quat.setter
 	def eye_quat(self, eye_quat: torch.Tensor):
-		self._eye_quat =  eye_quat.to(dtype=torch.float32)
+		self._eye_quat =  torch.atleast_2d(eye_quat.to(dtype=torch.float32))
 
 	@property
 	def mask(self):
@@ -526,6 +526,8 @@ class ObjectVisibleChecker():
 	
 	@property
 	def projection_angle(self):
+		"""Angle of the target from the eye, in degrees"""
+		
 		if self._proj_angle is None:
 			raise ValueError("Projection angle not was not computed (yet?)")
 		return self._proj_angle

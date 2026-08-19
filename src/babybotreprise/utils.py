@@ -71,12 +71,29 @@ def make_policy(cfg: omegaconf.DictConfig, env: MIMoToysEnv, policy_key="policy"
 
 def register_resolvers():
 	def _to_str(v):
+		if v is None:
+			return "" 
+		if isinstance(v, str):
+			return v
 		try:
 			len(v)
 		except TypeError:
 			return str(v).replace('.', '')
 		else:
 			return "_".join(map(lambda x: str(x).replace('.', ''), v))
+
+	# TODO: make tool to convert from dict to string parameters to be used for file names
+
+	def _get_c(name, idx=1):
+		return ''.join(map(lambda x: x[:idx], name.split('_')))
+
+	def _pretty_dict(d):
+		s = ""
+		for k, v in d.items():
+			if len(k) > 2:
+				k = _get_c(k,1)
+			s+=k+_to_str(v)+"_"
+		return s
 		
 
 	OmegaConf.register_new_resolver("mult", 	lambda x, y: x * y)
@@ -86,8 +103,9 @@ def register_resolvers():
 	OmegaConf.register_new_resolver("cls", 		lambda x: hydra.utils.get_class(x))
 	OmegaConf.register_new_resolver("pi_times", lambda x: float(np.pi * x))
 	OmegaConf.register_new_resolver("get_thetas", lambda x: [float(np.pi * i / x) for i in range(x)])
+	OmegaConf.register_new_resolver("labelize", _pretty_dict)
 	OmegaConf.register_new_resolver("to_str", _to_str)
-	OmegaConf.register_new_resolver("get_c", lambda name, idx=1: ''.join(map(lambda x: x[:idx], name.split('_'))))
+	OmegaConf.register_new_resolver("get_c", _get_c)
 	OmegaConf.register_new_resolver("tuple", lambda *args: tuple(args))
 	OmegaConf.register_new_resolver("list", lambda *args: list(args))
 	OmegaConf.register_new_resolver("flatten", lambda: lambda x: x.reshape(-1))

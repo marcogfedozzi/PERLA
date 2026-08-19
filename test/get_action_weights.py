@@ -190,7 +190,7 @@ def main(cfg: DictConfig):
 		0.1, 0.1, 0.1, 0.1, # l leg
 		0.1, 0.1, 0.1, 0.1, # l foot
 	])
-	print(compute_actuator_weights(all_actions, mode="inv_std", var_floor=1e-4, max_weight_ratio=10, weight_map=weight_map))
+	print(compute_actuator_weights(all_actions, mode="inv_std", var_floor=1e-4, max_weight_ratio=10, weight_map=None)) #weight_map))
 
 	"""
 	print(f"Min: {action_min}")

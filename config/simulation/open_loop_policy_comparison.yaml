@@ -54,14 +54,14 @@ trained_policy:
 
   run_id: ???
 
-  project_name: regress-simclr-action-weightedloss
+  project_name: regress-simclr-action-L
   
   checkpoint_path: ${hydra:runtime.cwd}/models/${trained_policy.project_name}/${oc.select:trained_policy.run_id, ${scripted_run_id}}/checkpoints/ 
 
 collect:
   #datapath: ${hydra:runtime.cwd}/trajectories/open_loop.csv
   datadir: trajectories
-  datapath: ${hydra:runtime.cwd}/${collect.datadir}/ol_${oc.select:trained_policy.run_id, ${scripted_run_id}}_${simulation.seed}_tp${get_c:${env.env.toy_controller.toys_path.name}}.parquet
+  datapath: ${hydra:runtime.cwd}/${collect.datadir}/ol_${oc.select:trained_policy.run_id, ${scripted_run_id}}_${simulation.seed}_tp${get_c:${env.env.toy_controller.toys_path.name}}_mp${get_c:${env.env.init_pose.name},3}.parquet
   ablation: True
   plot: False
   all_actuators: True

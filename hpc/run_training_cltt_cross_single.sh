@@ -5,7 +5,7 @@
 #SBATCH  --gres=gpu:4
 #SBATCH  --ntasks-per-node=4
 #SBATCH  --partition=gpuv
-#SBATCH  --time=4:00:00
+#SBATCH  --time=8:00:00
 #SBATCH  --mem=20G
 
 WORKDIR=/work/$USER/bbr

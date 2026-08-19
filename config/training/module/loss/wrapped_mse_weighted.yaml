@@ -7,6 +7,12 @@ weights: [0.0301, 0.0554, 0.0946, 0.7525, 0.4414, 0.7257, 3.0108, 3.0108, 3.0108
         0.3011, 0.1288, 0.1992, 0.2787, 0.1479, 0.3011, 0.3011, 0.3011, 0.3011,
         0.1298, 0.2115, 0.2764, 0.1472, 0.3011, 0.3011, 0.3011, 0.3011]
 
+#        [0.0302, 0.0445, 0.0962, 0.7391, 0.4518, 0.4548, 3.0242, 3.0242, 3.0242,
+#        3.0242, 3.0242, 3.0242, 0.7357, 0.6423, 2.0320, 1.0482, 1.5121, 1.3704,
+#        1.5121, 0.3024, 0.9339, 0.7358, 2.7286, 1.8212, 1.5121, 1.2937, 1.5121,
+#        0.3024, 0.1407, 0.2244, 0.3024, 0.1535, 0.3024, 0.3024, 0.3024, 0.3024,
+#        0.1372, 0.2110, 0.3024, 0.1521, 0.3024, 0.3024, 0.3024, 0.3024]
+
 # weights are obtained (using code test/get_action_weigths) by computing the inverse std over the training set
 # multiplying them by an ad-hoc weight metrics (penalizing joints that were not task controlled during training, e.g. legs)
 # imposing a max range of max/min weight of 10, then averaging to have a mean of 1

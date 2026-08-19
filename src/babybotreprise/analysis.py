@@ -3,7 +3,7 @@ __all__ = ["DataStoring"]
 import os
 import pandas as pd
 import logging
-from typing import Callable
+from typing import Callable, Any, Dict
 
 class NoneStoring():
 	def add(self, entry):
@@ -16,17 +16,20 @@ class DataframeStoring():
 		self.filepath = filepath
 
 		self.data = []
-		self.func = func
+		self.func: Callable[Any, Dict[str, Any]] = func
 
 	def add(self, entry, *args, **kwargs):
 		self.data.append(self.func(entry, *args, **kwargs))
 
 	def write(self):
-		df = pd.DataFrame(self.data)
+		df = pd.DataFrame(self.data).explode(list(self.data[0].keys()), ignore_index=True)
 
 		file_exists = os.path.isfile(self.filepath)
 
 		ext = os.path.splitext(self.filepath)[-1]
+
+		dirpath = os.path.dirname(self.filepath)
+		os.makedirs(dirpath, exist_ok=True)
 
 		if ext == '.csv':
 			df.to_csv(self.filepath, mode='a', index=False, header=not file_exists)
@@ -34,8 +37,6 @@ class DataframeStoring():
 
 		elif ext in ('.pqt', '.parq', '.parquet'):
 			#logging.warning("Parquet file storage is still experimental!")
-			dirpath = os.path.dirname(self.filepath)
-			os.makedirs(dirpath, exist_ok=True)
 
 			df.to_parquet(self.filepath, index=False)
 			
