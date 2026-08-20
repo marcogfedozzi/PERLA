@@ -3,7 +3,7 @@ import torch
 from torch import nn
 
 import lightning.pytorch as pl
-from tensordict import TensorDict, NestedKey
+from tensordict import TensorDict, NestedKey, unravel_key
 from tensordict.nn import TensorDictModule, TensorDictSequential
 
 from babybotreprise.training.utils import (
@@ -18,7 +18,6 @@ import os
 import hydra
 from functools import partial
 from omegaconf import DictConfig
-
 
 class LitRegressor(_LightningModule):
 	def __init__(self, 
@@ -100,6 +99,8 @@ class LitRegressor(_LightningModule):
 		
 		self._prepare(*args, **kwargs)
 
+		self.embedding_key = embedding_key
+
 		self.module = self._make_module(embedding_key, backbone, heads)
 
 		# --- #
@@ -148,10 +149,15 @@ class LitRegressor(_LightningModule):
 
 	def _make_module(self, embedding_key: NestedKey, backbone: TensorDictModule, heads: TensorDictModule) -> TensorDictSequential:
 
-		embedding_key = tuple(embedding_key) if not isinstance(embedding_key, tuple) else embedding_key
+		#embedding_key = tuple(embedding_key) if not isinstance(embedding_key, tuple) else embedding_key
 
 
-		partial_backbone: TensorDictSequential = backbone.module.select_subsequence(out_keys=[embedding_key,])
+		clean_ek = []
+		for ek in embedding_key:
+			clean_ek.append(tuple(ek) if not isinstance(ek, tuple) else ek)
+
+
+		partial_backbone: TensorDictSequential = backbone.module.select_subsequence(out_keys=clean_ek)
 
 		proj_heads = TensorDictSequential(OrderedDict(heads))
 
@@ -169,7 +175,7 @@ class LitRegressor(_LightningModule):
 			#print(x[tgt_k][0])
 			#print(self._maybe_normalize_target(x[tgt_k])[0])
 			#print("# ----- #")
-			unreduced_l = self.loss(x[out_k], x[tgt_k])
+			unreduced_l = self.loss(x[out_k], x[tgt_k].detach()) # detach just to be sure
 
 			loss +=  unreduced_l.mean() / len(self.out_keys)
 			all_losses["loss_"+'_'.join(out_k)] = unreduced_l.mean(dim=0).detach()
@@ -312,13 +318,13 @@ class Pos2DRegressor(MaskedRegressor):
 		self._tgt_key = tuple(["input"] + self._wrapped_mkey + ["pos2d"])
 		self._vis_checker_param_name = "normalized_target_pos_2d"
 
-class Pos3DRegressor(MaskedRegressor):
-
-	def __init__(self, *args, **kwargs):
-		super().__init__(*args, **kwargs)
-
-		self._tgt_key = tuple(["input"] + self._wrapped_mkey + ["eyevec"])
-		self._vis_checker_param_name = "relative_target_vector"
+#class Pos3DRegressor(MaskedRegressor):
+#
+#	def __init__(self, *args, **kwargs):
+#		super().__init__(*args, **kwargs)
+#
+#		self._tgt_key = tuple(["input"] + self._wrapped_mkey + ["eyevec"])
+#		self._vis_checker_param_name = "relative_target_vector"
 
 
 class Pos3DRegressor(Pos2DRegressor):
@@ -428,7 +434,7 @@ class ToyVisibleClassifier(Pos2DRegressor):
 class LitMultimodalRegressor(LitRegressor):
 
 	def __init__(self, 
-			  embedding_sizes: List[int], 
+			  embedding_sizes: List[int] = [64, 32], 
 			  modality_dropout: Optional[List[float]] = None,
 			  *args, **kwargs):
 		
@@ -457,7 +463,7 @@ class LitMultimodalRegressor(LitRegressor):
 
 		_heads = OrderedDict()
 
-		_heads.update({f"layernorm-{k}": TensorDictModule(torch.nn.LayerNorm(s), in_keys=k, out_keys=k) for k, s in zip(embedding_key, self.embedding_sizes)})
+		_heads.update({f"layernorm-{k}": TensorDictModule(torch.nn.LayerNorm(s), in_keys=k, out_keys=k) for k, s in zip(clean_ek, self.embedding_sizes)})
 
 		if self.modality_dropout:
 			assert len(self.modality_dropout) == len(clean_ek), f"Got {len(self.modality_dropout)} dropout values for {len(clean_ek)} modality embeddings"
@@ -486,6 +492,16 @@ class LitMultimodalRegressor(LitRegressor):
 		proj_heads = TensorDictSequential(_heads)
 
 		return TensorDictSequential({"backbone": partial_backbone, "head": proj_heads})
+
+class LitCrossmodalRegressor(LitRegressor):
+	def forward(self, x):
+		# add explicit regerence as target to modality
+		x = super().forward(x)
+	
+		for emb_key in self.embedding_key:
+			x[unravel_key(("input", emb_key))] = x[emb_key].detach()
+
+		return x
 
 class LitMultimodalRegressorExtra(LitMultimodalRegressor):
 	# if there are head_in_keys that starts with "input" append a normalization head to them (BatchNorm1d)

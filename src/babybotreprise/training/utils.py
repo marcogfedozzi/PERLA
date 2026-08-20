@@ -17,6 +17,9 @@ import os
 from collections import OrderedDict, deque
 from collections.abc import Mapping
 
+from babybotreprise.utils import convert_key_tuple, convert_keylist_tuple, convert_all_keys_tuple, convert_cfg_type
+
+
 # See: https://github.com/ashleve/lightning-hydra-template/blob/main/src/utils/instantiators.py
 
 def instantiate_transforms(transform_cfg: DictConfig, input_td: Optional[TensorDict] = None) -> T.Compose:
@@ -725,3 +728,55 @@ def concat_all_gather(tensor):
 	torch.distributed.all_gather(tensors_gather, tensor, async_op=False)
 
 	return torch.cat(tensors_gather, dim=0)
+
+def get_trained_module(
+		project_name: str, run_id: str, entity_name: str,
+		checkpoint_path: str, 
+		transforms_name: List[str] = [],
+		freeze_module: bool = True
+	) -> Tuple[pl.LightningModule, T.Transform]:
+
+	def _init_transforms(self, cfg_transforms: Dict):
+		
+		for name, trsf in cfg_transforms.items():
+			if "in_keys" in trsf:
+				trsf["in_keys"] 	= convert_keylist_tuple(trsf["in_keys"])
+			if "out_keys" in trsf:
+				trsf["out_keys"] 	= convert_keylist_tuple(trsf["out_keys"])
+			if "_args_" in trsf:
+				trsf["_args_"] 		= convert_keylist_tuple(trsf["_args_"])
+
+			if "dtype" in trsf:
+				trsf["dtype"]		= convert_cfg_type(trsf["dtype"])
+
+		trsf_dict = OmegaConf.create({name: cfg_transforms[name] for name in self._ordered_trsf_list if name in cfg_transforms})
+
+		return instantiate_transforms(trsf_dict)
+
+	cfg = get_wandb_config(project_name, entity_name, run_id)
+
+	convert_all_keys_tuple(cfg["module"], "_keys")
+
+	module: pl.LightningModule = hydra.utils.instantiate(cfg["module"], load_path=None) # avoid loading weights as they will already be loaded frm load_state_dict
+	#self.module.load_from_checkpoint(ckpt_path)
+
+	if checkpoint_path is not None:
+		ckpt_path = find_checkpoint(checkpoint_path)
+
+		sd = torch.load(ckpt_path, weights_only=False)
+		logging.info(f"Loading checkpoint from {ckpt_path}")
+		
+		module.load_state_dict(sd['state_dict'], strict=False)
+	else:
+		logging.warning(f"No checkpoint set, using a random network")
+
+	if freeze_module:
+		module.freeze()
+		module.eval()
+
+	# 4. load transforms
+	transforms = _init_transforms(cfg["transforms"])
+
+	return module, transforms
+	
+		

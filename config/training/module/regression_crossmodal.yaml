@@ -1,0 +1,40 @@
+defaults:
+  - optimizer: adam
+  - lr_scheduler: none
+  - projector@heads.ppc2vision_head.module: linear
+  - projector@heads.vision2ppc_head.module: linear
+  - loss: wrapped_mse
+  - _self_
+
+_target_: babybotreprise.training.regressor.LitCrossmodalRegressor
+_convert_: partial
+
+
+run_id: null
+entity_name: marco-fedozzi
+embedding_key: 
+  - ${tuple:embedding,hvq}
+  - ${tuple:embedding,hpq}
+
+
+heads:
+
+  ppc2vision_head:
+    _target_: tensordict.nn.TensorDictModule
+    in_keys:
+     - ${tuple:embedding,hpq}
+    out_keys: 
+      - ${tuple:output,embedding,hvq}
+    module:
+      in_features: null
+      out_features: 64
+
+  vision2ppc_head:
+    _target_: tensordict.nn.TensorDictModule
+    in_keys:
+     - ${tuple:embedding,hvq}
+    out_keys: 
+      - ${tuple:output,embedding,hpq}
+    module:
+      in_features: null
+      out_features: 32

@@ -2,21 +2,34 @@ defaults:
   - default
   - _self_
   - override logger: wandb_regress
-  - override datamodule/scene_params/weights: attn
+  - override datamodule/scene_params/weights: none
   - override module/optimizer: adam
   - override module/lr_scheduler: none
   - override hydra/launcher: joblib
   - override variants: default # specified to be called in wandb sweep
   - override variants/vision: cartesian # specified to be called in wandb sweep
-  - override variants/net: regress_eef
+  - override variants/net: regress_toy3d #regress_eef
+
+seed: 0
 
 activation_fn:
-  _target_: torch.nn.ReLU
+  _target_: torch.nn.SiLU # ReLU
   _partial_: True
 
 datamodule:
   shuffle_val_scenes: false
   shuffle_test_scenes: false
+
+  datapath: ${hydra:runtime.cwd}/toyreach_data
+
+  scene_params:
+    prefix: toyreach_scenelpc
+    seed:  ${tuple:600,669}
+    tp: rh
+  val_scene_params:
+    seed:  ${tuple:670,689}
+  test_scene_params:
+    seed:  ${tuple:690,699}
 
 module:
   run_id: 7auk7f28
@@ -25,20 +38,13 @@ module:
   ppc_key: qpos
 
 
+logger:
+  project: regress-simclr-toypos
+
+
 trainer:
   default_root_dir: ${hydra:runtime.cwd}/rgr_models/
   # fast_dev_run: 100
   # min_epochs: 100
   # max_epochs: 300
   
-hydra:
-  #sweeper:
-  #  params:
-  #    seed: range(0,3)
-  #    datamodule/scene_params/weights: attn,rand_multi
-      # module.run_id: 7auk7f28,txe3zwzl, g5xpiwyn, njbbuej6
-      # module.run_id: [3x4ssgxk, 7hhsx2uo, ckop71ml, fbzy0i14, hwsnqbyj, , q1o5iw3i, , vpszm1is, whhw0wfh, 7auk7f28, av4r2h3w, efmwqw52, , lwz68epg, pafkq79w, qnii4zk8, uteksvc7, w3hmgwzv]
-
-  launcher:
-    n_jobs: 1
-

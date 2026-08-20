@@ -14,7 +14,7 @@ import torch
 import omegaconf
 from omegaconf import DictConfig, OmegaConf
 from typing import Dict
-
+import logging
 class TrainedPolicy(torch.nn.Module):
 
 	_ordered_trsf_list = [
@@ -58,15 +58,18 @@ class TrainedPolicy(torch.nn.Module):
 
 		convert_all_keys_tuple(cfg["module"], "_keys")
 
-		self.module: pl.LightningModule = hydra.utils.instantiate(cfg["module"])
+		self.module: pl.LightningModule = hydra.utils.instantiate(cfg["module"], load_path=None) # avoid loading weights as they will already be loaded frm load_state_dict
 		#self.module.load_from_checkpoint(ckpt_path)
 
 		if checkpoint_path is not None:
 			ckpt_path = find_checkpoint(checkpoint_path)
 
 			sd = torch.load(ckpt_path, weights_only=False)
+			logging.info(f"Loading checkpoint from {ckpt_path}")
 			
 			self.module.load_state_dict(sd['state_dict'], strict=False)
+		else:
+			logging.warning(f"No checkpoint set, using a random network")
 
 		self.module.freeze()
 		self.module.eval()

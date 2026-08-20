@@ -4,5 +4,5 @@ defaults:
   - checkpoint
   - progressbar
 #  - logstats
-  - log2dpos
+#  - log2dpos
   - _self_

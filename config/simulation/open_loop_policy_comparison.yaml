@@ -23,6 +23,8 @@ scripted_run_id: "00000000"
 env:
   env:
     render_mode: null
+    scene_composer:
+      toys_num_range: [1,1]
 
 
 policy:

@@ -1,8 +1,8 @@
 # @package _global_
 
 defaults:
-  - /module: regression_toy3d
-  - /transforms: toy
+  - /module: regression_toy3d_new
+  - /transforms: toy_new
   - /callbacks: regression_toy2d
 
 callbacks:

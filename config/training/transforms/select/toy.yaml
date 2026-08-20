@@ -7,8 +7,10 @@ select_transform:
     - ${tuple:"input","eye_right"}
     - ${tuple:"target","eye_left"}
     - ${tuple:"target","eye_right"}
-    - observation
+    - ${tuple:"input","qpos"}
+    - ${tuple:"input","toy","xpos"}
+    - ${tuple:"input","toy","xquat"}
+    #- observation
     - targets
     - eef
-    - toy
     - index
