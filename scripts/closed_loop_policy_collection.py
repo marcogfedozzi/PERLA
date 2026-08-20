@@ -70,7 +70,6 @@ class ClosedLoopActionAnalyzer():
 
 		self.seed = seed
 
-		self.step = None
 		self.init_pose = env.env.init_pose.name
 
 		self.vis_checker = vis_checker
@@ -78,7 +77,7 @@ class ClosedLoopActionAnalyzer():
 
 
 	
-	def __call__(self, td: TensorDict) -> Dict:
+	def __call__(self, td: TensorDict, step) -> Dict:
 		td = td.detach().cpu()
 
 		# Force at end effector = J x M_inv x ctrl
@@ -90,7 +89,7 @@ class ClosedLoopActionAnalyzer():
 			"Run_ID": self.run_id,
 			"Ablation_mode": self.ablation_mode,
 			"Seed": self.seed,
-			"Step": self.step,
+			"Step": step,
 			"Pose": self.init_pose
 		}
 
@@ -255,7 +254,7 @@ def main(cfg: DictConfig):
 
 							stepped_td = env.step(td_waction)
 							renderer.render(td_waction)
-							storage.add(td_waction)
+							storage.add(td_waction, step)
 
 
 							td = torchrl.envs.step_mdp(stepped_td)

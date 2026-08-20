@@ -3,7 +3,7 @@ defaults:
   - _self_
   - override logger: wandb_regress
   - override datamodule/scene_params/weights: attn
-  - override module/optimizer: adamw
+  - override module/optimizer: adam
   - override module/lr_scheduler: none
   - override hydra/launcher: joblib
   - override variants: default # specified to be called in wandb sweep

@@ -12,7 +12,7 @@ from babybotreprise.training.utils import (
 	find_checkpoint, order_td_modules
 )
 
-from typing import Type, List, Dict, Tuple, OrderedDict
+from typing import Type, List, Dict, Tuple, OrderedDict, Optional
 import logging
 import os
 import hydra
@@ -32,6 +32,9 @@ class LitRegressor(_LightningModule):
 				#head_out_keys: NestedKey,
 				train_backbone: bool = False,
 				loss: nn.Module = nn.MSELoss,
+				normalize_target: bool = False,
+				target_loc: Optional[float | List] = None,
+				target_scale: Optional[float | List] = None,
 				*args, **kwargs):
 		
 		super().__init__(optimizer=optimizer, lr_scheduler=lr_scheduler)
@@ -103,6 +106,43 @@ class LitRegressor(_LightningModule):
 
 		self.loss = loss
 
+		# --- #
+		self.is_target_normalized = False
+
+		self._maybe_normalize_target = lambda y: y
+		self._maybe_unnormalize_output = lambda y : y
+
+		self.loss_out_keys = self.out_keys
+		self.loss_target_keys = self.target_keys
+
+		if normalize_target:
+			self.is_target_normalized = True
+			assert target_loc is not None and target_scale is not None, "Target loc and scale should be provided if the target has to be normalized"
+
+			self.register_buffer("target_loc", torch.as_tensor(target_loc))
+			self.register_buffer("target_scale", torch.as_tensor(target_scale))
+			#self.target_loc = torch.nn.parameter.Buffer(torch.as_tensor(target_loc, device=self.device))
+			#self.target_scale = torch.as_tensor(target_scale, device=self.device)
+
+			self._maybe_normalize_target = partial(self._normalize_target, eps=1e-4)
+			self._maybe_unnormalize_output = self._unnormalize_output
+
+			self.loss_out_keys = [("normed", *list(out_key)) for out_key in self.out_keys]
+			self.loss_tgt_keys = [("normed", *list(tgt_key)) for tgt_key in self.target_keys]
+
+			# TODO:
+			# modify forward so that td[out_key] actually contains the unnormalized version,
+			# whilst 
+
+	def forward(self, x: TensorDict):
+		x = self.module(x)
+
+		# Create non-normalized copy at the out key, to be used for the loss computation
+		x = self._maybe_unnormalize_output(x)
+
+		return x
+
+
 	def _prepare(self, *args, **kwargs):
 		pass
 
@@ -120,10 +160,15 @@ class LitRegressor(_LightningModule):
 
 	def _compute_loss(self, x: TensorDict)  -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
 
+		x = self._maybe_normalize_target(x)
 		loss = 0
 		all_losses = {}
-		for tgt_k, out_k in zip(self.target_keys, self.out_keys):
+		for tgt_k, out_k in zip(self.loss_target_keys, self.loss_out_keys):
 			#unreduced_l = nn.functional.mse_loss(x[out_k], x[tgt_k], reduction="none")
+			#print(x[out_k][0])
+			#print(x[tgt_k][0])
+			#print(self._maybe_normalize_target(x[tgt_k])[0])
+			#print("# ----- #")
 			unreduced_l = self.loss(x[out_k], x[tgt_k])
 
 			loss +=  unreduced_l.mean() / len(self.out_keys)
@@ -138,7 +183,25 @@ class LitRegressor(_LightningModule):
 		d.update(loss_dict)
 
 		return d
-	
+
+
+	def _normalize_target(self, x, eps=1e-3):
+		
+		for tgt_k, loss_tgt_k in zip(self.target_keys, self.loss_target_keys):
+			x[loss_tgt_k] = (x[tgt_k] -  self.target_loc) / (self.target_scale + eps)
+
+		return x
+
+	def _unnormalize_output(self, x: TensorDict):
+		#for out_key in self.out_keys:
+		#	y[out_key] = self.target_scale * (y[out_key] + self.target_loc)
+
+		for out_k, loss_out_k in zip(self.out_keys, self.loss_out_keys):
+			x[loss_out_k] = x[out_k]
+			x[out_k] = self.target_scale * (x[out_k] + self.target_loc) # substitute with unnorm value
+
+		return x
+
 class MaskedRegressor(LitRegressor):
 	"""
 	Differently from other implementations, here the input batch (and the loss) is masked so that only
@@ -228,7 +291,7 @@ class MaskedRegressor(LitRegressor):
 				# to effectively have 0 backprop    
 				red_loss = (x[out_k] * 0).sum()
 			else:
-				unred_loss = nn.functional.l1_loss(x[tgt_k], x[out_k], reduction="none").mean(dim=-1) # avg across x,y position
+				unred_loss = nn.functional.l1_loss(self._maybe_normalize_target(x[tgt_k]), x[out_k], reduction="none").mean(dim=-1) # avg across x,y position
 				masked_loss = unred_loss[mask]
 				red_loss = masked_loss.mean()
 
@@ -364,6 +427,16 @@ class ToyVisibleClassifier(Pos2DRegressor):
 	
 class LitMultimodalRegressor(LitRegressor):
 
+	def __init__(self, 
+			  embedding_sizes: List[int], 
+			  modality_dropout: Optional[List[float]] = None,
+			  *args, **kwargs):
+		
+		self.embedding_sizes = embedding_sizes
+		self.modality_dropout = modality_dropout
+
+		super().__init__(*args, **kwargs)
+
 	def _make_module(self, embedding_key:  List[NestedKey], backbone: TensorDictModule, heads: TensorDictModule) -> TensorDictSequential:
 		"""Differently from `LitRegressor`, here embedding_key is a List of NestedKey.
 
@@ -379,7 +452,29 @@ class LitMultimodalRegressor(LitRegressor):
 		
 		partial_backbone: TensorDictSequential = backbone.module.select_subsequence(out_keys=clean_ek)
 
+		# TODO: add modality dropout
+
+
 		_heads = OrderedDict()
+
+		_heads.update({f"layernorm-{k}": TensorDictModule(torch.nn.LayerNorm(s), in_keys=k, out_keys=k) for k, s in zip(embedding_key, self.embedding_sizes)})
+
+		if self.modality_dropout:
+			assert len(self.modality_dropout) == len(clean_ek), f"Got {len(self.modality_dropout)} dropout values for {len(clean_ek)} modality embeddings"
+
+			def _mod_dropout(x: torch.Tensor, p: float):
+				if self.training and torch.rand(1).item() < p:
+					return torch.zeros_like(x)
+				return x
+
+			_heads.update({f"mod-dropout-{k}": 
+					TensorDictModule(
+						partial(_mod_dropout, p=mp),
+						in_keys=k,
+						out_keys=k)
+					for k, mp in zip(embedding_key, self.modality_dropout)
+			})
+
 		_heads.update({
 			"multimodal_concat": TensorDictModule(
 				lambda vis, ppc : torch.cat((vis, ppc), 1), 
@@ -423,6 +518,9 @@ class LitMultimodalRegressorExtra(LitMultimodalRegressor):
 		partial_backbone: TensorDictSequential = backbone.module.select_subsequence(out_keys=clean_ek)
 
 		_heads = OrderedDict()
+
+
+		
 
 		_heads.update({
 			"extra_input_concat": TensorDictModule(

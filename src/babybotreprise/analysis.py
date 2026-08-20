@@ -6,7 +6,7 @@ import logging
 from typing import Callable, Any, Dict
 
 class NoneStoring():
-	def add(self, entry):
+	def add(self, entry, *args, **kwargs):
 		pass
 	def write(self):
 		pass

@@ -45,6 +45,13 @@ class V1SH(nn.Module):
 
         # TODO: cleanup V1SH to be a nn.Module, removing self.device explicit passing and saving kernels as torch Buffers
 
+        # TODO: Apply periphery mask differently for chroma and motion:
+        # chroma: mask *out* the periphery
+        # motion: mask *out* the fovea
+        # see   [Field, G. D., & Chichilnisky, E. J. (2007). Information Processing in the Primate Retina: Circuitry and Coding. 
+        #       Annual Review of Neuroscience, 30, 1–30. https://doi.org/10.1146/annurev.neuro.30.051606.094252]
+
+
         super().__init__()
 
         self.height = height

@@ -127,6 +127,7 @@ def main(cfg: DictConfig):
 			buffer._batch_size = len(buffer) # return all in a single pass
 
 			actions = next(buffer.__iter__())["action"].detach().cpu()
+			#actions = buffer[:].detach().cpu().copy()
 
 			action_list.append(actions)
 
@@ -190,6 +191,10 @@ def main(cfg: DictConfig):
 		0.1, 0.1, 0.1, 0.1, # l leg
 		0.1, 0.1, 0.1, 0.1, # l foot
 	])
+
+	print("Mean: ", all_actions.mean(dim=0))
+	print("Std: ", all_actions.std(dim=0))
+
 	print(compute_actuator_weights(all_actions, mode="inv_std", var_floor=1e-4, max_weight_ratio=10, weight_map=None)) #weight_map))
 
 	"""

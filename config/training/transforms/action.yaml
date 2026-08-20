@@ -25,7 +25,6 @@ defaults:
 
   # Selection
   - select/action@_here_
-
   - _self_
 
 ppcaug_angle2sincos:

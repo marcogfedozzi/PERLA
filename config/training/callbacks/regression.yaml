@@ -4,7 +4,7 @@ defaults:
   - checkpoint
   - progressbar
   #- logstats
-  #- logmodel
+  # - logmodel
   #- logerrorheatmap
   - logr2heatmap
   - logr2

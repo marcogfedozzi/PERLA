@@ -605,6 +605,8 @@ class _LightningModule(pl.LightningModule):
 		self.training_step 		= partial(self._step, stage="train", _maybe_optim=self._optim)
 		self.validation_step 	= partial(self._step, stage="val")
 		self.test_step 			= partial(self._step, stage="test")
+
+		self._forward = self.forward
 	
 	def setup(self, stage):
 
@@ -689,7 +691,7 @@ class _LightningModule(pl.LightningModule):
 				}
 
 	def forward(self, x: TensorDict) -> TensorDict:
-		self.module(x)
+		x = self.module(x)
 		return x
 
 	def _compute_loss(self, x: TensorDict) -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:

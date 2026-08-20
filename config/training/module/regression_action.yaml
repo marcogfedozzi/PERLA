@@ -1,5 +1,5 @@
 defaults:
-  - optimizer: adam
+  - optimizer: adamw
   - lr_scheduler: none
   - projector@heads.target_head.module: linear
   - loss: wrapped_mse
@@ -14,6 +14,9 @@ embedding_key:
   - ${tuple:embedding,hvq}
   - ${tuple:embedding,hpq}
 
+embedding_sizes: [64, 32]
+modality_dropout: [0, 0.5]
+
 dominant_eye: left
 train_backbone: false
 
@@ -22,7 +25,20 @@ train_backbone: false
 #head_out_keys: 
 # - ${tuple:output,action}
 
+optimizer:
+  weight_decay: 1e-2
+
 heads:
+  #embedding_normalization:
+  #  _target_: tensordict.nn.TensorDictModule
+  #  in_keys: 
+  #    - ${tuple:embedding,hq}
+  #  out_keys:
+  #   - ${tuple:normed,embedding,hq}
+  #  module:
+  #    _target_: torch.nn.LayerNorm
+  #    normalized_shape: 96 # 64 + 32
+
   target_head:
     _target_: tensordict.nn.TensorDictModule
     in_keys:
