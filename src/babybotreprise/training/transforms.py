@@ -71,6 +71,7 @@ class JointAngle2SinCos(torchrl.envs.transforms.Transform):
 	@dispatch(source="in_keys", dest="out_keys")
 	def forward(self, tensordict: TensorDictBase) -> TensorDictBase:
 		for in_key, out_key in zip(self.in_keys, self.out_keys):
+			
 			obs = tensordict.get(in_key, None)
 			out_sin = torch.sin(obs)
 			out_cos = torch.cos(obs)

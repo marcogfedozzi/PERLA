@@ -1,4 +1,4 @@
-rename_transform:
+rename_transform_ppc:
   _target_: torchrl.envs.transforms.RenameTransform
   _convert_: partial
 

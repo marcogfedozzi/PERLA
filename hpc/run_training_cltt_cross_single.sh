@@ -5,7 +5,7 @@
 #SBATCH  --gres=gpu:4
 #SBATCH  --ntasks-per-node=4
 #SBATCH  --partition=gpuv
-#SBATCH  --time=8:00:00
+#SBATCH  --time=4:00:00
 #SBATCH  --mem=20G
 
 WORKDIR=/work/$USER/bbr
@@ -64,15 +64,19 @@ srun apptainer exec  -c --nv -H /home --bind $BIND --env HYDRA_FULL_ERROR=1 bbr-
  logger.project=simclr_tt_visppc_cross \
  loglevel=info \
  datamodule.batch_size=512 \
- variants=huge variants/net=simclr_tt_visppc_cross \
+ variants=large \
+ variants/net=simclr_tt_visppc_cross \
  variants/frame_skip=mix \
  datamodule.train_replay_buffer_params.sample_from_all=false \
- +datamodule.train_replay_buffer_params.num_buffer_sampled=128 \
+ +datamodule.train_replay_buffer_params.num_buffer_sampled=64 \
  datamodule/scene_params/weights=${WEIGHTS} \
  seed=${SEED} \
  'datamodule.scene_params.seed=${tuple:0,59}'\
  'datamodule.val_scene_params.seed=${tuple:60,84}'\
  'datamodule.test_scene_params.seed=${tuple:85,99}'\
+ module.vis_encoder.embedding_size=256 \
+ module.ppc_encoder.embedding_size=64 \
+ variants/vision=lp \
  --config-name simclr_tt
 # notice that the container will read/write from files that, from the point of view of the container, are in $DATADIR
 # but that for the host are located in $FASTWORK

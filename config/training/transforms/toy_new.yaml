@@ -8,8 +8,7 @@ defaults:
   # Renaming
   - rename/vistargets@_here_
   - rename/visonly@_here_
-  # - rename/ppconly@_here_
-  - rename/ppc_qposqvel@_here_
+  - rename/ppconly@_here_
   - rename/toy@_here_
 
   # Augmentations
@@ -17,8 +16,7 @@ defaults:
   - imgaug/totensorimage@_here_
 
   # Conversion to Float
-  # - double2float/ppconly@_here_
-  - double2float/ppc_qposqvel@_here_
+  - double2float/ppconly@_here_
   - double2float/toy@_here_
 
   # Selection

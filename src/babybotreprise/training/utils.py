@@ -1,8 +1,8 @@
-__all__ = ["instantiate_transforms", "instantiate_callbacks", "instantiate_logger", "order_td_modules", "_LightningModule", "init_transforms", "find_checkpoint", "convert_key_tuple", "convert_keylist_tuple"]
+__all__ = ["instantiate_transforms", "instantiate_callbacks", "instantiate_logger", "order_td_modules", "_LightningModule", "init_transforms", "find_checkpoint", "get_trained_module"]
 
 import hydra
 import torchrl.envs.transforms as T
-from omegaconf import DictConfig, open_dict
+from omegaconf import DictConfig, open_dict, OmegaConf
 from typing import List, Dict, Optional
 import logging
 import lightning.pytorch as pl
@@ -736,7 +736,7 @@ def get_trained_module(
 		freeze_module: bool = True
 	) -> Tuple[pl.LightningModule, T.Transform]:
 
-	def _init_transforms(self, cfg_transforms: Dict):
+	def _init_transforms(cfg_transforms: Dict, ordered_trsf_list: List):
 		
 		for name, trsf in cfg_transforms.items():
 			if "in_keys" in trsf:
@@ -749,7 +749,7 @@ def get_trained_module(
 			if "dtype" in trsf:
 				trsf["dtype"]		= convert_cfg_type(trsf["dtype"])
 
-		trsf_dict = OmegaConf.create({name: cfg_transforms[name] for name in self._ordered_trsf_list if name in cfg_transforms})
+		trsf_dict = OmegaConf.create({name: cfg_transforms[name] for name in ordered_trsf_list if name in cfg_transforms})
 
 		return instantiate_transforms(trsf_dict)
 
@@ -775,7 +775,7 @@ def get_trained_module(
 		module.eval()
 
 	# 4. load transforms
-	transforms = _init_transforms(cfg["transforms"])
+	transforms = _init_transforms(cfg["transforms"], transforms_name)
 
 	return module, transforms
 	

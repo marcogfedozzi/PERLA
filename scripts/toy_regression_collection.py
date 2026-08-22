@@ -11,11 +11,12 @@ import torch
 import logging
 from tqdm import tqdm
 import torchrl
+import torchrl.envs.transforms as T
 
 import numpy as np
 from tensordict import TensorDict
 from tensordict.nn import TensorDictModule
-from typing import Dict
+from typing import Dict, Tuple
 
 import babybotreprise as bbr
 from babybotreprise.actors import ReflexivePolicy
@@ -26,6 +27,27 @@ from babybotreprise.visualizers import EnvRenderer
 from babybotreprise.training.utils import ObjectVisibleChecker, get_trained_module
 
 import cv2 as cv
+from contextlib import nullcontext
+
+class AblateModality:
+    """
+    Context manager to temporarily zero-out the output of a specific neural network module.
+    """
+    def __init__(self, target_module: TensorDictModule):
+        self.target_module = target_module
+        self.handle = None
+
+    def __enter__(self):
+        # This hook intercepts the output of the module and replaces it with zeros
+        def zero_hook(module, args, output):
+            return torch.zeros_like(output)
+            
+        # Register the hook
+        self.handle = self.target_module.register_forward_hook(zero_hook)
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        # Safely remove the hook when the 'with' block ends
+        self.handle.remove()
 
 class FakeActionAnalyzer():
 	def update(self, *args, **kwargs):
@@ -50,19 +72,25 @@ class ToyPos3DStorage():
 
 		self.seed = seed
 	
-	def __call__(self, td: TensorDict, step: int) -> Dict:
+	def __call__(self, td: TensorDict, step: int, real_2d_pos, regr_2d_pos, ablation_mode="full") -> Dict:
 		td = td.detach().cpu()
 
 		out = {
 			"Run_ID": self.run_id,
 			"Seed": self.seed,
 			"Step": step,
-			"Pose": self.init_pose
+			"Pose": self.init_pose,
+			"Ablation": ablation_mode
 		}
 
-		for is_real, k in self.toy_keys:
-			for k, f in zip(('x', 'y', 'z'), td[k]):
-				out[is_real+'_toy_'+k] = f
+		for is_real, k in self.toy_keys.items():
+			for k, f in zip(('x', 'y', 'z'), td[k].tolist()):
+				out[is_real+'_toy3d_'+k] = f
+
+		for is_real, pos2d in zip(self.toy_keys, (real_2d_pos, regr_2d_pos)):
+			for k, f in zip(('x', 'y'), pos2d):
+				out[is_real+'_toy2d_'+k] = f
+
 
 		return out
 
@@ -74,7 +102,7 @@ REGR_TOY_KEY=("output","toy","xpos")
 
 IMG_H, IMG_W = 64, 64
 
-@hydra.main(version_base="1.3.2", config_path="../config/simulation", config_name="open_loop_policy_comparison")
+@hydra.main(version_base="1.3.2", config_path="../config/simulation", config_name="toy_regression_collection")
 def main(cfg: DictConfig):
 	bbr.utils.set_logging(cfg.loglevel)
 
@@ -97,7 +125,8 @@ def main(cfg: DictConfig):
 		"rename_transform_vis_target", 
 		"rename_transform_vis",
 		"rename_transform_ppc",
-		"rename_transform_toy"
+		"rename_transform",
+		"rename_transform_toy",
 
 		"to_tensor_image",
 		"ppcaug_angle2sincos",
@@ -108,12 +137,31 @@ def main(cfg: DictConfig):
 		"select_transform",
 	]
 
-	toy_regression_module: TensorDictModule = get_trained_module(
+	toy_regression_module, transform = get_trained_module(
 		cfg.module.project_name, cfg.module.run_id, cfg.module.entity_name,
 		cfg.module.checkpoint_path,
 		transforms_name=trsfs_names,
 		freeze_module=True
 	)
+
+	ablation_context = {"full": nullcontext()}
+	
+	if OmegaConf.select(cfg, "collect.ablation", default=False):
+		# TODO: think about using th keys instead of module names for more robust and clearer operation
+
+		#LABELS += ["Trained-NoVis", "Trained-NoPPC", "Trained-NoVel"]
+		vis_net, ppc_net = None, None
+
+		for mod_name, submodule in toy_regression_module.module.named_modules():
+			name_suffix = mod_name.split('.')[-1]
+			if name_suffix == "vis_encoder":
+				vis_net = list(submodule.modules())[-1]
+				ablation_context["novis"] = AblateModality(vis_net)
+
+			elif name_suffix ==  "ppc_encoder":
+				ppc_net = list(submodule.modules())[-1]
+				ablation_context["noppc"] = AblateModality(ppc_net)
+
 
 	# -- VisChecker for projecting to 2d -- #
 
@@ -140,6 +188,7 @@ def main(cfg: DictConfig):
 
 		action_analyzer = ToyPos3DStorage(
 			env, 
+			run_id=cfg.module.run_id,
 			seed=cfg.simulation.seed,
 			real_toy_pos_key=REAL_TOY_KEY,
 			regr_toy_pos_key=REGR_TOY_KEY,
@@ -157,8 +206,8 @@ def main(cfg: DictConfig):
 			position=real_pos_2d,
 			color=REAL_COLOR,
 			markerType=cv.MARKER_CROSS,
-			markerSize=15,
-			thickness=2
+			markerSize=10,
+			thickness=1
 		)
 
 		img = cv.drawMarker(
@@ -166,8 +215,8 @@ def main(cfg: DictConfig):
 			position=regr_pos_2d,
 			color=REGR_COLOR,
 			markerType=cv.MARKER_CROSS,
-			markerSize=15,
-			thickness=2
+			markerSize=10,
+			thickness=1
 		)
 
 		return img
@@ -191,20 +240,25 @@ def main(cfg: DictConfig):
 			with DataStoring(storage_datapath, action_analyzer) as storage:
 				for step in range(cfg.simulation.n_steps):
 
-					td = toy_regression_module(td)
+					#print(transform)
+					#print(transform(td))
+					for abl_mode, abl_cntxt in ablation_context.items():
+						with abl_cntxt:
+							
+							td_toy = toy_regression_module(transform(td.copy().unsqueeze(0))).squeeze()
 
-					real_pos_2d = get_2d_pos(td, REAL_TOY_KEY)
-					regr_pos_2d = get_2d_pos(td, REGR_TOY_KEY)
+							real_pos_2d = get_2d_pos(td_toy, REAL_TOY_KEY)
+							regr_pos_2d = get_2d_pos(td_toy, REGR_TOY_KEY)
+
+							storage.add(td_toy, step, real_pos_2d, regr_pos_2d, abl_mode)
 
 					td_waction = policy(td)
-					storage.add(td_waction, step)
-
 					stepped_td = env.step(td_waction)
 
 					td = torchrl.envs.step_mdp(stepped_td)
 
+					renderer.render(td_waction, img_eye_func_kwargs=dict(real_pos_2d=real_pos_2d, regr_pos_2d=regr_pos_2d))
 					step_bar.update()
-					renderer.render(td_waction, img_eye_func_kwargs=(real_pos_2d, regr_pos_2d))
 
 
 	logging.info("Completed run")
@@ -212,3 +266,7 @@ def main(cfg: DictConfig):
 	del policy
 	del env
 	
+
+if __name__ == "__main__":
+	bbr.utils.register_resolvers()
+	main()

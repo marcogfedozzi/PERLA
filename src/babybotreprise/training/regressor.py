@@ -136,10 +136,12 @@ class LitRegressor(_LightningModule):
 			# whilst 
 
 	def forward(self, x: TensorDict):
+
 		x = self.module(x)
 
 		# Create non-normalized copy at the out key, to be used for the loss computation
 		x = self._maybe_unnormalize_output(x)
+
 
 		return x
 
@@ -478,7 +480,7 @@ class LitMultimodalRegressor(LitRegressor):
 						partial(_mod_dropout, p=mp),
 						in_keys=k,
 						out_keys=k)
-					for k, mp in zip(embedding_key, self.modality_dropout)
+					for k, mp in zip(clean_ek, self.modality_dropout)
 			})
 
 		_heads.update({
@@ -492,6 +494,77 @@ class LitMultimodalRegressor(LitRegressor):
 		proj_heads = TensorDictSequential(_heads)
 
 		return TensorDictSequential({"backbone": partial_backbone, "head": proj_heads})
+
+class LitMaskedMultimodalRegressor(LitMultimodalRegressor):
+	def __init__(self, vis_checker_params={}, *args, **kwargs):
+		
+		self.vis_checker = ObjectVisibleChecker(**vis_checker_params)
+
+		super().__init__(*args, **kwargs)
+
+		self.dominant_eye = None
+		for k in self.module["backbone"].in_keys:
+			if "left" in k[1]:
+				self.dominant_eye = "left"
+				break
+			elif "right" in k[1]:
+				self.dominant_eye = "right"
+				# overload with left if both present
+				
+		if not self.dominant_eye:
+			raise ValueError(f"No laterality for vision observation found in the in_keys of the backbone: {self.module['backbone'].in_keys}")
+				
+
+	def forward(self, x: TensorDict) -> TensorDict:
+
+		x = super().forward(x)
+
+		#print(x)
+		for tgt_key, loss_tgt_key in zip(self.target_keys, self.loss_target_keys):
+			self.vis_checker.reset()
+			self.vis_checker.target_pos = x[tgt_key]
+			self.vis_checker.eye_pos    = x["eef", self.dominant_eye+"_eye", "xpos"]
+			self.vis_checker.eye_quat   = x["eef", self.dominant_eye+"_eye", "xquat"]
+
+			# 1. compute angel distance from optical axis
+			self.vis_checker.compute_radial_distance() #compute_plane_projection()
+			
+			# 2. compute mask
+			self.vis_checker.compute_mask()
+
+			x.set(("mask", loss_tgt_key), self.vis_checker.mask)
+
+		return x
+
+
+	def _compute_loss(self, x: TensorDict)  -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
+
+		x = self._maybe_normalize_target(x)
+		loss = 0
+		all_losses = {}
+
+		for tgt_k, out_k in zip(self.loss_target_keys, self.loss_out_keys):
+			mask = x[("mask", tgt_k)]
+
+			if mask.sum() == 0:
+				# Catch the case in which we have no visible targets, returning a 0 loss
+				# to effectively have 0 backprop    
+				red_loss = (x[out_k] * 0).sum()
+			else:
+				
+				unreduced_loss = self.loss(x[out_k], x[tgt_k].detach()) # detach just to be sure
+
+				masked_loss = unreduced_loss[mask]
+				red_loss = masked_loss.mean()
+
+				all_losses["loss_"+'_'.join(out_k)] = masked_loss.mean(dim=0).detach()
+				all_losses["visible"+'_'.join(out_k)] = mask.detach().float().sum() / mask.shape[0]
+
+
+			loss +=  red_loss / len(self.out_keys)
+		
+		return loss, all_losses
+
 
 class LitCrossmodalRegressor(LitRegressor):
 	def forward(self, x):

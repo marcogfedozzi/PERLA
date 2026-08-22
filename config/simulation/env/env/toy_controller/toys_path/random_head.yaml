@@ -42,7 +42,7 @@ points:
       _target_: babybotreprise.control.params.toys_path.MidPointR._Offset
       min: [0.5,-0.4,0.1]
       max: [0.6, 0.4,0.3]
-    check_collision: true
+    check_collision: false #true
 
   point1:
     _target_: babybotreprise.control.params.toys_path.MidPointR
@@ -52,7 +52,7 @@ points:
       _target_: babybotreprise.control.params.toys_path.MidPointR._Offset
       min: [0.3,-0.6,0.0]
       max: [0.8, 0.6,0.4]
-    check_collision: true
+    check_collision: false #true
 
   point2:
     _target_: babybotreprise.control.params.toys_path.MidPointR
@@ -62,7 +62,7 @@ points:
       _target_: babybotreprise.control.params.toys_path.MidPointR._Offset
       min: [0.3,-0.6,0.0]
       max: [0.8, 0.6,0.6]
-    check_collision: true
+    check_collision: false #true
 
   point3:
     _target_: babybotreprise.control.params.toys_path.MidPointR
@@ -72,7 +72,7 @@ points:
       _target_: babybotreprise.control.params.toys_path.MidPointR._Offset
       min: [0.3,-0.6,0.0]
       max: [0.8, 0.6,0.6]
-    check_collision: true
+    check_collision: false # true
 
 
 offset_body: upper_body

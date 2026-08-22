@@ -45,6 +45,8 @@ data_*/
 videos
 video*_local
 
+*_local
+
 plots
 plots_local
 results

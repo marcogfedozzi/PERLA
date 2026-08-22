@@ -103,6 +103,7 @@ class RGBRenderer(_BaseEnvRenderer):
 		if not self._is_init:
 			fourcc = cv.VideoWriter_fourcc(*self.codec)
 			height, width = combined_img.shape[:2]
+			os.makedirs(os.path.dirname(self.output_path), exist_ok=True)
 			self.out_video = cv.VideoWriter(self.output_path, fourcc, self.fps, (width, height))
 			logging.info(f"Starting RGBRenderer at {self.output_path}")
 

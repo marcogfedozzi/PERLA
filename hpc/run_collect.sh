@@ -11,8 +11,7 @@
 WORKDIR=/work/$USER/bbr
 FASTWORK=/fastwork/$USER/bbr # highly volatile memory, data is copied there
 DATADIR=/scratch # location of the data from *within* the container
-SEED="${1}"
-USE_FS_LONG="${2}"
+SEED=0
 MUJOCO_GL=egl
 PYOPENGL_PLATFORM=egl
 

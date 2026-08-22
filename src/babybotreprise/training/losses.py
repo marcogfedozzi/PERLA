@@ -337,7 +337,7 @@ class WrappedMSELoss(_Contrastive_Loss):
 		self.reduction = reduction
 
 	def forward(self, input, target):
-		return torch.nn.functional.mse_loss(input, target, self.reduction)
+		return torch.nn.functional.mse_loss(input, target, reduction=self.reduction)
 
 class WrappedWeightedMSELoss(WrappedMSELoss):
 	

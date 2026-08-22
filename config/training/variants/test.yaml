@@ -3,7 +3,7 @@ logger:
   log_model: false
 
 trainer:
-  default_root_dir: ${hydra:runtime.cwd}/models/
+  default_root_dir: ${hydra:runtime.cwd}/${model_log_dir}/
   accelerator: gpu
   devices: -1
   num_nodes: 1

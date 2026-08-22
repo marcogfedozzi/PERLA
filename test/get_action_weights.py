@@ -126,7 +126,8 @@ def main(cfg: DictConfig):
 			buffer.set_sampler(SamplerWithoutReplacement(drop_last=True, shuffle=False))
 			buffer._batch_size = len(buffer) # return all in a single pass
 
-			actions = next(buffer.__iter__())["action"].detach().cpu()
+			actions = next(buffer.__iter__())["toy", "xpos"].detach().cpu()
+			#actions = next(buffer.__iter__())["action"].detach().cpu()
 			#actions = buffer[:].detach().cpu().copy()
 
 			action_list.append(actions)

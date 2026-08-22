@@ -10,6 +10,7 @@ fi
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null 2>&1 && pwd )"
 SOURCE_SUBDIR="models"
 SAVE_SUBDIR=""
+FRANKLIN_NUM=1
 
 parse_args() {
     while [[ $# -gt 0 ]]; do
@@ -37,9 +38,11 @@ parse_args() {
                 exit 0
                 ;;
             *)
-                echo "Unrecognized argument $1"
-                exit 0
-                ;;
+				if [[ $1 =~ ^[1-2]+$ ]]; then
+					FRANKLIN_NUM="${1}"
+				fi
+				shift
+				;;
         esac
     done
 }
@@ -70,4 +73,20 @@ fi
 SAVE_DIR="$SCRIPT_DIR/../$SAVE_SUBDIR"
 
 echo $STR" and saving them to $SAVE_DIR"
-rsync -avz "$FRANKLIN_USERNAME@fe01.franklin.iit.local:/work/$FRANKLIN_USERNAME/bbr/${SOURCE_SUBDIR}"* "$SAVE_DIR/"
+
+REMOTE_SRC="$FRANKLIN_USERNAME@fe0$FRANKLIN_NUM.franklin.iit.local:/work/$FRANKLIN_USERNAME/bbr/${SOURCE_SUBDIR}/*"
+rsync -avz "$REMOTE_SRC" "$SAVE_DIR/"
+
+#rsync -avz --info=progress2 "$REMOTE_SRC"* "$LOCAL_DST" 2>&1 | \
+#  stdbuf -oL tr '\r' '\n' | \
+#  awk '
+#    match($0, /[0-9]+%/) {
+#      curr = substr($0, RSTART, RLENGTH - 1) + 0;
+#      diff = curr - prev;
+#      if (diff > 0) {
+#        for (i = 0; i < diff; i++) print "";
+#        fflush();
+#        prev = curr;
+#      }
+#    }
+#  ' | tqdm --total 100 --unit "%" --desc "Pulling Data" > /dev/null

@@ -31,10 +31,12 @@ datamodule:
   test_scene_params:
     seed:  ${tuple:690,699}
 
+
+
 module:
   run_id: 7auk7f28
   project_name: simclr_tt_mono
-  load_path: ${hydra:runtime.cwd}/models/${module.project_name}/${module.run_id}/checkpoints/ 
+  load_path: ${hydra:runtime.cwd}/${model_log_dir}/${module.project_name}/${module.run_id}/checkpoints/ 
   ppc_key: qpos
 
 
@@ -48,3 +50,9 @@ trainer:
   # min_epochs: 100
   # max_epochs: 300
   
+# toys
+# attn: d21aa7fc
+# rand_multi: 957a9fb7
+# mocap: 3be45b56
+# untrained: 1711f046
+# e2e: a49e2127
