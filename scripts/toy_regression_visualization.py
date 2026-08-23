@@ -102,7 +102,7 @@ REGR_TOY_KEY=("output","toy","xpos")
 
 IMG_H, IMG_W = 64, 64
 
-@hydra.main(version_base="1.3.2", config_path="../config/simulation", config_name="toy_regression_collection")
+@hydra.main(version_base="1.3.2", config_path="../config/simulation", config_name="toy_regression_visualization")
 def main(cfg: DictConfig):
 	bbr.utils.set_logging(cfg.loglevel)
 

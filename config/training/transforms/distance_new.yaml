@@ -1,0 +1,28 @@
+defaults:
+  - pin_memory
+  - todevice
+
+  # Observation unpacking
+  - extract_proprio/v1_all@_here_
+  - compute_toy_distance
+
+  # Renaming
+  - rename/vistargets@_here_
+  - rename/visonly@_here_
+  - rename/ppconly@_here_
+  - rename/distance@_here_
+
+  # Augmentations
+  - ppcaug/angle2sincos@_here_
+  - imgaug/totensorimage@_here_
+
+  # Conversion to Float
+  - double2float/input@_here_
+
+  # Selection
+  - select/input_eef@_here_
+  - _self_
+
+ppcaug_angle2sincos:
+  in_keys: 
+    - ${tuple:"input","qpos"}

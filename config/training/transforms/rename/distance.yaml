@@ -1,10 +1,7 @@
-rename_transform:
+rename_transform_distance:
   _target_: torchrl.envs.transforms.RenameTransform
   _convert_: partial
 
-  in_keys: ["qpos", "eef", "targets", "distance"]
+  in_keys: ["distance"]
   out_keys: 
-    - ${tuple:"input","qpos"}
-    - ${tuple:"input","eef"}
-    - ${tuple:"input","targets"}
     - ${tuple:"input","distance"}

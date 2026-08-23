@@ -47,7 +47,7 @@ hydra:
   sweeper:
     params:
       seed: range(0,5)
-      module.run_id: 950c2e83, ee2b99ff, 1b8a6f08
+      module.run_id: 950c2e83,ee2b99ff,1b8a6f08,  ee2b99ff,df0521bd,09c95eab,  1b8a6f08,be69fb00,ea453912
       #module.run_id: 1b8a6f08,be69fb00,ea453912
       #module.run_id: 950c2e83,73d26898,1ce3b797, ee2b99ff,df0521bd,09c95eab
 

@@ -1,0 +1,25 @@
+
+defaults:
+  - toy_regression_collection
+  - override /hydra/launcher: joblib
+  - _self_
+_convert_: partial
+
+
+module:
+  project_name: regress-simclr-toydistance
+
+collect:
+  datadir: results/toydist
+  datapath:  ${hydra:runtime.cwd}/${collect.datadir}/toydist_${module.run_id}_${labelize:${scene_params}}.parquet
+  ablation: true
+
+logging:
+  prefix: toydist
+
+hydra:
+  sweeper:
+    params:
+      module.run_id: 14d9786f,4a6c82fa,d33c21f3,b75d7b67,25573d1d, 24e1f2d1,98e9c1da,6427dacb,c2bb86d5,cfe09427, 5ac2791d,88e10f94,0b0093d5,63448753,b85f8ecd,  82374baa,6ccf61d1,73fc34d4,4b7303cb,f1cf18af, 770ed050,3ac24aad,3ac24aad,ca2391e3,0b5b0175, bc536382,32818e9e,f3ddfcc2,7381e977,2b0ab0e3,2ee4c1df,  06029cdd,e729e102,76def56b,c3e92221,ee028063, e037e0ec,cf9ce99f,de1bdf27,df6b422c,56d92dca, 04e8a6c2,f3c3a3e2,7ca713a0,4e8971a4,dfc2db72,  bfd54e2c,12ea34e4,255b9cf0,d0bea30b,9cb98f3e,  971cfe5c,3b5442a9,6b8d8e30,325c6751,2233201d
+
+      # Attn 5x3; RandMulti 5x3; Mocap 5x3; Untrained 5x1; E2E 5x1

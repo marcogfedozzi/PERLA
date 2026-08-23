@@ -1,0 +1,47 @@
+defaults:
+  - optimizer: adam
+  - lr_scheduler: none
+  - projector@heads.toy_head.module: linear
+  - loss: wrapped_mse
+  - _self_
+
+_target_: babybotreprise.training.regressor.LitMaskedMultimodalRegressor
+#_target_: babybotreprise.training.regressor.LitMultimodalRegressor
+_convert_: partial
+
+run_id: null
+entity_name: marco-fedozzi
+embedding_key: 
+  - ${tuple:embedding,hvq}
+  - ${tuple:embedding,hpq}
+
+embedding_sizes: [64, 32]
+modality_dropout: [0.1, 0.5] # do not overrely on proprioception
+# hpq = 0 simulates observation without execution 
+
+normalize_target: false
+target_loc:   null #[0.4339,  0.2027,  -0.0232]
+target_scale: null #[0.2082,  0.4407,   0.3711]
+
+
+dominant_eye: left
+train_backbone: false
+
+#head_in_keys: 
+# - ${tuple:embedding,hq}
+#head_out_keys: 
+# - ${tuple:output,action}
+
+
+heads:
+  toy_head:
+    _target_: tensordict.nn.TensorDictModule
+    in_keys:
+     - ${tuple:embedding,hq}
+    out_keys: 
+      - ${tuple:output,distance,toy}
+    module:
+      in_features: null
+      out_features: 3
+
+

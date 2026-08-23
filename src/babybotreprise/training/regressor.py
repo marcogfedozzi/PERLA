@@ -206,7 +206,7 @@ class LitRegressor(_LightningModule):
 
 		for out_k, loss_out_k in zip(self.out_keys, self.loss_out_keys):
 			x[loss_out_k] = x[out_k]
-			x[out_k] = self.target_scale * (x[out_k] + self.target_loc) # substitute with unnorm value
+			x[out_k] = self.target_scale * x[out_k] + self.target_loc # substitute with unnorm value
 
 		return x
 
@@ -435,6 +435,46 @@ class ToyVisibleClassifier(Pos2DRegressor):
 	
 class LitMultimodalRegressor(LitRegressor):
 
+	class MultimodalDropout(nn.Module):
+		def __init__(self, in_keys: NestedKey, out_keys: NestedKey, probabilities: List):
+			super().__init__()
+
+			assert len(in_keys) == len(out_keys), f"IN keys and OUT keys should have the same number of elements, got in:{len(in_keys)} out{len(out_keys)}"
+			assert len(in_keys) == len(probabilities), f"One probability per input key should be provided, got in:{len(in_keys)} and prob:{len(probabilities)}"
+
+			self.in_keys = in_keys
+			self.out_keys = out_keys
+			self.p = probabilities
+
+		def forward(self, x: TensorDictModule):
+			if not self.training: return x
+
+			_nonzeroed_keys = len(self.in_keys)
+
+			_rnd = torch.rand(len(self.p))
+
+			# NOTE: key permutation due to early break from the loop, to avoid the first 
+			# modalities being set to 0 more often then the rest
+			key_order = torch.randperm(len(self.in_keys))
+
+			for idx in key_order:
+				in_key = self.in_keys[idx]
+				out_key = self.out_keys[idx]
+				_p = self.p[idx]
+				_r = _rnd[idx]
+
+				obs = x.get(in_key, None)
+				if _r < _p:
+					obs = obs * 0
+					_nonzeroed_keys -= 1
+
+				x.set(out_key, obs)
+
+				# Avoid setting all the keys to 0
+				if _nonzeroed_keys <= 1:
+					break
+			return x
+
 	def __init__(self, 
 			  embedding_sizes: List[int] = [64, 32], 
 			  modality_dropout: Optional[List[float]] = None,
@@ -470,17 +510,9 @@ class LitMultimodalRegressor(LitRegressor):
 		if self.modality_dropout:
 			assert len(self.modality_dropout) == len(clean_ek), f"Got {len(self.modality_dropout)} dropout values for {len(clean_ek)} modality embeddings"
 
-			def _mod_dropout(x: torch.Tensor, p: float):
-				if self.training and torch.rand(1).item() < p:
-					return torch.zeros_like(x)
-				return x
-
-			_heads.update({f"mod-dropout-{k}": 
-					TensorDictModule(
-						partial(_mod_dropout, p=mp),
-						in_keys=k,
-						out_keys=k)
-					for k, mp in zip(clean_ek, self.modality_dropout)
+			_heads.update({
+				"modality-dropout":
+					self.MultimodalDropout(in_keys=clean_ek, out_keys=clean_ek, probabilities=self.modality_dropout)
 			})
 
 		_heads.update({
