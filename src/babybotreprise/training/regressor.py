@@ -528,9 +528,10 @@ class LitMultimodalRegressor(LitRegressor):
 		return TensorDictSequential({"backbone": partial_backbone, "head": proj_heads})
 
 class LitMaskedMultimodalRegressor(LitMultimodalRegressor):
-	def __init__(self, vis_checker_params={}, *args, **kwargs):
+	def __init__(self, vis_checker_params={}, mask_keys: Optional[NestedKey] = None, *args, **kwargs):
 		
 		self.vis_checker = ObjectVisibleChecker(**vis_checker_params)
+		self.mask_keys = mask_keys
 
 		super().__init__(*args, **kwargs)
 
@@ -551,20 +552,43 @@ class LitMaskedMultimodalRegressor(LitMultimodalRegressor):
 
 		x = super().forward(x)
 
-		#print(x)
-		for tgt_key, loss_tgt_key in zip(self.target_keys, self.loss_target_keys):
-			self.vis_checker.reset()
-			self.vis_checker.target_pos = x[tgt_key]
-			self.vis_checker.eye_pos    = x["eef", self.dominant_eye+"_eye", "xpos"]
-			self.vis_checker.eye_quat   = x["eef", self.dominant_eye+"_eye", "xquat"]
+		# If no explicit mask keys are provided consider the target as the thing
+		# to project, mask is true only when the target is visible
+		if self.mask_keys is None:
+			for tgt_key, loss_tgt_key in zip(self.target_keys, self.loss_target_keys):
+				self.vis_checker.reset()
+				self.vis_checker.eye_pos    = x["eef", self.dominant_eye+"_eye", "xpos"]
+				self.vis_checker.eye_quat   = x["eef", self.dominant_eye+"_eye", "xquat"]
+				self.vis_checker.target_pos = x[tgt_key]
 
-			# 1. compute angel distance from optical axis
-			self.vis_checker.compute_radial_distance() #compute_plane_projection()
-			
-			# 2. compute mask
-			self.vis_checker.compute_mask()
+				# 1. compute angle distance from optical axis
+				self.vis_checker.compute_radial_distance() #compute_plane_projection()
+				
+				# 2. compute mask
+				self.vis_checker.compute_mask()
 
-			x.set(("mask", loss_tgt_key), self.vis_checker.mask)
+				x.set(("mask", loss_tgt_key), self.vis_checker.mask)
+		else:
+		# Otherwise compute the intersection of the mask obtained by checking visibility
+		# of each key
+			mask = torch.ones(x.shape[0], device=x.device).bool()
+			for mk in self.mask_keys:
+				self.vis_checker.reset()
+				self.vis_checker.eye_pos    = x["eef", self.dominant_eye+"_eye", "xpos"]
+				self.vis_checker.eye_quat   = x["eef", self.dominant_eye+"_eye", "xquat"]
+				self.vis_checker.target_pos = x[mk]
+					
+				# 1. compute angle distance from optical axis
+				self.vis_checker.compute_radial_distance() #compute_plane_projection()
+				
+				# 2. compute mask
+				self.vis_checker.compute_mask()
+
+				mask = mask & self.vis_checker.mask
+
+			for loss_tgt_key in self.loss_target_keys:
+				x.set(("mask", loss_tgt_key), mask)
+
 
 		return x
 

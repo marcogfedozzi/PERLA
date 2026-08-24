@@ -8,11 +8,34 @@ _convert_: partial
 
 module:
   project_name: regress-simclr-toydistance
+  transforms:
+  - "extract_proprio_transform"
+
+  - "rename_transform_vis_target" 
+  - "rename_transform_vis"
+  - "rename_transform_ppc"
+  - "rename_transform"
+  - "rename_transform_toy"
+
+  - "to_tensor_image"
+  - "ppcaug_angle2sincos"
+
+  - "double_to_float_transform_ppc"
+  - "double_to_float_transform_qpos"
+
+  - "select_transform"
+	
 
 collect:
   datadir: results/toydist
   datapath:  ${hydra:runtime.cwd}/${collect.datadir}/toydist_${module.run_id}_${labelize:${scene_params}}.parquet
   ablation: true
+  
+  collector:
+    type: distance
+    params:
+      real_dist_key: ${tuple:"input","distance","toy"}
+      regr_dist_key: ${tuple:"output","distance","toy"}
 
 logging:
   prefix: toydist

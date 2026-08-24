@@ -27,12 +27,35 @@ module:
   project_name: regress-simclr-toypos-normalized
   
   checkpoint_path: ${hydra:runtime.cwd}/${model_log_dir}/${module.project_name}/${oc.select:module.run_id, 00000000}/checkpoints/ 
+  transforms:
+    - "extract_proprio_transform"
+
+    - "rename_transform_vis_target" 
+    - "rename_transform_vis"
+    - "rename_transform_ppc"
+    - "rename_transform"
+    - "rename_transform_toy"
+
+    - "to_tensor_image"
+    - "ppcaug_angle2sincos"
+
+    - "double_to_float_transform_ppc"
+    - "double_to_float_transform_qpos"
+
+    - "select_transform"
+	
 
 collect:
   #datapath: ${hydra:runtime.cwd}/trajectories/open_loop.csv
   datadir: results/toypos_nrmlz
   datapath:  ${hydra:runtime.cwd}/${collect.datadir}/toy_${module.run_id}_${labelize:${scene_params}}.parquet
   ablation: true
+
+  collector:
+    type: toy
+    params:
+      real_toy_pos_key: ${tuple:"input","toy","xpos"}
+      regr_toy_pos_key: ${tuple:"output","toy","xpos"}
 
 logging:
   prefix: toypos

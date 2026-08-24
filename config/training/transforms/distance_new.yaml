@@ -20,7 +20,7 @@ defaults:
   - double2float/input@_here_
 
   # Selection
-  - select/input_eef@_here_
+  - select/input_eef_toy@_here_
   - _self_
 
 ppcaug_angle2sincos:

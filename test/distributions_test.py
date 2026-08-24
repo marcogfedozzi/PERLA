@@ -126,7 +126,7 @@ elif dist_name == "custom":
     mu = gamma
     s = np.pi
     #params = dict(c=mu, a=0, b=s)
-    params = dict(c=np.deg2rad(170), a=0, b=np.pi)
+    params = dict(c=np.deg2rad(20), a=0, b=np.pi)
         
     dist_l = DoubleCosine(**params)
     dist_r = InvDist(dist_type=DoubleCosine, **params)
@@ -173,5 +173,4 @@ left.grid(True)
 left.set_title("Cartesian plot")
 right.set_theta_offset(np.pi/2)
 right.set_title("Polar plot")
-
 plt.show()

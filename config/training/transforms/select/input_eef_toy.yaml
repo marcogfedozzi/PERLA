@@ -1,0 +1,9 @@
+select_transform:
+  _target_: torchrl.envs.transforms.SelectTransform
+  _convert_: partial
+
+  _args_:
+    - input
+    - eef
+    - toy
+    - index
