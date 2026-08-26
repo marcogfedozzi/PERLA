@@ -93,7 +93,7 @@ def register_resolvers():
 			if len(k) > 2:
 				k = _get_c(k,1)
 			s+=k+_to_str(v)+"_"
-		return s
+		return s[:-1] # remove trailing '_'
 		
 
 	OmegaConf.register_new_resolver("mult", 	lambda x, y: x * y)

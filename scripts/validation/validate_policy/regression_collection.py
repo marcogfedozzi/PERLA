@@ -107,6 +107,7 @@ class ToyPos3DStorage(RegrStorage):
 				dominant_side: str,
 				real_toy_pos_key: str,
 				regr_toy_pos_key: str,
+				* args, **kwargs
 			  ):
 
 		super().__init__(run_id, vis_checker, dominant_side)
@@ -117,7 +118,7 @@ class ToyPos3DStorage(RegrStorage):
 		}
 
 	def __call__(self, batch_td: TensorDict, traj_idx: int, scene_name: str, ablation_mode="full") -> Dict:
-		out = super()(batch_td, traj_idx, scene_name, ablation_mode)
+		out = super().__call__(batch_td, traj_idx, scene_name, ablation_mode)
 
 		for is_real, toy_k in self.toy3d_keys.items():
 			# Get 3D pos
@@ -138,7 +139,8 @@ class DistanceStorage(RegrStorage):
 				real_dist_key: str,
 				regr_dist_key: str,
 				real_hand_key: str,
-				real_toy_key: str
+				real_toy_key: str,
+				* args, **kwargs
 				):
 		
 		super().__init__(run_id, vis_checker, dominant_side)
@@ -151,7 +153,7 @@ class DistanceStorage(RegrStorage):
 		self.extra_keys = {"hand": real_hand_key, "toy": real_toy_key}
 
 	def __call__(self, batch_td: TensorDict, traj_idx: int, scene_name: str, ablation_mode="full") -> Dict:
-		out = super()(batch_td, traj_idx, scene_name, ablation_mode)
+		out = super().__call__(batch_td, traj_idx, scene_name, ablation_mode)
 		
 		for is_real, dist_k in self.dist_keys.items():
 			# Get 3D pos
@@ -166,7 +168,8 @@ class DistanceStorage(RegrStorage):
 			# Get 2D  projection
 			for k, f in zip(('x','y'), self.get_2d_pos(batch_td, ht_key).T):
 					out[f'real_{ht}2d_{k}'] = f.tolist()
-	
+
+		return out
 
 	
 
@@ -275,9 +278,9 @@ def main(cfg: DictConfig):
 				for abl_mode, abl_cntxt in ablation_context.items():
 					with abl_cntxt:
 						
-						batch = regression_module(transform(batch.copy()))
+						batch_out = regression_module(transform(batch.copy()))
 
-						storage.add(batch, traj_idx, scene_name, abl_mode)
+						storage.add(batch_out, traj_idx, scene_name, abl_mode)
 			
 			# Delete dangling references to avoid OOM
 			buffer.empty()

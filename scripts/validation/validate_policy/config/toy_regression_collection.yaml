@@ -43,7 +43,7 @@ module:
     - "double_to_float_transform_qpos"
 
     - "select_transform"
-	
+
 
 collect:
   #datapath: ${hydra:runtime.cwd}/trajectories/open_loop.csv
@@ -59,7 +59,7 @@ collect:
 
 logging:
   prefix: toypos
-  name: "${logging.prefix}_${module.run_id}_s${simulation.seed}\
+  name: "${logging.prefix}_${module.run_id}_s${simulation.seed}\  
     _tp${get_c:${env.env.toy_controller.toys_path.name}}\
     _fs${env.env.frame_skip}\
     _mp${get_c:${env.env.init_pose.name},3}"
