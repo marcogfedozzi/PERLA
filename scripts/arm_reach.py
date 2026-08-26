@@ -313,7 +313,8 @@ def main(cfg: DictConfig):
 						# Compute forces
 
 						for eef in eef_force:
-							wrench = eef.compute_effect(env.data.qvel)
+							#wrench = eef.compute_effect(env.data.qvel)
+							wrench = policy.prereach_reflex.controller.get_total_field_at_eff(eef)
 							eef_force[eef][j, i] += np.linalg.norm(wrench)
 
 						td_waction = policy(td)
