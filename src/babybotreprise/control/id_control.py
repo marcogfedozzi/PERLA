@@ -5,6 +5,7 @@ import mimoEnv.envs.mimo_env as me
 from babybotreprise.control.eef_point import EEFPoint
 from babybotreprise.control.utils import IndexGetter
 from babybotreprise.control.utils import JointGroup
+from babybotreprise.control.forcefield import XField
 
 from typing import Dict, List, Optional
 from numpy.typing import NDArray
@@ -82,6 +83,22 @@ def adaptive_lam(Lambda_inv, lam_max=0.05, sigma_thresh=0.05):
 dynamically_consistent_generalized_inverse = crux
 Khatib = crux
 
+class Task:
+	"""The definition of a Task in Task Priority algoritm"""
+
+	def __init__(self, fields: List[XField] | XField):
+
+		self.fields = fields if isinstance(fields, list) else list(fields)
+
+	def __call__(self, eef: EEFPoint, qvel: Optional[NDArray] = None):
+		
+		effect = np.zeros(6)
+
+		for field in self.fields:
+				effect += field(eef.point, qvel)
+		return effect
+
+
 class _Controller:
 	
 	def __init__(self, env: me.MIMoEnv, *args, **kwargs):
@@ -135,10 +152,11 @@ class TaskController(_Controller):
 
 class IDController(TaskController):
 
-	def __init__(self, env: me.MIMoEnv, eef: EEFPoint, subtree_type: str, use_underactuation = False, *args, **kwargs):
+	def __init__(self, env: me.MIMoEnv, task: Task, eef: EEFPoint, subtree_type: str, use_underactuation = False, *args, **kwargs):
 
 		super().__init__(env, subtree_type)
 		
+		self.task = task
 		self.eef = eef
 
 		self.err = np.empty((0))
@@ -177,7 +195,7 @@ class IDController(TaskController):
 		return y, Q
 	
 	def field_effects(self, y, Q, M):
-		F = self.eef.compute_effect(self.data.qvel)  # get force in SE(3) space
+		F = self.task(self.eef, self.data.qvel) # get force in SE(3) space
 		J = self.eef.point.jac
 
 		M = M[self.red_rc]
@@ -245,8 +263,8 @@ class SpikeNoiseGenerator(NoiseGenerator):
 
 class NoisyIDController(IDController):
 
-	def __init__(self, env: me.MIMoEnv, eef: EEFPoint, subtree_type: str, use_underactuation: bool, noise_generator: NoiseGenerator, *args, **kwargs):
-		super().__init__(env, eef, subtree_type, use_underactuation, *args, **kwargs)
+	def __init__(self, env: me.MIMoEnv, task: Task, eef: EEFPoint, subtree_type: str, use_underactuation: bool, noise_generator: NoiseGenerator, *args, **kwargs):
+		super().__init__(env, task, eef, subtree_type, use_underactuation, *args, **kwargs)
 		self.noise_gen = noise_generator(self.model.actuator_ctrlrange[self._indexes['actuator_ids']])
 
 	def _step(self, qact = None, Q = None, M = None):
@@ -443,11 +461,11 @@ class MultiController(TaskController):
 			CType = NoiseController
 			eef = None
 		else:
-			eef.add_fields(fields)
+			task = Task(fields)
 
 			CType = IDController if not(_is_gaussian_noise or _is_spike_noise) else NoisyIDController
 
-		controller = CType(env=self.env, subtree_type=subtree_type, eef=eef, **controller_kwargs)
+		controller = CType(env=self.env, subtree_type=subtree_type, task=task, eef=eef, **controller_kwargs)
 		self.controllers.append(controller)
 
 	def add_joint_controller(self, target_posture: Dict[str, float], control_params: Dict = {}):
@@ -536,6 +554,23 @@ class MultiController(TaskController):
 				tot_jgroup[key] = np.concatenate((tot_jgroup[key], value))[idxs]
 
 		return tot_jgroup
+
+	def get_total_field_at_eff(self, eef):
+		"""return the total field an EEF is subject to across tasks"""
+
+		effect = np.zeros(6)
+
+		for cntrlr in self.controllers:
+			if not isinstance(cntrlr, IDController):
+				continue
+
+			if not eef == cntrlr.eef:
+				continue
+
+			effect += cntrlr.task(eef, self.data.qvel)
+
+		return effect
+
 	
 class SmoothMultiController(MultiController):
 	"""Smooth the control signal with a low-pass filter."""
