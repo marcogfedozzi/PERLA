@@ -195,8 +195,7 @@ class IDController(TaskController):
 		return y, Q
 	
 	def field_effects(self, y, Q, M):
-		#F = self.eef.compute_effect(self.data.qvel)  # get force in SE(3) space
-		F = self.task(self.eef)
+		F = self.task(self.eef, self.data.qvel) # get force in SE(3) space
 		J = self.eef.point.jac
 
 		M = M[self.red_rc]
@@ -568,7 +567,7 @@ class MultiController(TaskController):
 			if not eef == cntrlr.eef:
 				continue
 
-			effect += cntrlr.task(eef)
+			effect += cntrlr.task(eef, self.data.qvel)
 
 		return effect
 
