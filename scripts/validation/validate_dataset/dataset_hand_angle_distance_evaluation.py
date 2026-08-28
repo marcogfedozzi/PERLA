@@ -8,9 +8,9 @@ import seaborn as sns
 # 1. Config: map dataset name -> parquet path
 # ------------------------------------------------------------------
 DATASET_PATHS = {
-    "policy_1_saliency": "results/eye_hand_angle/ehd_pscenelpc_s0_20_w1_0_0_0_0_fp_jp_np_tp_sp_fs_mp_h_.parquet",
-    "policy_2_random":   "results/eye_hand_angle/ehd_pscenelpc_s0_20_w0_0_1_0_0_fp_jp_np_tp_sp_fs_mp_h_.parquet",
-    "policy_3_oracle":   "results/eye_hand_angle/ehd_pscenelpc_s0_20_w_fp_jp_np_tp_sp_fs_mp_h_.parquet",
+    "Canalizing": "results/eye_hand_angle/ehd_pscenelpc_s0_99_w1_0_0_0_0_fp_jp_np_tp_sp_fs_mp_h.parquet",
+    "Random Disjoint":   "results/eye_hand_angle/ehd_pscenelpc_s0_99_w0_0_1_0_0_fp_jp_np_tp_sp_fs_mp_h.parquet",
+    "Oracle":   "results/eye_hand_angle/ehd_pscenelpc_s0_99_w_fp_jp_np_tp_sp_fs_mp_h.parquet",
 }
 
 HAND_EYE_COLS = ["E_LxH_L", "E_LxH_R", "E_RxH_L", "E_RxH_R"]

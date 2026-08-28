@@ -41,6 +41,7 @@ output.mp4
 data/
 data_local/
 toyreach_data/
+*toyreach_data/
 data_*/
 videos
 video*_local
@@ -74,6 +75,7 @@ lightning_logs
 rename.py
 main.py
 tmp_scene.xml
+
 
 paper_figures
 

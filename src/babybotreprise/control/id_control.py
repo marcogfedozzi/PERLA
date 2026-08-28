@@ -460,6 +460,7 @@ class MultiController(TaskController):
 		if eef is None or fields is None:
 			CType = NoiseController
 			eef = None
+			task = None
 		else:
 			task = Task(fields)
 

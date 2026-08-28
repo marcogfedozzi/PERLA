@@ -1,16 +1,10 @@
-"""Plots the images collected in a trajectory, given the path to its storage."""
+"""Return the mean, loc, and weights of a given param in a list of trajectories"""
 
 import babybotreprise as bbr
 
 import torch
 import os
-from matplotlib.animation import FuncAnimation
-import matplotlib.pyplot as plt
-import cv2 as cv
-
 from hydra import compose, initialize
-from mimoEnv.envs.mimo_env import SCENE_DIRECTORY
-from mimoVision.vision import LogPolarVision
 
 from torchrl.data import ReplayBuffer, SamplerWithoutReplacement
 import hydra
@@ -29,8 +23,9 @@ import gc
 # The two can be mapped using the qpos_ids in the active_joints dictionary (for qpos)
 # and "actuator_ids" for the actions
 
+LABEL = ("toy", "xpos")
 
-def compute_actuator_weights(all_targets, mode="inv_std", var_floor=1e-4, max_weight_ratio=15.0, weight_map = None):
+def compute_weights(all_targets, mode="inv_std", var_floor=1e-4, max_weight_ratio=15.0, weight_map = None):
 	"""
 	all_targets: (N_total, n_joints) tensor, ALL timesteps from the training set
 				 flattened together (ignore temporal/episode structure here).
@@ -87,13 +82,8 @@ def main(cfg: DictConfig):
 	if isinstance(scene_name_list, str):
 		scene_name_list = [scene_name_list]
 
-	action_min = torch.full((44,), 1.0)
-	action_max = torch.full((44,), -1.0)
 
-	action_scene_mean = 0
-	action_scene_std  = 0
-
-	action_list = []
+	param_list = []
 
 	from tqdm import tqdm
 
@@ -126,32 +116,11 @@ def main(cfg: DictConfig):
 			buffer.set_sampler(SamplerWithoutReplacement(drop_last=True, shuffle=False))
 			buffer._batch_size = len(buffer) # return all in a single pass
 
-			actions = next(buffer.__iter__())["toy", "xpos"].detach().cpu()
+			param = next(buffer.__iter__())[LABEL].detach().cpu()
 			#actions = next(buffer.__iter__())["action"].detach().cpu()
 			#actions = buffer[:].detach().cpu().copy()
 
-			action_list.append(actions)
-
-			"""
-			buffer._batch_size = 32
-			
-			action_batch_mean = torch.empty((int(len(buffer)/buffer._batch_size),44))
-			action_batch_std = torch.empty((int(len(buffer)/buffer._batch_size),44))
-
-
-
-			for idx, batch in enumerate(buffer):
-				action = batch["action"].detach().cpu()
-
-				action_min = torch.minimum(action_min, torch.min(action, dim=0).values)
-				action_max = torch.maximum(action_max, torch.max(action, dim=0).values)
-
-				action_batch_mean[idx] 	= action.mean(dim=0)
-				action_batch_std[idx] 	= action.std(dim=0)
-		
-			action_scene_mean += action_batch_mean.mean(dim=0)
-			action_scene_std += action_batch_std.mean(dim=0)
-			"""
+			param_list.append(param)
 
 			scene_pbar.update()
 
@@ -159,8 +128,8 @@ def main(cfg: DictConfig):
 			del buffer
 			gc.collect()
 
-	all_actions = torch.cat(action_list, dim=0)
-	print(all_actions.shape)
+	all_param = torch.cat(param_list, dim=0)
+	print(all_param.shape)
 
 	"""
 	weight_map = torch.asarray([
@@ -178,34 +147,26 @@ def main(cfg: DictConfig):
 		0.1, 0.1, 0.1, 0.1, # l foot
 	])
 	"""
-	weight_map = torch.asarray([
-		0.1, 0.1, 0.1, # hip
-		1, 1, 1, # head
-		1, 1, 1, # eye l
-		1, 1, 1, # eye r
-		1, 1, 1, 1, # r arm
-		0.5, 0.5, 0.5, 0.1, # r hand
-		1, 1, 1, 1, # l arm
-		0.5, 0.5, 0.5, 0.1, # l hand,
-		0.1, 0.1, 0.1, 0.1, # r leg
-		0.1, 0.1, 0.1, 0.1, # r foot
-		0.1, 0.1, 0.1, 0.1, # l leg
-		0.1, 0.1, 0.1, 0.1, # l foot
-	])
+	# vvv Action Only vvv
+	#weight_map = torch.asarray([
+	#	0.1, 0.1, 0.1, # hip
+	#	1, 1, 1, # head
+	#	1, 1, 1, # eye l
+	#	1, 1, 1, # eye r
+	#	1, 1, 1, 1, # r arm
+	#	0.5, 0.5, 0.5, 0.1, # r hand
+	#	1, 1, 1, 1, # l arm
+	#	0.5, 0.5, 0.5, 0.1, # l hand,
+	#	0.1, 0.1, 0.1, 0.1, # r leg
+	#	0.1, 0.1, 0.1, 0.1, # r foot
+	#	0.1, 0.1, 0.1, 0.1, # l leg
+	#	0.1, 0.1, 0.1, 0.1, # l foot
+	#])
 
-	print("Mean: ", all_actions.mean(dim=0))
-	print("Std: ", all_actions.std(dim=0))
+	print("Mean: ", all_param.mean(dim=0))
+	print("Std: ", all_param.std(dim=0))
 
-	print(compute_actuator_weights(all_actions, mode="inv_std", var_floor=1e-4, max_weight_ratio=10, weight_map=None)) #weight_map))
-
-	"""
-	print(f"Min: {action_min}")
-	print(f"Max: {action_max}")
-	print(f"Excursion: {action_max - action_min}")
-	print(f"Per-batch mean: {action_scene_mean/len(scene_name_list)}")
-	print(f"Per-batch std: {action_scene_std/len(scene_name_list)}")
-	"""
-
+	print(compute_weights(all_param, mode="inv_std", var_floor=1e-4, max_weight_ratio=10, weight_map=None)) #weight_map))
 
 
 if __name__ == "__main__":
