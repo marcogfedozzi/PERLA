@@ -14,7 +14,7 @@ from scipy.spatial.distance import cdist
 
 plt.style.use("./plot.mplstyle")
 
-POSE = "sup" # "sup" # "sit"
+POSE = None # "sit" # "sup" # "sit"
 REGR_TYPE = "dist" # "toy", "dist"
 
 if REGR_TYPE == "toy":
@@ -51,21 +51,48 @@ elif REGR_TYPE == "dist":
 
 	REAL2D_LBL = "real_toy2d" # used for masking
 
-	RUN_ID_DICT = {
-		'Oracle': 		["e302a895","e7406deb","b7a94832","d67c37b4","8404fd8e","6e2d2f09","a30a58bb","d2c71cac","01e921c6","cae39616","f3ce954b","7d5782cd","5eecd741","91c1802a","17b5b7c9"],
-		'Canalized': 	["fa126d93","a3b955b5","e5fb04c2","c4dc9e57","0fc39c8e","8b7a7033","4275cd8d","473d75f1","a53feeb1","3935b230","55b52065","302f4ec5","e7e01340","16c22746","f0685c65"],
-		'Agnostic':		["0b61735c","05ac5618","bae55bb3","5baed46a","ea64c020","0d71cd75","bf7e72c9","4a64d0f2","d2764a30","e07cf7ca","0bdcd994","ba453487","25cf5101","9fc2cf79","a7fe6a2d"],
-		'Untrained':	["2d5c9fbb","85989113","86591c6d","42db24e1","54967e59"],
-		'End2End':		["c3a88958","ab4a7e73","5f2760b7","0bcb79be","600e100b"]
-	}
+	#RUN_ID_DICT = {
+	#	'Oracle': 		["e302a895","e7406deb","b7a94832","d67c37b4","8404fd8e","6e2d2f09","a30a58bb","d2c71cac","01e921c6","cae39616","f3ce954b","7d5782cd","5eecd741","91c1802a","17b5b7c9"],
+	#	'Canalized': 	["fa126d93","a3b955b5","e5fb04c2","c4dc9e57","0fc39c8e","8b7a7033","4275cd8d","473d75f1","a53feeb1","3935b230","55b52065","302f4ec5","e7e01340","16c22746","f0685c65"],
+	#	'Agnostic':		["0b61735c","05ac5618","bae55bb3","5baed46a","ea64c020","0d71cd75","bf7e72c9","4a64d0f2","d2764a30","e07cf7ca","0bdcd994","ba453487","25cf5101","9fc2cf79","a7fe6a2d"],
+	#	'Untrained':	["2d5c9fbb","85989113","86591c6d","42db24e1","54967e59"],
+	#	'End2End':		["c3a88958","ab4a7e73","5f2760b7","0bcb79be","600e100b"]
+	#}
 
+	RUN_ID_DICT = {
+			'Oracle': 		['db282412', 'b5b7f17a', 'f1796fe1', '47d062ea', 'e53a9f62',
+							'd7b27cb5', '2622fa20', '6156e3d9', '8c022f38', '8d0a581c',
+							'13de400b', '306c49bf', '81825f90', '31ea4f80', 'bbf730f0'],
+			'Canalizing': 	['f3dafa54', '4d45f570', 'e0d7cf29', 'b577f502', 'c0a4b75f',
+							'f5b83aea', '512dd6ac', '90650b7f', '144c045a', 'fd96a00e',
+							'c48b61fb', 'b2844033', '30211ed4', '2b774ec9', '73327155'],
+			'Agnostic':		['66a046dd', '7c61e413', 'e741f260', '26e5dcc9', '48d50a01',
+							'93e3c933', '7f0b4e49', '12e4f7fa', 'db79b327', 'd2ce4c7d',
+							'7d868fdd', '31a33c9d', '7da81445', '6841e989', '109ff303'],
+
+			'Unimodal':		['941e8458', '1f2c3ea4', 'bb590e89', 'a692c55a', 'e33c64a8',  
+							'4e844e0f', 'e876b3ae', '338bc6b6', '42c257b2', '1c2670a4',
+							'caf78c6c', 'c4a9a7a3', 'e7e844d9', '42e7158e', 'aadb9b9f'],
+			'Untrained':	['4dd7ef5a', 'd23a5cc3', 'a09830a8', 'cfbd0976', 'b4570c76'],
+			'End2End':		['10533d44', '8b10503f', 'f21970d1', 'ffa464ce', '427d68c0']
+		}
+
+#PALETTE = {
+#	'Oracle': "#DC4BDC",
+#	'Canalized': "#538AE5",
+#	'Agnostic': "#479A5F",
+#	'Untrained': "#F0434F",
+#	'End2End': "#A1A9AD"
+#}
+#
 
 PALETTE = {
-	'Oracle': "#DC4BDC",
-	'Canalized': "#538AE5",
-	'Agnostic': "#479A5F",
-	'Untrained': "#F0434F",
-	'End2End': "#A1A9AD"
+	'Canalizing': 	"#0485d1",
+	'Agnostic': 	"#fdaa48",
+	'Oracle': 		"#d648d7",
+	'Unimodal':		"#d9544d",
+	'Untrained': 	"#02ab2e",
+	'End2End': 		"#82a67d"
 }
 def preprocess_dataframe(df: pd.DataFrame, run_to_pretrain: dict, k: float = 5.0, img_max: float = 63.0, d1: float = 4.0, d2: float = 8.0) -> pd.DataFrame:
 	"""
@@ -386,7 +413,7 @@ def analyze_spatial_distributions_and_errors(
 	)
 
 	print("\n" + "=" * 65)
-	print(f" OMNIBUS TEST: KRUSKAL-WALLIS ({ablation.upper()}) ({POSE.upper()})")
+	print(f" OMNIBUS TEST: KRUSKAL-WALLIS ({ablation.upper()}) ({str(POSE).upper()})")
 	print("=" * 65)
 	print(f"H-statistic: {kw_stat:.4f}")
 	print(f"p-value    : {kw_pvalue:.4e}")
@@ -449,6 +476,13 @@ def main():
 			'mp': "Pose", 'h': "Handedness"
 		}
 	)
+
+	# Keep only rows where run_id is in run_to_pretrain_dict keys
+	df = df[df['Run_ID'].isin(run_to_pretrain_dict.keys())]
+
+	#missing = set(run_to_pretrain_dict.keys()) - set(df["Run_ID"].unique())
+	#print(missing)
+	#print(df["Run_ID"].nunique()); return
 
 	if "Pose" in df.columns and POSE is not None:
 		df = df[df["Pose"] == POSE]

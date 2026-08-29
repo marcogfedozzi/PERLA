@@ -172,11 +172,6 @@ class LitRegressor(_LightningModule):
 		loss = 0
 		all_losses = {}
 		for tgt_k, out_k in zip(self.loss_target_keys, self.loss_out_keys):
-			#unreduced_l = nn.functional.mse_loss(x[out_k], x[tgt_k], reduction="none")
-			#print(x[out_k][0])
-			#print(x[tgt_k][0])
-			#print(self._maybe_normalize_target(x[tgt_k])[0])
-			#print("# ----- #")
 			unreduced_l = self.loss(x[out_k], x[tgt_k].detach()) # detach just to be sure
 
 			loss +=  unreduced_l.mean() / len(self.out_keys)
@@ -480,7 +475,7 @@ class LitMultimodalRegressor(LitRegressor):
 			  modality_dropout: Optional[List[float]] = None,
 			  *args, **kwargs):
 		
-		self.embedding_sizes = embedding_sizes
+		self.embedding_sizes = embedding_sizes if isinstance(embedding_sizes, (tuple, list)) else list(embedding_sizes)
 		self.modality_dropout = modality_dropout
 
 		super().__init__(*args, **kwargs)
@@ -500,27 +495,31 @@ class LitMultimodalRegressor(LitRegressor):
 		
 		partial_backbone: TensorDictSequential = backbone.module.select_subsequence(out_keys=clean_ek)
 
-		# TODO: add modality dropout
-
-
 		_heads = OrderedDict()
 
 		_heads.update({f"layernorm-{k}": TensorDictModule(torch.nn.LayerNorm(s), in_keys=k, out_keys=k) for k, s in zip(clean_ek, self.embedding_sizes)})
 
-		if self.modality_dropout:
-			assert len(self.modality_dropout) == len(clean_ek), f"Got {len(self.modality_dropout)} dropout values for {len(clean_ek)} modality embeddings"
+		if len(clean_ek) > 1:
+			if self.modality_dropout: # no sense in having dropout for 1 key only
+				assert len(self.modality_dropout) == len(clean_ek), f"Got {len(self.modality_dropout)} dropout values for {len(clean_ek)} modality embeddings"
 
+				_heads.update({
+					"modality-dropout":
+						self.MultimodalDropout(in_keys=clean_ek, out_keys=clean_ek, probabilities=self.modality_dropout)
+				})
 			_heads.update({
-				"modality-dropout":
-					self.MultimodalDropout(in_keys=clean_ek, out_keys=clean_ek, probabilities=self.modality_dropout)
+				"multimodal_concat": TensorDictModule(
+					lambda vis, ppc : torch.cat((vis, ppc), 1), 
+					in_keys=clean_ek,
+					out_keys=self.head_in_keys)
 			})
-
-		_heads.update({
-			"multimodal_concat": TensorDictModule(
-				lambda vis, ppc : torch.cat((vis, ppc), 1), 
-				in_keys=clean_ek,
-				out_keys=self.head_in_keys)
-		})
+		else:
+			_heads.update({
+				"rename": TensorDictModule(
+					lambda x: x,
+					in_keys=clean_ek,
+					out_keys=self.head_in_keys)
+			})
 		_heads.update(OrderedDict(heads))
 
 		proj_heads = TensorDictSequential(_heads)

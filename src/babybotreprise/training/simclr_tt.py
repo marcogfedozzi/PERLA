@@ -731,9 +731,9 @@ class LitVisPPC_Cross_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 		_proprio2multi = multi2ppc_projector is not None and self.W["multi_ppc"] != 0
 
 		if not _vision2multi: 
-			self.BRANCH_KEYS.pop("multi_vis")
+			self.BRANCH_KEYS.pop("multi_vis", None)
 		if not _proprio2multi:
-			self.BRANCH_KEYS.pop("multi_ppc")
+			self.BRANCH_KEYS.pop("multi_ppc", None)
 
 		if _vision2multi or _proprio2multi:
 				
