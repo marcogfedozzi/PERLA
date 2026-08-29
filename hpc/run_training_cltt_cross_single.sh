@@ -29,7 +29,7 @@ parse_args() {
 				shift 2
 				;;
 			-a|--ablate)
-				ABLATION="module.multi2vis_projector=null multi2ppc_projector=null"
+				ABLATION="module.multi2vis_projector=null module.multi2ppc_projector=null ~callbacks.eval_multimodal_callback"
 				shift 1
 				;;
 			-v|--vision)
@@ -58,7 +58,7 @@ BIND="$WORKDIR/:/home,$FASTWORK/data:$DATADIR,$SLURM_SCRATCHDIR/tmpdata:/tmp,$SL
 cd $WORKDIR
 module load apptainer-1.4.1 # the "new singularity"
 
-srun apptainer exec  -c --nv -H /home --bind $BIND --env bbr-phase0-train.sif \
+srun apptainer exec  -c --nv -H /home --bind $BIND bbr-phase0-train.sif \
  python /home/scripts/train.py \
  +hpc=default \
  trainer.num_nodes=1 trainer.devices=4 \

@@ -732,7 +732,7 @@ class LitVisPPC_Cross_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 
 		if not _vision2multi: 
 			self.BRANCH_KEYS.pop("multi_vis")
-		if not _proprio2multi
+		if not _proprio2multi:
 			self.BRANCH_KEYS.pop("multi_ppc")
 
 		if _vision2multi or _proprio2multi:
