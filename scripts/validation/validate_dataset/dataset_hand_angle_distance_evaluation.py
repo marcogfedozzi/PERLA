@@ -151,6 +151,42 @@ def pairwise_ks_tests(traj_summary: pd.DataFrame, value_col: str = "mean_angle")
 #    plt.tight_layout()
 #    return fig
 
+def plot_hand_percentage_visibility(
+	traj_summary: pd.DataFrame,
+	ks_results: pd.DataFrame | list[dict] = None,
+	alpha: float = 0.05,
+	plot_graphic_kwargs: dict = None,):
+
+	policy_order = (
+		list(PALETTE.keys())
+		if "PALETTE" in globals()
+		else list(traj_summary["policy"].unique())
+	)
+	fig, ax = plt.subplots(1, 1, figsize=(6, 5))
+
+	# 2. % of frames in FOV, by policy
+	sns.boxplot(
+		data=traj_summary,
+		x="policy",
+		y="pct_in_fov",
+		order=policy_order,
+		ax=ax,
+		**plot_graphic_kwargs,
+	)
+	ax.set_ylabel("% frames hand in FOV")
+	ax.set_xlabel("Policy")
+	ax.xaxis.set_label_coords(0.5, -0.1)
+
+	#axes[0].set_title("Hand visibility")
+	for patch in ax.patches:
+		r, g, b, a = patch.get_facecolor()
+		patch.set_facecolor((r, g, b, 0.7))
+
+	
+	plt.tight_layout()
+	
+	plt.savefig(os.path.join(PLOT_PATH, f"hand_visibility_distribution.pdf"))
+	return fig
 
 
 def plot_hand_eye_stability(
@@ -163,7 +199,7 @@ def plot_hand_eye_stability(
 	if plot_graphic_kwargs is None:
 		plot_graphic_kwargs = {}
 
-	fig, axes = plt.subplots(1, 2, figsize=(12, 5))
+	fig, ax = plt.subplots(1, 1, figsize=(6, 5))
 
 	# Determine order of policies on x-axis to map categorical coordinates correctly
 	policy_order = (
@@ -178,7 +214,7 @@ def plot_hand_eye_stability(
 		x="policy",
 		y="mean_angle",
 		order=policy_order,
-		ax=axes[0],
+		ax=ax,
 		cut=0,
 		inner="quartile",
 		alpha=0.7,
@@ -189,31 +225,16 @@ def plot_hand_eye_stability(
 		x="policy",
 		y="mean_angle",
 		order=policy_order,
-		ax=axes[0],
+		ax=ax,
 		color="black",
 		alpha=0.4,
 		size=3,
 		jitter=True,
 	)
-	axes[0].set_ylabel(r"Mean $\theta_{HOA}$ (deg)")
-	axes[0].set_xlabel("Policy")
-	axes[0].set_title("Hand-Optical Axis Angle Distribution")
-
-	# 2. % of frames in FOV, by policy
-	sns.boxplot(
-		data=traj_summary,
-		x="policy",
-		y="pct_in_fov",
-		order=policy_order,
-		ax=axes[1],
-		**plot_graphic_kwargs,
-	)
-	axes[1].set_ylabel("% frames hand in FOV")
-	axes[1].set_xlabel("Policy")
-	axes[1].set_title("Hand visibility")
-	for patch in axes[1].patches:
-		r, g, b, a = patch.get_facecolor()
-		patch.set_facecolor((r, g, b, 0.7))
+	ax.set_ylabel(r"Mean $\theta_{HOA}$ (deg)")
+	ax.set_xlabel("Policy")
+	#axes[0].set_title("Hand-Optical Axis Angle Distribution")
+	ax.xaxis.set_label_coords(0.5, -0.1)
 
 	# ==========================================
 	# ADD HORIZONTAL SIGNIFICANCE BRACKETS (AXIS 0)
@@ -262,7 +283,7 @@ def plot_hand_eye_stability(
 			x1, x2 = sorted([x_map[p1], x_map[p2]])
 
 			# Draw top horizontal bar and vertical end ticks
-			axes[0].plot(
+			ax.plot(
 				[x1, x1, x2, x2],
 				[
 					current_y,
@@ -275,7 +296,7 @@ def plot_hand_eye_stability(
 			)
 
 			# Draw text star annotation above the bracket center
-			axes[0].text(
+			ax.text(
 				(x1 + x2) * 0.5,
 				current_y + bracket_h,
 				text_annotation,
@@ -290,11 +311,11 @@ def plot_hand_eye_stability(
 			current_y += step_h
 
 		# Expand Y-limits to fit top brackets gracefully
-		axes[0].set_ylim(top=current_y + y_span * 0.02)
+		ax.set_ylim(bottom=0,top=current_y + y_span * 0.02)
 
 	plt.tight_layout()
 	
-	plt.savefig(os.path.join(PLOT_PATH, f"hand_vibility.pdf"))
+	plt.savefig(os.path.join(PLOT_PATH, f"hand_angle_distribution.pdf"))
 	return fig
 
 # ------------------------------------------------------------------
@@ -335,5 +356,6 @@ if __name__ == "__main__":
 	print(f"\nResults saved to {output_path}")
 
 	plot_hand_eye_stability(traj_summary, ks_results, plot_graphic_kwargs=plot_graphic_kwargs)
+	plot_hand_percentage_visibility(traj_summary, ks_results, plot_graphic_kwargs=plot_graphic_kwargs)
 
 	plt.show()
