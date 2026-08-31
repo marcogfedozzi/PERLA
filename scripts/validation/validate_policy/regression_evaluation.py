@@ -10,16 +10,16 @@ import scikit_posthocs as sp
 from scipy.stats import wasserstein_distance, kruskal
 from statsmodels.stats.multicomp import pairwise_tukeyhsd
 from scipy.spatial.distance import cdist
+from typing import List
 
 
 plt.style.use("./plot.mplstyle")
 
 POSE = None # "sit" # "sup" # "sit", None
-REGR_TYPE = "dist-multi" # "toy", "dist", dist-multi""
+REGR_TYPE = "dist-multi-2d" # "toy", "dist", dist-multi""
 
 if REGR_TYPE == "toy":
 
-	FIG_PATH = "plots_local/toypos_evaluation.pdf"
 	TRAJ_PATH = "results/toypos_nrmlz"
 
 	PLOT_PATH = "plots_local/toypos_nrmlz"
@@ -28,6 +28,7 @@ if REGR_TYPE == "toy":
 	REGR3D_LBL = "regr_toy3d"
 
 	REAL2D_LBL = "real_toy2d" # used for masking
+	REGR2D_LBL = "regr_toy2d" # used for masking
 
 	RUN_ID_DICT = {
 		'Oracle': 		["d7e2b5c0","5f050627","4188d496","017b9c94","f5b48680","cdb6fc21","8ce403cd","45a69a47","625e02b1","eb855aba","cfe0e929","feb79315","a979fa79","f3c79bc9","6bcc5c9b"],
@@ -41,28 +42,20 @@ if REGR_TYPE == "toy":
 
 elif "dist" in REGR_TYPE:
 
-	FIG_PATH = "plots_local/toydist_evaluation.pdf"
-	TRAJ_PATH = "results/toydist"
+	_PATH_SFX = "toy"+REGR_TYPE
 
-	PLOT_PATH = "plots_local/toydist"
+	TRAJ_PATH = "results/"+_PATH_SFX
+
+	PLOT_PATH = "plots_local/"+_PATH_SFX
 
 	REAL3D_LBL = "real_dist"
 	REGR3D_LBL = "regr_dist"
 
-	REAL2D_LBL = ["real_toy2d"] # used for masking
+	REAL2D_LBL = "real_toy2d" # used for masking
 	#REAL2D_LBL = ["real_toy2d","real_hand2d"] # used for masking
-
-	#RUN_ID_DICT = {
-	#	'Oracle': 		["e302a895","e7406deb","b7a94832","d67c37b4","8404fd8e","6e2d2f09","a30a58bb","d2c71cac","01e921c6","cae39616","f3ce954b","7d5782cd","5eecd741","91c1802a","17b5b7c9"],
-	#	'Canalized': 	["fa126d93","a3b955b5","e5fb04c2","c4dc9e57","0fc39c8e","8b7a7033","4275cd8d","473d75f1","a53feeb1","3935b230","55b52065","302f4ec5","e7e01340","16c22746","f0685c65"],
-	#	'Agnostic':		["0b61735c","05ac5618","bae55bb3","5baed46a","ea64c020","0d71cd75","bf7e72c9","4a64d0f2","d2764a30","e07cf7ca","0bdcd994","ba453487","25cf5101","9fc2cf79","a7fe6a2d"],
-	#	'Untrained':	["2d5c9fbb","85989113","86591c6d","42db24e1","54967e59"],
-	#	'End2End':		["c3a88958","ab4a7e73","5f2760b7","0bcb79be","600e100b"]
-	#}
+	REGR2D_LBL = "regr_toy2d" # used for masking
 
 	if "multi" in REGR_TYPE:
-		PLOT_PATH += "-multi"
-		TRAJ_PATH += "-multi"
 
 		RUN_ID_DICT = {
 			"Canalizing":  ["f25337e9","b30fc847","0c8fe240","8c888a51","fac9ca72",
@@ -74,9 +67,10 @@ elif "dist" in REGR_TYPE:
 			"Oracle":     ["840434dd","4211cafa","42eff63b","b644a672","c8315c1d",
 							"941f9c03","0af78153","d67b26a2","87744185","af7fad29",
 							"e66866a2","e68f1cdc","b6c0a324","4167a6f0","ac351b83"],
-			#"Unimodal":   ["c29ef055","3672583b","435f961f","1e423e98","23b1a3c3",
-			#				"45de4372","f4d70f3f","82c22e58","1893909d","037937a2",
-			#				"8d6ade28","5f9c34af","91d61a03","a7f55d65","8fa15440"],
+
+			"Unimodal":   ["c29ef055","3672583b","435f961f","1e423e98","23b1a3c3",
+							"45de4372","f4d70f3f","82c22e58","1893909d","037937a2",
+							"8d6ade28","5f9c34af","91d61a03","a7f55d65","8fa15440"],
 			#"Untrained":  ["35d878b5","de35afa2","fda3f1af","caa1854c","d1d92cba",
 			#				"51e5b8bf","27c6a563","ef47a385","f4e0cfe3","38cd2c10",
 			#				"8a0ae795","d1eca7e7","1f304457","02266e90","935b0691"],
@@ -105,32 +99,17 @@ elif "dist" in REGR_TYPE:
 				'End2End':		['10533d44', '8b10503f', 'f21970d1', 'ffa464ce', '427d68c0']
 			}
 
-#PALETTE = {
-#	'Oracle': "#DC4BDC",
-#	'Canalized': "#538AE5",
-#	'Agnostic': "#479A5F",
-#	'Untrained': "#F0434F",
-#	'End2End': "#A1A9AD"
-#}
-#
 
-#PALETTE = {
-#	'Canalizing': 	"#0485d1",
-#	'Agnostic': 	"#fdaa48",
-#	'Oracle': 		"#d648d7",
-#	'Unimodal':		"#d9544d",
-#	#'Untrained': 	"#02ab2e",
-#	#'End2End': 		"#82a67d"
-#}
 PALETTE = {
 	'Canalizing': 	"#0072B2",
 	'Agnostic': 	"#009E73",
 	'Oracle': 		"#D55E00",
-	#'Unimodal':		"#7570B3",
-	#'Untrained': 	"#02ab2e",
-	#'End2End': 		"#82a67d"
+	'Unimodal':		"#7570B3",
+	#'Untrained': 	"#555555",
+	#'End2End': 		"#222222"
 }
-def preprocess_dataframe(df: pd.DataFrame, run_to_pretrain: dict, real2d_label: str, k: float = 5.0, img_max: float = 63.0, d1: float = 4.0, d2: float = 8.0) -> pd.DataFrame:
+
+def preprocess_dataframe(df: pd.DataFrame, run_to_pretrain: dict, mask_labels: str | List[str], k: float | List[float] = 5.0, img_max: float = 63.0, d1: float = 4.0, d2: float = 8.0) -> pd.DataFrame:
 	"""
 	Centralized preprocessing function to compute errors, visibility, distances,
 	and eccentricity regions *once* across the entire DataFrame, eliminating redundancy.
@@ -143,33 +122,43 @@ def preprocess_dataframe(df: pd.DataFrame, run_to_pretrain: dict, real2d_label: 
 
 	# Reconstruct Step if missing
 	if "Step" not in df.columns:
-		df["Step"] = df.groupby(["Seed", "Run_ID", "Traj_ID", "Ablation"]).cumcount()
+		df["Step"] = df.groupby(["Run_ID", "Traj_ID", "Ablation"]).cumcount()
 
 	# GLOBAL VISIBILITY FILTER
-	if isinstance(real2d_label, str):
-		real2d_label = [real2d_label]
+	if isinstance(mask_labels, str):
+		mask_labels = [mask_labels]
+
+	if isinstance(k, (int, float)):
+		k = [k,]*len(mask_labels)
+	else:
+		assert len(k) == len(mask_labels), f"Got {len(mask_labels)} labels for masking and {k} tolerances for masking."
 
 	visible_mask = pd.Series([True]*len(df))
-	for lbl_2d in real2d_label:
+	for lbl_2d, tol in zip(mask_labels, k):
 
 		visible_mask &= (
-				(df[f"{lbl_2d}_x"] >= -k)
-			& 	(df[f"{lbl_2d}_x"] <= img_max + k)
-			& 	(df[f"{lbl_2d}_y"] >= -k)
-			& 	(df[f"{lbl_2d}_y"] <= img_max + k)
+				(df[f"{lbl_2d}_x"] >= -tol)
+			& 	(df[f"{lbl_2d}_x"] <= img_max + tol)
+			& 	(df[f"{lbl_2d}_y"] >= -tol)
+			& 	(df[f"{lbl_2d}_y"] <= img_max + tol)
 		)
 	
 	df = df[visible_mask].copy()
 
-	# Vectorized 3D Error and 2D Center Distance
+	# Vectorized 3D Error
 	df["Error_3D"] = np.sqrt(
 		(df[f"{REAL3D_LBL}_x"] - df[f"{REGR3D_LBL}_x"]) ** 2
 		+ (df[f"{REAL3D_LBL}_y"] - df[f"{REGR3D_LBL}_y"]) ** 2
 		+ (df[f"{REAL3D_LBL}_z"] - df[f"{REGR3D_LBL}_z"]) ** 2
 	)
 
+	df["Error_2D"] = np.sqrt(
+		(df[f"{REAL2D_LBL}_x"] - df[f"{REGR2D_LBL}_x"]) ** 2
+		+ (df[f"{REAL2D_LBL}_y"] - df[f"{REGR2D_LBL}_y"]) ** 2
+	)
+
 	df["Distance_From_Center_2D"] = np.sqrt(
-		(df[f"{real2d_label[0]}_x"] - 31.0) ** 2 + (df[f"{real2d_label[0]}_y"] - 31.0) ** 2
+		(df[f"{REAL2D_LBL}_x"] - 31.0) ** 2 + (df[f"{REAL2D_LBL}_y"] - 31.0) ** 2
 	)
 
 	# Eccentricity Binning
@@ -202,7 +191,7 @@ def analyze_ablation_and_eccentricity(df_vis: pd.DataFrame, d1: float = 4.0, d2:
 
 	# Compute Trajectory-Level Metrics efficiently
 	trajectory_results = []
-	group_cols = ["Pretraining_Type", "Ablation", "Run_ID", "Seed"]
+	group_cols = ["Pretraining_Type", "Ablation", "Run_ID", "Traj_ID"]
 
 	for (pretrain, ablation, run_id, seed), group in df_vis.groupby(group_cols):
 		if len(group) < 2:
@@ -338,18 +327,18 @@ def plot_single_ablation_3d_error(
 	else:
 		policy_order = list(df_ablation["Pretraining_Type"].unique())
 		palette = sns.color_palette()
-
 	# 1. Aggregate to Trajectory-Level Medians for a clean stripplot
 	traj_summary = (
-		df_ablation.groupby(["Pretraining_Type", "Seed", "Traj_ID"])["Error_3D"]
+		df_ablation.groupby(["Pretraining_Type", "Run_ID", "Traj_ID"])["Error_3D"]
 		.median()
 		.reset_index(name="median_traj_error")
 	)
 
+
 	# Subsample if trajectory count is still too dense
 	if len(traj_summary) > max_strip_points * len(policy_order):
 		traj_summary = (
-			traj_summary.groupby("Pretraining_Type", group_keys=False)
+			traj_summary.groupby("Pretraining_Type", group_keys=True)
 			.apply(lambda x: x.sample(min(len(x), max_strip_points), random_state=42))
 		)
 
@@ -477,14 +466,14 @@ def analyze_spatial_distributions_and_errors(
 	np.random.seed(random_seed)
 	pt_to_runs = df_ablation.groupby("Pretraining_Type")["Run_ID"].unique().to_dict()
 
-	# Optimized Seed-Stratified Sampling
-	unique_seeds = df_ablation["Seed"].unique()
+	# Optimized Trajectory-Stratified Sampling
+	unique_seeds = df_ablation["Traj_ID"].unique()
 	N = len(unique_seeds)
 	steps_per_seed = max(1, s // N)
 
 	sampled_records = []
 	for seed in unique_seeds:
-		seed_df = df_ablation[df_ablation["Seed"] == seed]
+		seed_df = df_ablation[df_ablation["Traj_ID"] == seed]
 		available_steps = seed_df["Step"].unique()
 		if len(available_steps) == 0:
 			continue
@@ -605,7 +594,8 @@ def analyze_spatial_distributions_and_errors(
 
 	# Aggregate to trajectory level FIRST
 	traj_medians = (
-		df_ablation.groupby(["Pretraining_Type", "Seed", "Traj_ID"])["Error_3D"]
+		#df_ablation.groupby(["Pretraining_Type", "Run_ID", "Traj_ID"])["Error_3D"]
+		df_ablation.groupby(["Pretraining_Type", "Run_ID"])["Error_3D"]
 		.median()
 		.reset_index()
 	)
@@ -670,6 +660,374 @@ def analyze_spatial_distributions_and_errors(
 
 	return dunn_matrix
 
+def run_3d_evaluation_pipeline(df: pd.DataFrame, output_dir: str = PLOT_PATH):
+	# 2. Run Eccentricity & Ablation Analysis across entire visible dataset
+	analyze_ablation_and_eccentricity(df, d1=4.0, d2=8.0)
+
+	# 3. Run Sample-Based Distributions, Post-hoc Stats, and Fidelity Metrics per Ablation
+	for ablation in df["Ablation"].unique():
+		print('*'*10, f" Ablation: {ablation} ", '*'*10)
+		df_ablation = df[df["Ablation"] == ablation]
+
+		posthoc_result= analyze_spatial_distributions_and_errors(
+			df_ablation, palette=PALETTE, s=10000, random_seed=42, alpha=0.05, ablation=ablation
+		)
+		plot_single_ablation_3d_error(df_ablation, PALETTE, ablation, posthoc_result)
+
+
+# // ---------------------------------------- //
+# 2D processing
+
+def compute_2d_quantitative_metrics(df_vis: pd.DataFrame) -> pd.DataFrame:
+    """
+    Computes Mean Error, Std, Variance Ratio, and Marginal Wasserstein Distance
+    for each Pretraining Type and Ablation condition.
+    """
+    metrics_list = []
+
+    group_cols = ["Ablation", "Pretraining_Type"]
+    for (ablation, pretrain), group in df_vis.groupby(group_cols):
+        real_x = group[f"{REAL2D_LBL}_x"].values
+        real_y = group[f"{REAL2D_LBL}_y"].values
+        regr_x = group[f"{REGR2D_LBL}_x"].values
+        regr_y = group[f"{REGR2D_LBL}_y"].values
+
+        # 1. Pixel Error Stats
+        mean_err = group["Error_2D"].mean()
+        std_err = group["Error_2D"].std()
+
+        # 2. Variance Ratio: Var(Regressed) / Var(Real) across axes
+        var_real_x, var_real_y = np.var(real_x), np.var(real_y)
+        var_regr_x, var_regr_y = np.var(regr_x), np.var(regr_y)
+
+        var_ratio_x = var_regr_x / (var_real_x + 1e-8)
+        var_ratio_y = var_regr_y / (var_real_y + 1e-8)
+        mean_var_ratio = 0.5 * (var_ratio_x + var_ratio_y)
+
+        # 3. 2D Wasserstein Distance (Average of 1D marginal distributions along X and Y)
+        w_x = wasserstein_distance(real_x, regr_x)
+        w_y = wasserstein_distance(real_y, regr_y)
+        wasserstein_2d = 0.5 * (w_x + w_y)
+
+        metrics_list.append({
+            "Ablation": ablation,
+            "Pretraining_Type": pretrain,
+            "Mean_2D_Error_px": mean_err,
+            "Std_2D_Error_px": std_err,
+            "Var_Ratio_X": var_ratio_x,
+            "Var_Ratio_Y": var_ratio_y,
+            "Mean_Var_Ratio": mean_var_ratio,
+            "Wasserstein_2D_px": wasserstein_2d,
+        })
+
+    metrics_df = pd.DataFrame(metrics_list)
+    return metrics_df.sort_values(by=["Ablation", "Mean_2D_Error_px"])
+
+
+def plot_1d_marginals_2d(
+    df_vis: pd.DataFrame,
+    output_dir: str = PLOT_PATH,
+    palette: dict = PALETTE
+):
+    """
+    Plots 1D KDE marginal distributions over X and Y pixel positions 
+    (Real vs Regressed) for each ablation condition.
+    """
+    os.makedirs(output_dir, exist_ok=True)
+
+    for ablation, df_ab in df_vis.groupby("Ablation"):
+        fig, axes = plt.subplots(1, 2, figsize=(14, 5))
+        fig.suptitle(f"2D Image Space Marginal Distributions (Ablation: {ablation})", fontweight="bold", y=1.03)
+
+        # Plot Real distribution (take from the first model group to avoid duplicates)
+        first_pt = df_ab["Pretraining_Type"].iloc[0]
+        real_subset = df_ab[df_ab["Pretraining_Type"] == first_pt]
+
+        # X-Axis Marginal
+        sns.kdeplot(
+            x=real_subset[f"{REAL2D_LBL}_x"],
+            ax=axes[0],
+            color="black",
+            linewidth=2.5,
+            linestyle="--",
+            label="Real GT 2D",
+            zorder=10
+        )
+        # Y-Axis Marginal
+        sns.kdeplot(
+            x=real_subset[f"{REAL2D_LBL}_y"],
+            ax=axes[1],
+            color="black",
+            linewidth=2.5,
+            linestyle="--",
+            label="Real GT 2D",
+            zorder=10
+        )
+
+        # Plot Regressed distributions for each model
+        for pt in df_ab["Pretraining_Type"].unique():
+            pt_df = df_ab[df_ab["Pretraining_Type"] == pt]
+            color = palette.get(pt, "#333333")
+
+            sns.kdeplot(
+                x=pt_df[f"{REGR2D_LBL}_x"],
+                ax=axes[0],
+                color=color,
+                linewidth=1.5,
+                alpha=0.2,
+                fill=True,
+                label=f"Regr: {pt}"
+            )
+            sns.kdeplot(
+                x=pt_df[f"{REGR2D_LBL}_y"],
+                ax=axes[1],
+                color=color,
+                linewidth=1.5,
+                alpha=0.2,
+                fill=True,
+                label=f"Regr: {pt}"
+            )
+
+        axes[0].set_title("X Pixel Coordinate", fontweight="bold")
+        axes[0].set_xlabel("Pixel Position (0 to 63)")
+        axes[0].set_ylabel("Density")
+        axes[0].set_xlim(-5, 68)
+        axes[0].grid(True, linestyle=":", alpha=0.6)
+        axes[0].legend(loc="upper left")
+
+        axes[1].set_title("Y Pixel Coordinate", fontweight="bold")
+        axes[1].set_xlabel("Pixel Position (0 to 63)")
+        axes[1].set_ylabel("Density")
+        axes[1].set_xlim(-5, 68)
+        axes[1].grid(True, linestyle=":", alpha=0.6)
+
+        plt.tight_layout()
+        plt.savefig(os.path.join(output_dir, f"marginal_2d_distribution_{ablation}.pdf"))
+        plt.close()
+
+def plot_2d_spatial_overlays(
+    df_vis: pd.DataFrame,
+    output_dir: str = PLOT_PATH,
+    palette: dict = PALETTE,
+    max_samples: int = 1500,  # Caps points for fast KDE calculation & rendering
+):
+    """Generates qualitative 2D spatial overlays on the 64x64 image grid.
+
+    Subsamples data per group to prevent KDE calculation and Matplotlib scatter
+    rendering from stalling execution.
+    """
+    overlay_dir = os.path.join(output_dir, "spatial_overlays")
+    os.makedirs(overlay_dir, exist_ok=True)
+
+    # Use groupby directly to skip empty nested iteration loops
+    for (ablation, pt), df_pt in df_vis.groupby(["Ablation", "Pretraining_Type"]):
+        if df_pt.empty:
+            continue
+
+        # 1. Fast Subsampling for Plotting
+        if len(df_pt) > max_samples:
+            df_sampled = df_pt.sample(n=max_samples, random_state=42)
+        else:
+            df_sampled = df_pt
+
+        fig, ax = plt.subplots(figsize=(6, 6))
+
+        # 2. Background: Real Ground Truth Distribution
+        sns.kdeplot(
+            data=df_sampled,
+            x=f"{REAL2D_LBL}_x",
+            y=f"{REAL2D_LBL}_y",
+            ax=ax,
+            color="gray",
+            levels=5,
+            fill=True,
+            alpha=0.25,
+            thresh=0.05,
+            zorder=1,
+        )
+        ax.scatter(
+            df_sampled[f"{REAL2D_LBL}_x"],
+            df_sampled[f"{REAL2D_LBL}_y"],
+            c="black",
+            alpha=0.1,
+            s=6,
+            label="Real GT 2D",
+            zorder=2,
+        )
+
+        # 3. Foreground: Reconstructed 2D Distribution
+        model_color = palette.get(pt, "#1f77b4")
+        sns.kdeplot(
+            data=df_sampled,
+            x=f"{REGR2D_LBL}_x",
+            y=f"{REGR2D_LBL}_y",
+            ax=ax,
+            color=model_color,
+            levels=5,
+            linewidths=1.8,
+            thresh=0.05,
+            zorder=3,
+        )
+        ax.scatter(
+            df_sampled[f"{REGR2D_LBL}_x"],
+            df_sampled[f"{REGR2D_LBL}_y"],
+            c=model_color,
+            alpha=0.3,
+            s=8,
+            label=f"Reconstructed: {pt}",
+            zorder=4,
+        )
+
+        # Format 64x64 Image Coordinates (0,0 Top-Left)
+        ax.set_xlim(-5, 68)
+        ax.set_ylim(68, -5)  # Inverted Y-axis for standard image coordinates
+        ax.set_xlabel("Pixel X Coordinate", fontweight="bold")
+        ax.set_ylabel("Pixel Y Coordinate", fontweight="bold")
+        ax.set_title(
+            f"2D Reprojection: {pt}\n(Ablation: {ablation})", fontweight="bold"
+        )
+
+        # Image Frame Boundary Box (0 to 63)
+        ax.axvline(0, color="red", linestyle="--", linewidth=0.8, alpha=0.5)
+        ax.axvline(63, color="red", linestyle="--", linewidth=0.8, alpha=0.5)
+        ax.axhline(0, color="red", linestyle="--", linewidth=0.8, alpha=0.5)
+        ax.axhline(63, color="red", linestyle="--", linewidth=0.8, alpha=0.5)
+
+        ax.grid(True, linestyle=":", alpha=0.4)
+        ax.legend(loc="upper right")
+
+        plt.tight_layout()
+        filename = f"overlay_2d_{ablation}_{pt}.png"
+        plt.savefig(
+            os.path.join(overlay_dir, filename), dpi=150
+        )  # Reduced DPI for fast save
+        plt.close(fig)  # Explicitly closes figure handle to free RAM
+
+def analyze_2d_visibility_counts(
+    df: pd.DataFrame,
+    real_lbl: str = "real2d",
+    regr_lbl: str = "regr2d",
+    tol_real: float = 5.0,
+    tol_regr: float = 5.0,
+    img_max: float = 63.0,
+    group_cols: list[str] | None = None
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """
+    Computes step counts for 2D visibility (Real, Regressed, Both, Total)
+    and constructs a confusion matrix for FoV visibility.
+    """
+    df = df.copy()
+
+    # 1. Compute individual visibility masks
+    is_real_vis = (
+        (df[f"{real_lbl}_x"] >= -tol_real)
+        & (df[f"{real_lbl}_x"] <= img_max + tol_real)
+        & (df[f"{real_lbl}_y"] >= -tol_real)
+        & (df[f"{real_lbl}_y"] <= img_max + tol_real)
+    )
+
+    is_regr_vis = (
+        (df[f"{regr_lbl}_x"] >= -tol_regr)
+        & (df[f"{regr_lbl}_x"] <= img_max + tol_regr)
+        & (df[f"{regr_lbl}_y"] >= -tol_regr)
+        & (df[f"{regr_lbl}_y"] <= img_max + tol_regr)
+    )
+
+    df["real_vis"] = is_real_vis
+    df["regr_vis"] = is_regr_vis
+
+    # 2. Overall Confusion Matrix
+    # Index = Ground Truth (Real), Columns = Predicted (Regressed)
+    cm = pd.crosstab(
+        df["real_vis"].map({True: "Real: In-FoV", False: "Real: Out-of-FoV"}),
+        df["regr_vis"].map({True: "Regr: In-FoV", False: "Regr: Out-of-FoV"}),
+        margins=True,
+        margins_name="Total"
+    )
+
+    # Reorder matrix rows/cols for standard confusion matrix layout
+    row_order = ["Real: In-FoV", "Real: Out-of-FoV", "Total"]
+    col_order = ["Regr: In-FoV", "Regr: Out-of-FoV", "Total"]
+    cm = cm.reindex(index=row_order, columns=col_order, fill_value=0)
+
+    # 3. Overall Step Summary
+    total_steps = len(df)
+    real_vis_count = is_real_vis.sum()
+    regr_vis_count = is_regr_vis.sum()
+    both_vis_count = (is_real_vis & is_regr_vis).sum()
+
+    print("=" * 65)
+    print(" 2D VISIBILITY & FoV CONFUSION ANALYSIS")
+    print("=" * 65)
+    print(f"Total Steps (d)          : {total_steps:,}")
+    print(f"Real Visible (a)          : {real_vis_count:,} ({real_vis_count/total_steps:.2%})")
+    print(f"Regressed Visible (b)     : {regr_vis_count:,} ({regr_vis_count/total_steps:.2%})")
+    print(f"Both Visible (c)          : {both_vis_count:,} ({both_vis_count/total_steps:.2%})")
+    print("\n--- 2x2 FoV Confusion Matrix (Counts) ---")
+    print(cm.to_string())
+
+    # Calculate Sensitivity / False Alarm for FoV containment
+    tp = cm.loc["Real: In-FoV", "Regr: In-FoV"]
+    fn = cm.loc["Real: In-FoV", "Regr: Out-of-FoV"]
+    fp = cm.loc["Real: Out-of-FoV", "Regr: In-FoV"]
+    tn = cm.loc["Real: Out-of-FoV", "Regr: Out-of-FoV"]
+
+    sensitivity = tp / (tp + fn) if (tp + fn) > 0 else 0  # Recall: when toy is in FoV, how often is regr also in FoV
+    precision = tp / (tp + fp) if (tp + fp) > 0 else 0    # How many regressed in-FoV points are valid
+
+    print(f"\nVisual Retention (Recall) : {sensitivity:.2%}  (TP / [TP + FN])")
+    print(f"In-FoV Precision          : {precision:.2%}  (TP / [TP + FP])")
+    print("=" * 65)
+
+    # 4. Grouped Breakdown (per Ablation / Model) if requested
+    grouped_df = None
+    if group_cols is not None:
+        grouped_df = (
+            df.groupby(group_cols)
+            .apply(
+                lambda g: pd.Series({
+                    "Total_Steps": len(g),
+                    "Real_Vis": g["real_vis"].sum(),
+                    "Regr_Vis": g["regr_vis"].sum(),
+                    "Both_Vis": (g["real_vis"] & g["regr_vis"]).sum(),
+                    "Real_Only": (g["real_vis"] & ~g["regr_vis"]).sum(),   # FN: Toy present, prediction lost
+                    "Regr_Only": (~g["real_vis"] & g["regr_vis"]).sum(),   # FP: Bogus projection into frame
+                    "Neither_Vis": (~g["real_vis"] & ~g["regr_vis"]).sum(), # TN
+                    "Retention_Rate": (g["real_vis"] & g["regr_vis"]).sum() / (g["real_vis"].sum() + 1e-8),
+                    "Precision": (g["real_vis"] & g["regr_vis"]).sum() / (g["regr_vis"].sum() + 1e-8)
+                })
+            )
+            .reset_index()
+        )
+
+    return cm, grouped_df
+
+def run_2d_evaluation_pipeline(df_vis_2d: pd.DataFrame, output_dir: str = PLOT_PATH):
+    """
+    Main entry point for running the full 2D reprojection analysis.
+    """
+    print("Executing 2D Image Space Evaluation Pipeline...")
+
+    # Step 2: Calculate Summary Metrics Table
+    metrics_df = compute_2d_quantitative_metrics(df_vis_2d)
+    print("\n================ 2D REPROJECTION METRICS SUMMARY ================")
+    print(metrics_df.to_string(index=False, float_format="%.4f"))
+    print("=================================================================\n")
+
+    # Save metrics to CSV
+    os.makedirs(output_dir, exist_ok=True)
+    metrics_df.to_csv(os.path.join(output_dir, "2d_metrics_summary.csv"), index=False)
+
+    # Step 3: Plot 1D Marginals across X and Y
+    print("Generating 1D Marginal Distribution plots...")
+    plot_1d_marginals_2d(df_vis_2d, output_dir=output_dir)
+
+    # Step 4: Plot qualitative 2D spatial overlays on 64x64 frame
+    print("Generating qualitative 2D Spatial Overlay images...")
+    plot_2d_spatial_overlays(df_vis_2d, output_dir=output_dir)
+
+    print(f"2D Evaluation complete. Results saved to '{output_dir}'.")
+    return metrics_df
 
 def main():
 	run_to_pretrain_dict = {
@@ -700,23 +1058,33 @@ def main():
 
 	os.makedirs(PLOT_PATH, exist_ok=True)
 
+	# Map Pretraining Type
+	if "Pretraining_Type" not in df.columns:
+		df["Pretraining_Type"] = df["Run_ID"].map(run_to_pretrain_dict)
+
+	#cm, grouped_summary = analyze_2d_visibility_counts(
+	#	df=df,
+	#	real_lbl=REAL2D_LBL,
+	#	regr_lbl=REGR2D_LBL,
+	#	tol_real=5.0,   # Tolerance margin for real frame visibility
+	#	tol_regr=10.0,  # Broader tolerance filter for regressed estimates
+	#	img_max=63.0,
+	#	group_cols=["Ablation", "Pretraining_Type"]
+	#)
+#
+	## Display the grouped breakdown table
+	#print(grouped_summary.to_string(index=False))
+
 	# 1. Preprocess everything *once* globally (handles filtering, errors, distances, and eccentricity)
 	print("Preprocessing dataframe...")
+	#df_vis = preprocess_dataframe(df, run_to_pretrain_dict, [REAL2D_LBL, REGR2D_LBL], k=[5.0, 10], img_max=63.0, d1=4.0, d2=8.0)
 	df_vis = preprocess_dataframe(df, run_to_pretrain_dict, REAL2D_LBL, k=5.0, img_max=63.0, d1=4.0, d2=8.0)
+	# 2. Run 2D pipeline
+	#run_2d_evaluation_pipeline(df_vis, output_dir=PLOT_PATH)
 
-	# 2. Run Eccentricity & Ablation Analysis across entire visible dataset
-	analyze_ablation_and_eccentricity(df_vis, d1=4.0, d2=8.0)
-	return
+	# 3. Run 3D pipeline
+	run_3d_evaluation_pipeline(df_vis, output_dir=PLOT_PATH)
 
-	# 3. Run Sample-Based Distributions, Post-hoc Stats, and Fidelity Metrics per Ablation
-	for ablation in df_vis["Ablation"].unique():
-		print('*'*10, f" Ablation: {ablation} ", '*'*10)
-		df_ablation = df_vis[df_vis["Ablation"] == ablation]
-
-		posthoc_result= analyze_spatial_distributions_and_errors(
-			df_ablation, palette=PALETTE, s=10000, random_seed=42, alpha=0.05, ablation=ablation
-		)
-		plot_single_ablation_3d_error(df_ablation, PALETTE, ablation, posthoc_result)
 
 if __name__ == "__main__":
 	main()
