@@ -16,6 +16,7 @@ simulation:
 
 video:
   path: ${hydra:runtime.cwd}/videos_local/toypos
+  codec: mp4
 
 scripted_run_id: "00000000"
 

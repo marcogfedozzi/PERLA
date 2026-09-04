@@ -121,6 +121,7 @@ def main(cfg: DictConfig):
 	logging_name = cfg.logging.name+'_showroom'
 	frame_skip = cfg.simulation.frame_skip
 	dominant_eye = cfg.simulation.dominant_eye
+	render_kwargs = cfg.get("render_kwargs", {})
 
 	td = env.reset()
 	if cfg.simulation.n_pre_steps > 0:
@@ -128,7 +129,7 @@ def main(cfg: DictConfig):
 
 	with tqdm(total=cfg.simulation.n_steps, desc="Step") as step_bar:
 
-		with EnvRenderer(env, video_path, logging_name, frame_skip, dominant_eye) as renderer:
+		with EnvRenderer(env, video_path, logging_name, frame_skip, dominant_eye, **render_kwargs) as renderer:
 			
 			with DataStoring(csv_datapath, action_analyzer) as storage:
 				for step in range(cfg.simulation.n_steps):
@@ -139,7 +140,7 @@ def main(cfg: DictConfig):
 
 					td = torchrl.envs.step_mdp(stepped_td)
 
-					renderer.render(env, td)
+					renderer.render(td)
 
 					storage.add(td)
 
