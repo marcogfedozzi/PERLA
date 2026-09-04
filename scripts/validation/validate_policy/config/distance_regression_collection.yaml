@@ -7,24 +7,20 @@ _convert_: partial
 
 
 module:
-  project_name: regress-simclr-toydistance
+  project_name: regress-simclr-toydistance-masked
   transforms:
-  - "extract_proprio_transform"
-
-  - "rename_transform_vis_target" 
-  - "rename_transform_vis"
-  - "rename_transform_ppc"
-  - "rename_transform"
-  - "rename_transform_toy"
-
-  - "to_tensor_image"
-  - "ppcaug_angle2sincos"
-
-  - "double_to_float_transform_ppc"
-  - "double_to_float_transform_qpos"
-
-  - "select_transform"
-	
+    - "extract_proprio_transform"
+    - "compute_distance_transform"
+    - "rename_transform_vis_target" 
+    - "rename_transform_vis"
+    - "rename_transform_ppc"
+    - "rename_transform"
+    - "rename_transform_distance"
+    - "to_tensor_image"
+    - "ppcaug_angle2sincos"
+    - "double_to_float_transform"
+    - "double_to_float_transform"
+    - "select_transform"
 
 collect:
   datadir: results/toydist
@@ -34,8 +30,11 @@ collect:
   collector:
     type: distance
     params:
+      dominant_side: left
       real_dist_key: ${tuple:"input","distance","toy"}
       regr_dist_key: ${tuple:"output","distance","toy"}
+      real_hand_key: ${tuple:"eef","${.dominant_side}_hand","xpos"}
+      real_toy_key:  ${tuple:"toy","xpos"}
 
 logging:
   prefix: toydist
@@ -43,6 +42,24 @@ logging:
 hydra:
   sweeper:
     params:
-      module.run_id: 14d9786f,4a6c82fa,d33c21f3,b75d7b67,25573d1d, 24e1f2d1,98e9c1da,6427dacb,c2bb86d5,cfe09427, 5ac2791d,88e10f94,0b0093d5,63448753,b85f8ecd,  82374baa,6ccf61d1,73fc34d4,4b7303cb,f1cf18af, 770ed050,3ac24aad,3ac24aad,ca2391e3,0b5b0175, bc536382,32818e9e,f3ddfcc2,7381e977,2b0ab0e3,2ee4c1df,  06029cdd,e729e102,76def56b,c3e92221,ee028063, e037e0ec,cf9ce99f,de1bdf27,df6b422c,56d92dca, 04e8a6c2,f3c3a3e2,7ca713a0,4e8971a4,dfc2db72,  bfd54e2c,12ea34e4,255b9cf0,d0bea30b,9cb98f3e,  971cfe5c,3b5442a9,6b8d8e30,325c6751,2233201d
+      #module.run_id: c29ef055,3672583b,435f961f,1e423e98,23b1a3c3,45de4372,f4d70f3f,82c22e58,1893909d,037937a2,8d6ade28,5f9c34af,91d61a03,a7f55d65,8fa15440, 51e5b8bf,27c6a563,ef47a385,f4e0cfe3,38cd2c10,8a0ae795,d1eca7e7,1f304457,02266e90,935b0691, d65bd282,e041004f,dd77e056,c9acaf40,d6ef6f76,7e95b474,a7147f6a,22ee1e4d,ae297f40,c7ef273b
+      module.run_id: f25337e9,b30fc847,0c8fe240,8c888a51,fac9ca72,5cd78527,da3cafd0,54abc721,d4c5f55d,99bc43b0,d3f97286,210a0fcd,2c74d5a6,b913638e,6578424f,  62fc2f69,fd539dcb,72270952,53613956,11f74970,5576b36e,1346b089,3bfac0fc,6235fb74,1042c42d,53c82f80,8519a12b,dfd22932,6787ffe2,e2dcd6ef, 840434dd,4211cafa,42eff63b,b644a672,c8315c1d,941f9c03,0af78153,d67b26a2,87744185,af7fad29,e66866a2,e68f1cdc,b6c0a324,4167a6f0,ac351b83, 35d878b5,de35afa2,fda3f1af,caa1854c,d1d92cba, 2b17efca,168cd0d1,b417f250,63530bed,4aa748be
+      #module.run_id: db282412,b5b7f17a,f1796fe1,47d062ea,e53a9f62,d7b27cb5,2622fa20,6156e3d9,8c022f38,8d0a581c,13de400b,306c49bf,81825f90,31ea4f80,bbf730f0,f3dafa54,4d45f570,e0d7cf29,b577f502,c0a4b75f,f5b83aea,512dd6ac,90650b7f,144c045a,fd96a00e,c48b61fb,b2844033,30211ed4,2b774ec9,73327155,66a046dd,7c61e413,e741f260,26e5dcc9,48d50a01, 93e3c933,7f0b4e49,12e4f7fa,db79b327,d2ce4c7d, 7d868fdd,31a33c9d,7da81445,6841e989,109ff303,941e8458,1f2c3ea4,bb590e89,a692c55a,e33c64a8, 4e844e0f,e876b3ae,338bc6b6,42c257b2,1c2670a4,caf78c6c,c4a9a7a3,e7e844d9,42e7158e,aadb9b9f,4dd7ef5a,d23a5cc3,a09830a8,cfbd0976,b4570c76,10533d44,8b10503f,f21970d1,ffa464ce,427d68c0
 
-      # Attn 5x3; RandMulti 5x3; Mocap 5x3; Untrained 5x1; E2E 5x1
+# vvv HSQ vvvv
+# Canalized:  f25337e9,b30fc847,0c8fe240,8c888a51,fac9ca72,5cd78527,da3cafd0,54abc721,d4c5f55d,99bc43b0,d3f97286,210a0fcd,2c74d5a6,b913638e,6578424f
+# Agnostic:   62fc2f69,fd539dcb,72270952,53613956,11f74970,5576b36e,1346b089,3bfac0fc,6235fb74,1042c42d,53c82f80,8519a12b,dfd22932,6787ffe2,e2dcd6ef
+# Oracle:     840434dd,4211cafa,42eff63b,b644a672,c8315c1d,941f9c03,0af78153,d67b26a2,87744185,af7fad29,e66866a2,e68f1cdc,b6c0a324,4167a6f0,ac351b83
+# Unimodal:   c29ef055,3672583b,435f961f,1e423e98,23b1a3c3,45de4372,f4d70f3f,82c22e58,1893909d,037937a2,8d6ade28,5f9c34af,91d61a03,a7f55d65,8fa15440
+# Untrained:  35d878b5,de35afa2,fda3f1af,caa1854c,d1d92cba,51e5b8bf,27c6a563,ef47a385,f4e0cfe3,38cd2c10,8a0ae795,d1eca7e7,1f304457,02266e90,935b0691
+# E2E:        2b17efca,168cd0d1,b417f250,63530bed,4aa748be,d65bd282,e041004f,dd77e056,c9acaf40,d6ef6f76,7e95b474,a7147f6a,22ee1e4d,ae297f40,c7ef273b
+# ///////////
+
+# vvv OLD vvv
+# Canalized: 	fa126d93,a3b955b5,e5fb04c2,c4dc9e57,0fc39c8e,8b7a7033,4275cd8d,473d75f1,a53feeb1,3935b230,55b52065,302f4ec5,e7e01340,16c22746,f0685c65
+# Agnostic: 	0b61735c,05ac5618,bae55bb3,5baed46a,ea64c020,0d71cd75,bf7e72c9,4a64d0f2,d2764a30,e07cf7ca,0bdcd994,ba453487,25cf5101,9fc2cf79,a7fe6a2d
+# Oracle: 		e302a895,e7406deb,b7a94832,d67c37b4,8404fd8e,6e2d2f09,a30a58bb,d2c71cac,01e921c6,cae39616,f3ce954b,7d5782cd,5eecd741,91c1802a,17b5b7c9
+# Untrained: 	2d5c9fbb,85989113,86591c6d,42db24e1,54967e59
+# E2E: 				c3a88958,ab4a7e73,5f2760b7,0bcb79be,600e100b
+# Attn 5x3; RandMulti 5x3; Mocap 5x3; Untrained 5x1; E2E 5x1
+# OLD module.run_id: fa126d93,a3b955b5,e5fb04c2,c4dc9e57,0fc39c8e,8b7a7033,4275cd8d,473d75f1,a53feeb1,3935b230,55b52065,302f4ec5,e7e01340,16c22746,f0685c65,0b61735c,05ac5618,bae55bb3,5baed46a,ea64c020,0d71cd75,bf7e72c9,4a64d0f2,d2764a30,e07cf7ca,0bdcd994,ba453487,25cf5101,9fc2cf79,a7fe6a2d,e302a895,e7406deb,b7a94832,d67c37b4,8404fd8e,6e2d2f09,a30a58bb,d2c71cac,01e921c6,cae39616,f3ce954b,7d5782cd,5eecd741,91c1802a,17b5b7c9,2d5c9fbb,85989113,86591c6d,42db24e1,54967e59,c3a88958,ab4a7e73,5f2760b7,0bcb79be,600e100b

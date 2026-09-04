@@ -1,0 +1,14 @@
+defaults:
+  - regression_distance_new
+  - _self_
+
+_convert_: partial
+
+embedding_key: 
+  - ${tuple:embedding,hsq}
+
+embedding_sizes: [64]
+modality_dropout: null # do not overrely on proprioception
+# hpq <- 0 simulates observation without execution 
+# Note: when vision is zero-ed (hvq <- 0) the only information on the toy position
+# comes from proprioception, correct if vergence is correctly executed

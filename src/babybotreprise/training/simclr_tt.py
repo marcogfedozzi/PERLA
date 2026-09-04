@@ -727,33 +727,45 @@ class LitVisPPC_Cross_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 
 		# --- Multimodal Concat (q) --- #
 
-		_modules.update({
-			"multimodal_concat_q": TensorDictModule(
-				lambda vis, ppc : torch.cat((vis, ppc), 1), 
-				in_keys=[("embedding", "hvq"), ("embedding", "hpq")],
-				out_keys=[("embedding", "hvpq")])
-		})
+		_vision2multi  = multi2vis_projector is not None and self.W["multi_vis"] != 0
+		_proprio2multi = multi2ppc_projector is not None and self.W["multi_ppc"] != 0
 
-		_modules.update({
-			"multi_projector": TensorDictModule(multi_projector, in_keys=[("embedding", "hvpq")], out_keys=[("embedding", "hsq")])
-		})
-		
-		# --- Multimodal Projection (vis) --- #
+		if not _vision2multi: 
+			self.BRANCH_KEYS.pop("multi_vis", None)
+		if not _proprio2multi:
+			self.BRANCH_KEYS.pop("multi_ppc", None)
 
-		# Vsion-to-proprio inter-modality projector
-		if multi2vis_projector is not None and self.W["multi_vis"] != 0:
+		if _vision2multi or _proprio2multi:
+				
 			_modules.update({
-				"multi2vis_projector": TensorDictModule(multi2vis_projector, in_keys=[("embedding", "hsq")], out_keys=[("embedding", "zvsq")]),
+				"multimodal_concat_q": TensorDictModule(
+					lambda vis, ppc : torch.cat((vis, ppc), 1), 
+					in_keys=[("embedding", "hvq"), ("embedding", "hpq")],
+					out_keys=[("embedding", "hvpq")])
 			})
 
-		# --- Multimodal Projection (ppc) --- #
 
-		# Proprio-to-vision inter-modality projector
-		
-		if multi2ppc_projector is not None and self.W["multi_ppc"] != 0:
 			_modules.update({
-				"multi2ppc_projector": TensorDictModule(multi2ppc_projector, in_keys=[("embedding", "hsq")], out_keys=[("embedding", "zpsq")]),
-			})   
+				"multi_projector": TensorDictModule(multi_projector, in_keys=[("embedding", "hvpq")], out_keys=[("embedding", "hsq")])
+			})
+			
+			# --- Multimodal Projection (vis) --- #
+
+			# Vsion-to-proprio inter-modality projector
+			if _vision2multi:
+				_modules.update({
+					"multi2vis_projector": TensorDictModule(multi2vis_projector, in_keys=[("embedding", "hsq")], out_keys=[("embedding", "zvsq")]),
+				})
+
+			# --- Multimodal Projection (ppc) --- #
+
+			# Proprio-to-vision inter-modality projector
+			
+			if _proprio2multi:
+				_modules.update({
+					"multi2ppc_projector": TensorDictModule(multi2ppc_projector, in_keys=[("embedding", "hsq")], out_keys=[("embedding", "zpsq")]),
+				})   
+
 
 		return TensorDictSequential(_modules)
 

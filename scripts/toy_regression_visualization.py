@@ -14,7 +14,7 @@ import torchrl
 import torchrl.envs.transforms as T
 
 import numpy as np
-from tensordict import TensorDict
+from tensordict import TensorDict, NestedKey
 from tensordict.nn import TensorDictModule
 from typing import Dict, Tuple
 
@@ -94,11 +94,18 @@ class ToyPos3DStorage():
 
 		return out
 
+def compute_toy3d_from_distance(td: TensorDict, hand_key: NestedKey, distance_key: NestedKey, regr_toy_key: NestedKey):
+	toy_3d = td[hand_key] + td[distance_key]
+
+
 REAL_COLOR = (0,255,0)
 REGR_COLOR = (255,0,0)
 
-REAL_TOY_KEY=("input","toy","xpos")
-REGR_TOY_KEY=("output","toy","xpos")
+REAL_TOY_KEY = ("input","toy","xpos")
+REGR_TOY_KEY = ("output","toy","xpos")
+
+HAND_KEY = ("eef","left_hand","xpos")
+DIST_KEY = ("output","distance","toy")
 
 IMG_H, IMG_W = 64, 64
 
@@ -119,21 +126,17 @@ def main(cfg: DictConfig):
 	# -- Pretrained Net -- #
 
 	trsfs_names = [
-		#"to_device", # stay on cpu
 		"extract_proprio_transform",
-
-		"rename_transform_vis_target", 
+		"compute_distance_transform",
+		"rename_transform_vis_target" ,
 		"rename_transform_vis",
 		"rename_transform_ppc",
 		"rename_transform",
-		"rename_transform_toy",
-
+		"rename_transform_distance",
 		"to_tensor_image",
 		"ppcaug_angle2sincos",
-
-		"double_to_float_transform_ppc",
-		"double_to_float_transform_qpos",
-
+		"double_to_float_transform",
+		"double_to_float_transform",
 		"select_transform",
 	]
 
@@ -143,6 +146,12 @@ def main(cfg: DictConfig):
 		transforms_name=trsfs_names,
 		freeze_module=True
 	)
+
+	if cfg.collect.regression_target == "dist":
+		
+		REAL_TOY_KEY = ("toy","xpos")
+		REGR_TOY_KEY = ("derived","toy","xpos")
+
 
 	ablation_context = {"full": nullcontext()}
 	
@@ -242,15 +251,24 @@ def main(cfg: DictConfig):
 
 					#print(transform)
 					#print(transform(td))
-					for abl_mode, abl_cntxt in ablation_context.items():
-						with abl_cntxt:
-							
-							td_toy = toy_regression_module(transform(td.copy().unsqueeze(0))).squeeze()
+					#for abl_mode, abl_cntxt in ablation_context.items():
+					#	with abl_cntxt:
+					#		
+					#		td_toy = toy_regression_module(transform(td.copy().unsqueeze(0))).squeeze()
+#
+					#		real_pos_2d = get_2d_pos(td_toy, REAL_TOY_KEY)
+					#		regr_pos_2d = get_2d_pos(td_toy, REGR_TOY_KEY)
+#
+					#		storage.add(td_toy, step, real_pos_2d, regr_pos_2d, abl_mode)
 
-							real_pos_2d = get_2d_pos(td_toy, REAL_TOY_KEY)
-							regr_pos_2d = get_2d_pos(td_toy, REGR_TOY_KEY)
+					td_toy = toy_regression_module(transform(td.copy().unsqueeze(0))).squeeze()
 
-							storage.add(td_toy, step, real_pos_2d, regr_pos_2d, abl_mode)
+					if cfg.collect.regression_target == "dist":
+						td_toy[REGR_TOY_KEY] = td_toy[HAND_KEY] + td_toy[DIST_KEY]
+
+					
+					real_pos_2d = get_2d_pos(td_toy, REAL_TOY_KEY)
+					regr_pos_2d = get_2d_pos(td_toy, REGR_TOY_KEY)
 
 					td_waction = policy(td)
 					stepped_td = env.step(td_waction)

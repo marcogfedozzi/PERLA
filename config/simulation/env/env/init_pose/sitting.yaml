@@ -43,6 +43,6 @@ init_xpos: [0.0579584, -0.00157173, 0.0566738]
 init_xquat: [0.892294, -0.0284863, -0.450353, -0.0135029]
 locked: true
 
-toy_area_frustum_deg: 20
+toy_area_frustum_deg: 10
 
 name: sitting

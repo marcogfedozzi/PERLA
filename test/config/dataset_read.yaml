@@ -1,4 +1,4 @@
-datadir: toyreach_data # data
+v1datadir: toyreach_data # data
 download_nonlocal: false
 scene_name: null # toyreach_scenelpc_s600_fps_jpd_npc_tpm_sp05_fs10_mpsit_hl # scenelpc_s97_w0_0_1_0_0_fpw_jpd_npc_tpe_sp05_fs10_mpsup_hb
 scene_params:

@@ -28,7 +28,6 @@ import gc
 
 import numpy as np
 
-import torchrl
 from torchrl.data import TensorDictReplayBuffer, FlatStorageCheckpointer, TED2Flat, TensorStorageCheckpointer
 from torchrl.collectors import SyncDataCollector
 from torchrl.envs import ExcludeTransform
@@ -40,6 +39,10 @@ from babybotreprise.envs import MIMoToysEnv
 import tempfile
 import shutil
 from contextlib import nullcontext
+import time
+import errno
+import mujoco
+
 
 # TODO: see https://pytorch.org/rl/0.6/reference/data.html#checkpointing-replay-buffers to compress saved information
 
@@ -59,6 +62,25 @@ def _is_next_redundant(buffer: TensorDictReplayBuffer, dumpdir: str) -> bool:
 	exists_next = os.path.exists(os.path.join(dumpdir, "storage", "next"))
 
 	return (is_flat or has_flat2ted) and exists_next
+
+def retrying_rmtree(d):
+	"""Recent versions of linux and/or python started exhibiting issues when remving trees of directories.
+	This forces a retry for 3 time, and eventually gives up and continues without throwing the error.
+	"""
+	for _ in range(3):
+		try:
+			return shutil.rmtree(d)
+		except OSError as e:
+			if e.errno == errno.ENOTEMPTY or e.strerror == "Directory not empty":
+				# wait a bit and try again up to 3 tries
+				time.sleep(0.1)
+			elif e.errno == errno.ENOENT:
+				if os.path.exists(d):
+					time.sleep(0.1)
+			else:
+				raise
+
+	return shutil.rmtree(d, ignore_errors=True)
 
 @hydra.main(version_base="1.3.2", config_path="../config/simulation", config_name="dataset_cnlzd")
 def main(cfg: DictConfig):
@@ -149,7 +171,8 @@ def main(cfg: DictConfig):
 
 		if _is_next_redundant(buffer, dumpdir):
 			logging.info("Removing 'next' folder, containing duplicate data after the flattening done by the checkpointer.")
-			shutil.rmtree(os.path.join(dumpdir, "storage", "next"))
+			retrying_rmtree(os.path.join(dumpdir, "storage", "next"))
+			#shutil.rmtree(os.path.join(dumpdir, "storage", "next"), ignore_errors=True)
 		
 		if cfg.dataset.use_tempdir:
 			logging.info(f"Moving data from {dumpdir} to {dirpath}")
@@ -161,6 +184,11 @@ def main(cfg: DictConfig):
 	
 	with open(os.path.join(dirpath, "config.yaml"), "w") as f:
 			OmegaConf.save(cfg, f)
+
+	#with open(os.path.join(dirpath, "scene.xml"), "w") as f:
+	#		scene = mujoco.
+	#		f.write(env.scene_composer.scene,)
+	mujoco.mj_saveLastXML(os.path.join(dirpath, "scene.xml"), env.model)
 
 	logging.info("Completed data collection")
 	logging.info(f"Data is stored in {dirpath}")

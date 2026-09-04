@@ -43,7 +43,7 @@ class _Contrastive_Loss(nn.Module):
 		self.N = 2 * self.num_heads * self.batch_size
 		self.positive_samples_mask = self.structural_negative_mask.logical_not().fill_diagonal_(0)
 
-		self.structural_negative_mask = self.mask_correlated_samples(batch_size)
+		#self.structural_negative_mask = self.mask_correlated_samples(batch_size)
 
 	# def _batch_loss_reduction_fn(self, loss: torch.Tensor) -> torch. Tensor:
 	# 	"""Given a loss in the shape (B, C, (...)) compute the mean across the batch dimension only."""

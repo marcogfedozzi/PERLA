@@ -10,7 +10,7 @@ import torch
 import logging
 from tqdm import tqdm
 
-from tensordict import TensorDict
+from tensordict import TensorDict, NestedKey
 from tensordict.nn import TensorDictModule
 from typing import Dict
 
@@ -32,27 +32,28 @@ from contextlib import nullcontext
 import gc
 import os
 import re
+import numpy as np
 
 
 class AblateModality:
-    """
-    Context manager to temporarily zero-out the output of a specific neural network module.
-    """
-    def __init__(self, target_module: TensorDictModule):
-        self.target_module = target_module
-        self.handle = None
+	"""
+	Context manager to temporarily zero-out the output of a specific neural network module.
+	"""
+	def __init__(self, target_module: TensorDictModule):
+		self.target_module = target_module
+		self.handle = None
 
-    def __enter__(self):
-        # This hook intercepts the output of the module and replaces it with zeros
-        def zero_hook(module, args, output):
-            return torch.zeros_like(output)
-            
-        # Register the hook
-        self.handle = self.target_module.register_forward_hook(zero_hook)
+	def __enter__(self):
+		# This hook intercepts the output of the module and replaces it with zeros
+		def zero_hook(module, args, output):
+			return torch.zeros_like(output)
+			
+		# Register the hook
+		self.handle = self.target_module.register_forward_hook(zero_hook)
 
-    def __exit__(self, exc_type, exc_val, exc_tb):
-        # Safely remove the hook when the 'with' block ends
-        self.handle.remove()
+	def __exit__(self, exc_type, exc_val, exc_tb):
+		# Safely remove the hook when the 'with' block ends
+		self.handle.remove()
 
 class FakeStorage():
 	def update(self, *args, **kwargs):
@@ -107,6 +108,7 @@ class ToyPos3DStorage(RegrStorage):
 				dominant_side: str,
 				real_toy_pos_key: str,
 				regr_toy_pos_key: str,
+				* args, **kwargs
 			  ):
 
 		super().__init__(run_id, vis_checker, dominant_side)
@@ -117,7 +119,7 @@ class ToyPos3DStorage(RegrStorage):
 		}
 
 	def __call__(self, batch_td: TensorDict, traj_idx: int, scene_name: str, ablation_mode="full") -> Dict:
-		out = super()(batch_td, traj_idx, scene_name, ablation_mode)
+		out = super().__call__(batch_td, traj_idx, scene_name, ablation_mode)
 
 		for is_real, toy_k in self.toy3d_keys.items():
 			# Get 3D pos
@@ -134,11 +136,12 @@ class DistanceStorage(RegrStorage):
 	def __init__(self, 
 				run_id: str,
 				vis_checker:ObjectVisibleChecker,
-				dominant_side: str,
-				real_dist_key: str,
-				regr_dist_key: str,
-				real_hand_key: str,
-				real_toy_key: str
+				dominant_side: 	str,
+				real_dist_key: 	NestedKey,
+				regr_dist_key: 	NestedKey,
+				real_hand_key: 	NestedKey,
+				real_toy_key: 	NestedKey,
+				* args, **kwargs
 				):
 		
 		super().__init__(run_id, vis_checker, dominant_side)
@@ -148,25 +151,48 @@ class DistanceStorage(RegrStorage):
 			"regr": regr_dist_key
 		}
 
-		self.extra_keys = {"hand": real_hand_key, "toy": real_toy_key}
+		NestedKey
+
+		self.extra_keys = {
+			"real":
+				{"hand": real_hand_key, "toy": real_toy_key},
+			"regr":
+				{"hand": "regr_hand", "toy": "regr_toy"}
+		}
 
 	def __call__(self, batch_td: TensorDict, traj_idx: int, scene_name: str, ablation_mode="full") -> Dict:
-		out = super()(batch_td, traj_idx, scene_name, ablation_mode)
+		out = super().__call__(batch_td, traj_idx, scene_name, ablation_mode)
 		
 		for is_real, dist_k in self.dist_keys.items():
 			# Get 3D pos
 			for k, f in zip(('x', 'y', 'z'), batch_td[dist_k].T):
 				out[is_real+'_dist_'+k] = f.tolist()
 
-		for ht, ht_key in self.extra_keys.items():
-			# Get 3D pos
-			for k, f in zip(('x', 'y', 'z'), batch_td[dist_k].T):
-				out[f'real_{ht}3d_{k}'] = f.tolist()
+		# Toy = hand + \tilde{dist}
+		batch_td[self.extra_keys["regr"]["toy"]] = batch_td[self.extra_keys["real"]["hand"]] + batch_td[self.dist_keys["regr"]]
 
-			# Get 2D  projection
-			for k, f in zip(('x','y'), self.get_2d_pos(batch_td, ht_key).T):
-					out[f'real_{ht}2d_{k}'] = f.tolist()
-	
+		# Hand = toy - \tilde{dist}
+		batch_td[self.extra_keys["regr"]["hand"]] = batch_td[self.extra_keys["real"]["toy"]] - batch_td[self.dist_keys["regr"]]
+
+		for is_real, key_dict in self.extra_keys.items():
+			for ht, ht_key in key_dict.items():
+				# Get 3D pos
+				for k, f in zip(('x', 'y', 'z'), batch_td[ht_key].T):
+					out[f'{is_real}_{ht}3d_{k}'] = f.tolist()
+
+				# Get 2D  projection
+				for k, f in zip(('x','y'), self.get_2d_pos(batch_td, ht_key).T):
+						out[f'{is_real}_{ht}2d_{k}'] = f.tolist()
+
+		# DEBUG
+		#real = np.array(out["real_hand2d_x"])
+		#regr = np.array(out["regr_hand2d_x"])
+		#print("Real ",real[(real>=0) & (real < 63)])
+		#print("Regr ",regr[(real>=0) & (real < 63)])
+		#print("*----------------------*")
+		 
+
+		return out
 
 	
 
@@ -275,9 +301,9 @@ def main(cfg: DictConfig):
 				for abl_mode, abl_cntxt in ablation_context.items():
 					with abl_cntxt:
 						
-						batch = regression_module(transform(batch.copy()))
+						batch_out = regression_module(transform(batch.copy()))
 
-						storage.add(batch, traj_idx, scene_name, abl_mode)
+						storage.add(batch_out, traj_idx, scene_name, abl_mode)
 			
 			# Delete dangling references to avoid OOM
 			buffer.empty()

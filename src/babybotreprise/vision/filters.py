@@ -168,7 +168,7 @@ class DoGFilter_SingleOpponent_SplitChannels(GaussianMeta, torch.nn.Conv2d):
             out:    [4,1,H,W] -> [(r+ g-), (g+ r-), (b+ y-), (y+ b-), 1, H, W]
         """
 
-        out = (super().forward(x) + 1) / 2 # [8,H,W]
+        out = (super().forward(x) + 1) / 2 # [8,H,W] # [r+ r- g+ g- b+ b- y+ y-]
         # stringify out to 2D, multiply by M, then reshape back to 3D
         out = torch.matmul(self.M, out.view((out.shape[-3], -1))).view((-1, out.shape[-2], out.shape[-1])) # [1,4,H,W]
         return out

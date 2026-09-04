@@ -143,9 +143,15 @@ class FField(XField):
     def __call__(self, point: Frame, qvel: NDArray | None = None):
         """Get the field effect at the specified SE(3) position."""
 
-        self.a = self.activation_func(np.linalg.norm(self.center.xpos - point.xpos))
+        # WARN: activation here is actually the wrong way to insert a task dynamically, as
+        # a = 0 will not deactivate a task, but it will set its desired control force F <- 0.
+        # This means that if the first task is inactive, then the force must be mantained 0 on those
+        # actuators even for all downstream tasks.
+        # This should be controlled at the task level! 
+        #self.a = self.activation_func(np.linalg.norm(self.center.xpos - point.xpos))
         
-        return self.c * self.a * self._get_error(point)
+        #return self.c * self.a * self._get_error(point)
+        return self.c * self._get_error(point)
     
     def __repr__(self):
         """Return a string representation of the field with its parameters."""
