@@ -178,6 +178,9 @@ class ImagesRGBRenderer(RGBRenderer):
 		cv.imwrite(os.path.join(self.output_path, f"frame{self.step}.{self.codec}"), combined_img)
 
 		return combined_img
+	
+	def close(self):
+		logging.info(f"Images stored in {self.output_path}")
 
 class HumanRenderer(_BaseEnvRenderer):
 	def render(self, *args, **kwargs):
