@@ -12,19 +12,17 @@ import logging
 from collections import OrderedDict
 
 import torch
-import numpy as np
 import pandas as pd
 from tqdm import tqdm
 
 import hydra
 from omegaconf import DictConfig, OmegaConf
-import omegaconf
 import lightning as pl
 
-import babybotreprise as bbr
-from babybotreprise.training.utils import ObjectVisibleChecker
+import arche
+from arche.training.utils import ObjectVisibleChecker
 
-from babybotreprise.utils import convert_key_tuple, convert_keylist_tuple, convert_all_keys_tuple
+from arche.utils import convert_key_tuple, convert_keylist_tuple, convert_all_keys_tuple
 
 DATA_SEED = 42
 
@@ -70,7 +68,7 @@ def main(cfg: DictConfig):
 
 	example_run = RUN_DICT["UB_linear"][0]
 	logging.info(f"Loading datamodule from first run_id: {example_run}")
-	base_cfg = bbr.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, example_run)
+	base_cfg = arche.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, example_run)
 	base_cfg = OmegaConf.create(base_cfg)
 
 	pl.seed_everything(base_cfg.seed)
@@ -107,15 +105,12 @@ def main(cfg: DictConfig):
 			trsf["_args_"] 		= convert_keylist_tuple(trsf["_args_"])
 
 	trsf_dict = OmegaConf.create({name: base_cfg.transforms[name] for name in ordered_trsf_list})
-	transforms = bbr.training.utils.instantiate_transforms(trsf_dict)
+	transforms = arche.training.utils.instantiate_transforms(trsf_dict)
 
 
 	base_cfg.datamodule.scene_params.seed 		= convert_key_tuple(base_cfg.datamodule.scene_params.seed)
-	# CHECK
-	#base_cfg.datamodule.scene_params.fs 		= 10
-	# /CHECK
+
 	base_cfg.datamodule.val_scene_params.seed 	= convert_key_tuple(base_cfg.datamodule.val_scene_params.seed)
-	#base_cfg.datamodule.test_scene_params.seed 	= convert_key_tuple(base_cfg.datamodule.test_scene_params.seed)
 	base_cfg.datamodule.test_scene_params.seed 	= convert_key_tuple(TRAJ_SEEDS)
 
 	
@@ -141,7 +136,7 @@ def main(cfg: DictConfig):
 			dl = datamodule.test_dataloader()
 			
 			# 1. Load configuration and model
-			module_cfg = bbr.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, run_id)
+			module_cfg = arche.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, run_id)
 			module_cfg = OmegaConf.create(module_cfg)
 			#pl.seed_everything(module_cfg.seed)
 
@@ -157,12 +152,12 @@ def main(cfg: DictConfig):
 			
 			# Init Model
 			module: pl.LightningModule = hydra.utils.instantiate(module_cfg.module)
-			ckpt_path = bbr.training.utils.find_checkpoint(os.path.join(cfg.load_path, run_id, "checkpoints"))
+			ckpt_path = arche.training.utils.find_checkpoint(os.path.join(cfg.load_path, run_id, "checkpoints"))
 
 
 			# Init Model
 			module: pl.LightningModule = hydra.utils.instantiate(module_cfg.module)
-			ckpt_path = bbr.training.utils.find_checkpoint(os.path.join(cfg.load_path, run_id, "checkpoints"))
+			ckpt_path = arche.training.utils.find_checkpoint(os.path.join(cfg.load_path, run_id, "checkpoints"))
 			
 			#if "UB" not in run_type: # Only load weights if it's not the DIP random baseline
 			sd = torch.load(ckpt_path, weights_only=False)
@@ -253,5 +248,5 @@ def main(cfg: DictConfig):
 	logging.info(f"Successfully extracted {len(df)} frames and saved to {OUTPUT_CSV}!")
 
 if __name__ == "__main__":
-	bbr.utils.register_resolvers()
+	arche.utils.register_resolvers()
 	main()

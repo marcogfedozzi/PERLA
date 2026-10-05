@@ -1,19 +1,19 @@
-# This is a script for the simple visualization of the simulation, without data collection,
-# to ease with the quick checking of the environment setup or other similar tasks.
+"""Plot the indices of various components of the proprioception observation.
+"""
 
 import hydra
 from omegaconf import DictConfig
 
 import numpy as np
 
-import babybotreprise as bbr
-from babybotreprise.envs import MIMoToysEnv
+import arche
+from arche.envs import MIMoToysEnv
 
 @hydra.main(version_base="1.3.2", config_path="../config/simulation", config_name="dataset_cnlzd_lpc")
 def main(cfg: DictConfig):
 	# -- Environment -- #
 
-	env: MIMoToysEnv = bbr.utils.make_env(cfg)
+	env: MIMoToysEnv = arche.utils.make_env(cfg)
 	#print(env.proprioception.joint_names, len(env.proprioception.joint_names))
 	#print(env.proprioception.joint_ids, len(env.proprioception.joint_ids))
 	#print(env.proprioception.joint_qpos.flatten(), len(env.proprioception.joint_qpos))
@@ -66,5 +66,5 @@ def main(cfg: DictConfig):
 	return
 
 if __name__ == "__main__":
-	bbr.utils.register_resolvers()
+	arche.utils.register_resolvers()
 	main()

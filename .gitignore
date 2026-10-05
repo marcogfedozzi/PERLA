@@ -10,6 +10,12 @@ nohup*.out
 *.log
 .cache
 
+## Local Build fules ##
+.cache
+.config
+.local
+.nv
+build
 
 ## Conda Environment ##
 .env

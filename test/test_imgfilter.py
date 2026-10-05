@@ -3,8 +3,8 @@ import hydra
 import omegaconf
 import os
 
-from babybotreprise.vision.v1sh import V1SH
-from babybotreprise.utils import register_resolvers
+from arche.vision.v1sh import V1SH
+from arche.utils import register_resolvers
 from matplotlib import pyplot as plt
 import torch
 import numpy as np

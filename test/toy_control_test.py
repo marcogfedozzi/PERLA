@@ -6,8 +6,8 @@ from mimoEnv.envs.mimo_env import SCENE_DIRECTORY
 from mimoEnv.envs.custom import MIMoCustomEnv
 import mimoEnv.utils as me_utils
 
-import babybotreprise as bbr
-import babybotreprise.control.frames as bf
+import arche
+import arche.control.frames as bf
 
 import logging
 
@@ -23,7 +23,7 @@ np.set_printoptions(precision=3, threshold=10000, linewidth=1000, suppress=False
 IS_LOGPOLAR = True
 
 if IS_LOGPOLAR:
-	from babybotreprise.vision.utils import LOGPOLAR_VISION_PARAMS as VISION_PARAMS
+	from arche.vision.utils import LOGPOLAR_VISION_PARAMS as VISION_PARAMS
 	from mimoVision.vision import LogPolarVision as VisionClass
 else:
 	from mimoEnv.envs.mimo_env import DEFAULT_VISION_PARAMS as VISION_PARAMS
@@ -35,7 +35,7 @@ SELFBODY_XML = os.path.join(SCENE_DIRECTORY, "explore_scene" + ("_v2.xml" if MIM
 
 def main():
 
-	bbr.utils.set_logging()
+	arche.utils.set_logging()
 
 	env: MIMoCustomEnv = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML, 
 				vision_params=VISION_PARAMS, vision_class=VisionClass, 
@@ -59,7 +59,7 @@ def main():
 	for i in range(100):
 		env.step(np.zeros(env.action_space.shape))
 
-	toy_ctrl = bbr.control.MocapControl(env, "toy_mocap", "toy_ctrl")
+	toy_ctrl = arche.control.MocapControl(env, "toy_mocap", "toy_ctrl")
 
 	toy_ctrl.set_controlled_object(moved_toy)
 	toy_ctrl.add_target(inter_point_frame, 3.0)

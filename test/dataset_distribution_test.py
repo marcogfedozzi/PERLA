@@ -6,8 +6,8 @@ import torch
 import lightning.pytorch as pl
 from lightning.pytorch.loggers import WandbLogger
 
-import babybotreprise as bbr
-from babybotreprise.training.autoencoder import _LitAutoencoder
+import arche
+from arche.training.autoencoder import _LitAutoencoder
 
 import hydra
 from omegaconf import DictConfig
@@ -17,11 +17,11 @@ import numpy as np
 
 @hydra.main(version_base="1.3.2", config_path="../config/training", config_name="default")
 def main(cfg: DictConfig):
-	bbr.utils.set_logging(cfg.loglevel)
+	arche.utils.set_logging(cfg.loglevel)
 	
 	pl.seed_everything(cfg.seed)
 
-	transforms  = bbr.training.utils.instantiate_transforms(cfg.transforms)
+	transforms  = arche.training.utils.instantiate_transforms(cfg.transforms)
 
 	datamodule: pl.LightningDataModule  = hydra.utils.instantiate(cfg.datamodule, transforms=transforms, 
 															   shuffle_scenes=False, randomize_batch_order=False)
@@ -41,35 +41,14 @@ def main(cfg: DictConfig):
 	
 	print(f"10ms: {count50/len(datamodule.scene_names)} | 100ms: {count500/len(datamodule.scene_names)}")
 
-	#return
-
 	datamodule.setup("fit")
 
 	dl = datamodule.train_dataloader()
 
-	#print(datamodule.scene_names)
-	
-	#print(datamodule.scene_weights)
 
 	batch_size = torch.prod(torch.tensor(datamodule.batch_size)).item()
-	"""
-	for idx, batch in enumerate(datamodule.train_dataloader(), 0):
-		print(idx)
-		print(batch[("index", "index")])
 
-		if idx >= len(datamodule.train_dataloader())+ 10:
-			break
-	return
-	"""
-	
 	input_td: tensordict.TensorDict = next(iter(dl))
-	
-	#print(len(datamodule.train_dataloader())) # num_trajectories * 3600 (len of a trajectory) / batch_size
-	#print(len(datamodule.val_dataloader()))
-	#print(batch_size)
-	#print(input_td)
-
-	#t_mean = torch.empty(len(datamodule.train_dataloader()*datamodule.batch_size), dtype=torch.float32)
 	seen_instants = [set() for _ in range(len(datamodule.scene_names))]
 	found = False
 	C = 0 #56
@@ -226,6 +205,6 @@ def main(cfg: DictConfig):
 
 if __name__ == "__main__":
 
-	bbr.utils.register_resolvers()
+	arche.utils.register_resolvers()
 
 	main()

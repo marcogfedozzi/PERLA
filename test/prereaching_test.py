@@ -16,12 +16,12 @@ from tensordict import TensorDict
 import torchrl
 from mimoEnv.envs.custom import MIMoCustomEnv
 
-import babybotreprise as bbr
-from babybotreprise.actors import ReflexivePolicy
+import arche
+from arche.actors import ReflexivePolicy
 
-from babybotreprise.envs import MIMoToysEnv
-from babybotreprise.visualizers import AttentionVisualizer
-from babybotreprise.control.utils import IndexGetter
+from arche.envs import MIMoToysEnv
+from arche.visualizers import AttentionVisualizer
+from arche.control.utils import IndexGetter
 
 np.set_printoptions(precision=3, threshold=10000, linewidth=1000, suppress=False)
 
@@ -36,7 +36,7 @@ _PLOT_JOINT_OPTS = ['qpos', 'qvel', 'qacc', 'ctrl']
 
 @hydra.main(version_base="1.3.2", config_path="../config/simulation", config_name="test")
 def main(cfg: DictConfig):
-	bbr.utils.set_logging(cfg.loglevel)
+	arche.utils.set_logging(cfg.loglevel)
 
 	if cfg.video.record or cfg.show_attention:
 		import cv2 as cv
@@ -48,13 +48,13 @@ def main(cfg: DictConfig):
 
 	# -- Environment -- #
 
-	env: MIMoToysEnv = bbr.utils.make_env(cfg)
+	env: MIMoToysEnv = arche.utils.make_env(cfg)
 
 	#return
 
 	# -- Policy -- #
 
-	policy: ReflexivePolicy = bbr.utils.make_policy(cfg, env)
+	policy: ReflexivePolicy = arche.utils.make_policy(cfg, env)
 
 	# -- Init Env -- #
 
@@ -71,14 +71,14 @@ def main(cfg: DictConfig):
 	if cfg.plot_joints in _PLOT_JOINT_OPTS:
 		target_joint_values = {}
 		if cfg.plot_joints == 'qpos':
-			from babybotreprise.visualizers.joint_plot import QposJointPlotter as QJointPlotter
+			from arche.visualizers.joint_plot import QposJointPlotter as QJointPlotter
 			target_joint_values=env.target_joint_posture
 		elif cfg.plot_joints == 'qvel':
-			from babybotreprise.visualizers.joint_plot import QvelJointPlotter as QJointPlotter
+			from arche.visualizers.joint_plot import QvelJointPlotter as QJointPlotter
 		elif cfg.plot_joints == 'qacc':
-			from babybotreprise.visualizers.joint_plot import QaccJointPlotter as QJointPlotter
+			from arche.visualizers.joint_plot import QaccJointPlotter as QJointPlotter
 		elif cfg.plot_joints == 'ctrl':
-			from babybotreprise.visualizers.joint_plot import CtrlJointPlotter as QJointPlotter
+			from arche.visualizers.joint_plot import CtrlJointPlotter as QJointPlotter
 	else:
 		with open_dict(cfg):
 			cfg.plot_joints = None
@@ -189,6 +189,6 @@ def main(cfg: DictConfig):
 
 
 if __name__ == "__main__":
-	bbr.utils.register_resolvers()
+	arche.utils.register_resolvers()
 
 	main()

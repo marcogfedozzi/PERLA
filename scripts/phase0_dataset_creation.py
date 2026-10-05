@@ -32,9 +32,9 @@ from torchrl.data import TensorDictReplayBuffer, FlatStorageCheckpointer, TED2Fl
 from torchrl.collectors import SyncDataCollector
 from torchrl.envs import ExcludeTransform
 
-import babybotreprise as bbr
-from babybotreprise.actors import ReflexivePolicy
-from babybotreprise.envs import MIMoToysEnv
+import arche
+from arche.actors import ReflexivePolicy
+from arche.envs import MIMoToysEnv
 
 import tempfile
 import shutil
@@ -84,7 +84,7 @@ def retrying_rmtree(d):
 
 @hydra.main(version_base="1.3.2", config_path="../config/simulation", config_name="dataset_cnlzd")
 def main(cfg: DictConfig):
-	bbr.utils.set_logging(cfg.loglevel)
+	arche.utils.set_logging(cfg.loglevel)
 
 	np.random.seed(cfg.simulation.seed)
 	torch.manual_seed(cfg.simulation.seed)
@@ -92,11 +92,11 @@ def main(cfg: DictConfig):
 
 	# -- Environment -- #
 
-	env: MIMoToysEnv = bbr.utils.make_env(cfg)
+	env: MIMoToysEnv = arche.utils.make_env(cfg)
 
 	# -- Policy -- #
 
-	policy: ReflexivePolicy = bbr.utils.make_policy(cfg, env)
+	policy: ReflexivePolicy = arche.utils.make_policy(cfg, env)
 
 	# -- Preparation -- #
 
@@ -212,5 +212,5 @@ def main(cfg: DictConfig):
 
 
 if __name__ == "__main__":
-	bbr.utils.register_resolvers()
+	arche.utils.register_resolvers()
 	main()

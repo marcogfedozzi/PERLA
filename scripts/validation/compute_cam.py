@@ -3,6 +3,7 @@ Data Generation & Extraction
 Runs Grad-CAM on specified models, calculates attention density on the end-effector,
 and exports all metrics (frame-by-frame) to a CSV for downstream statistical plotting.
 """
+
 import os
 import math
 import logging
@@ -20,8 +21,8 @@ from omegaconf import DictConfig, OmegaConf
 import omegaconf
 import lightning as pl
 
-import babybotreprise as bbr
-from babybotreprise.training.utils import ObjectVisibleChecker
+import arche
+from arche.training.utils import ObjectVisibleChecker
 
 # =========================================================================
 # CONFIGURATION
@@ -128,7 +129,7 @@ def redirect_path(path: str):
 # MAIN DATA EXTRACTION LOOP
 # =========================================================================
 
-@hydra.main(version_base="1.3.2", config_path="../config", config_name="cam")
+@hydra.main(version_base="1.3.2", config_path=arche.utils.path_from_root("scripts/config"), config_name="cam")
 def main(cfg: DictConfig):
 	
 	all_results =[] # List of dictionaries to become our Pandas DataFrame
@@ -137,7 +138,7 @@ def main(cfg: DictConfig):
 
 	example_run = RUN_DICT["Untrained_Baseline"][0]
 	logging.info(f"Loading datamodule from first run_id: {example_run}")
-	base_cfg = bbr.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, example_run)
+	base_cfg = arche.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, example_run)
 	base_cfg = OmegaConf.create(base_cfg)
 
 	pl.seed_everything(base_cfg.seed)
@@ -166,7 +167,7 @@ def main(cfg: DictConfig):
 
 	trsf_dict = OmegaConf.create({name: base_cfg.transforms[name] for name in ordered_trsf_list})
 	#print(OmegaConf.to_yaml(trsf_dict))
-	transforms = bbr.training.utils.instantiate_transforms(trsf_dict)
+	transforms = arche.training.utils.instantiate_transforms(trsf_dict)
 
 	base_cfg.datamodule.scene_params.seed 		= convert_key_tuple(base_cfg.datamodule.scene_params.seed)
 	# CHECK
@@ -202,7 +203,7 @@ def main(cfg: DictConfig):
 			dl = datamodule.test_dataloader()
 			
 			# 1. Load configuration and model
-			module_cfg = bbr.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, run_id)
+			module_cfg = arche.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, run_id)
 			module_cfg = OmegaConf.create(module_cfg)
 			pl.seed_everything(module_cfg.seed)
 
@@ -223,7 +224,7 @@ def main(cfg: DictConfig):
 			
 			# Init Model
 			module: pl.LightningModule = hydra.utils.instantiate(module_cfg.module)
-			ckpt_path = bbr.training.utils.find_checkpoint(os.path.join(cfg.load_path, run_id, "checkpoints"))
+			ckpt_path = arche.training.utils.find_checkpoint(os.path.join(cfg.load_path, run_id, "checkpoints"))
 			
 			#if "Random_Init" not in run_type: # Only load weights if it's not the DIP random baseline
 			
@@ -383,5 +384,5 @@ def main(cfg: DictConfig):
 	logging.info(f"Successfully extracted {len(df)} frames and saved to {OUTPUT_CSV}!")
 
 if __name__ == "__main__":
-	bbr.utils.register_resolvers()
+	arche.utils.register_resolvers()
 	main()

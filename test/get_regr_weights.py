@@ -1,6 +1,9 @@
-"""Return the mean, loc, and weights of a given param in a list of trajectories"""
+"""Return the mean, loc, and weights of a given param in a list of trajectories.
 
-import babybotreprise as bbr
+Useful to do noralize or weight a regression training.
+"""
+
+import arche
 
 import torch
 import os
@@ -12,7 +15,7 @@ import hydra
 import tqdm
 
 from functools import partial
-from babybotreprise.utils import get_scene_name
+from arche.utils import get_scene_name
 from omegaconf import DictConfig
 import logging
 import gc
@@ -170,5 +173,5 @@ def main(cfg: DictConfig):
 
 
 if __name__ == "__main__":
-	bbr.utils.register_resolvers()
+	arche.utils.register_resolvers()
 	main()

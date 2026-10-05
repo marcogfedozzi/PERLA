@@ -14,11 +14,11 @@ from tensordict import TensorDict, NestedKey
 from tensordict.nn import TensorDictModule
 from typing import Dict
 
-import babybotreprise as bbr
-from babybotreprise.utils import get_scene_name
+import arche
+from arche.utils import get_scene_name
 
-from babybotreprise.analysis import DataStoring
-from babybotreprise.training.utils import ObjectVisibleChecker, get_trained_module
+from arche.analysis import DataStoring
+from arche.training.utils import ObjectVisibleChecker, get_trained_module
 
 import hydra
 from hydra import compose, initialize
@@ -315,5 +315,5 @@ def main(cfg: DictConfig):
 	
 
 if __name__ == "__main__":
-	bbr.utils.register_resolvers()
+	arche.utils.register_resolvers()
 	main()

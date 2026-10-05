@@ -11,10 +11,10 @@ import torchrl
 
 import numpy as np
 
-import babybotreprise as bbr
-from babybotreprise.actors import ReflexivePolicy
-from babybotreprise.actors.trained_actor import TrainedPolicy
-from babybotreprise.envs import MIMoToysEnv
+import arche
+from arche.actors import ReflexivePolicy
+from arche.actors.trained_actor import TrainedPolicy
+from arche.envs import MIMoToysEnv
 from tensordict import TensorDict
 from tensordict.nn import TensorDictModule
 import os
@@ -25,10 +25,10 @@ from typing import Dict
 import torch
 import mujoco
 from omegaconf.errors import ConfigAttributeError
-from babybotreprise.analysis import DataStoring
-from babybotreprise.control.id_control import cruxT, RegInv
-from babybotreprise.visualizers import EnvRenderer
-from babybotreprise.training.utils import ObjectVisibleChecker
+from arche.analysis import DataStoring
+from arche.control.id_control import cruxT, RegInv
+from arche.visualizers import EnvRenderer
+from arche.training.utils import ObjectVisibleChecker
 from contextlib import nullcontext
 
 
@@ -151,13 +151,13 @@ IMG_H = IMG_W = 64
 
 @hydra.main(version_base="1.3.2", config_path="../config/simulation", config_name="closed_loop_policy_collection")
 def main(cfg: DictConfig):
-	bbr.utils.set_logging(cfg.loglevel)
+	arche.utils.set_logging(cfg.loglevel)
 
 	np.random.seed(cfg.simulation.seed)
 	torch.manual_seed(cfg.simulation.seed)
 	random.seed(cfg.simulation.seed)
 
-	env: MIMoToysEnv = bbr.utils.make_env(cfg)
+	env: MIMoToysEnv = arche.utils.make_env(cfg)
 	#print(env.scene_composer.scene); return
 
 	# -- Scripted Policy -- #
@@ -169,12 +169,12 @@ def main(cfg: DictConfig):
 
 	if run_id is None:
 
-		policy: ReflexivePolicy = bbr.utils.make_policy(cfg, env, policy_key="scripted_policy")
+		policy: ReflexivePolicy = arche.utils.make_policy(cfg, env, policy_key="scripted_policy")
 		policy_label = "Reflexive"
 		ablation = "full"
 		subnet = None
 	else:
-		policy: TrainedPolicy = bbr.utils.make_policy(cfg, env, policy_key="trained_policy")
+		policy: TrainedPolicy = arche.utils.make_policy(cfg, env, policy_key="trained_policy")
 		policy_label = "Trained"
 
 		ablation = OmegaConf.select(cfg, "collect.ablation", default="full")
@@ -267,5 +267,5 @@ def main(cfg: DictConfig):
 	del env
 
 if __name__ == "__main__":
-	bbr.utils.register_resolvers()
+	arche.utils.register_resolvers()
 	main()

@@ -1,5 +1,5 @@
 [project]
-name = "babybotreprise"
+name = "ARCHE"
 version = "0.1.0.dev0"
 description = "TODO"
 authors = [
@@ -48,10 +48,9 @@ eval = [
 
 
 [project.urls]
-Homepage = "https://gitlab.iit.it/cognitiveInteraction/babybot-reprise"
+Homepage = "https://gitlab.iit.it/cognitiveInteraction/arche"
 
 [tool.uv.build-backend]
-# module-name = "babybotreprise"
 module-root = "src"
 
 [tool.uv.workspace]
