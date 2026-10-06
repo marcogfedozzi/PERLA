@@ -249,8 +249,6 @@ def main(cfg: DictConfig):
 				policy.prereach_reflex._scheduler.reset()
 
 				# Deactivate contacts to avoid self-collision
-				"""
-				"""
 				for k in keys:
 					geoms = me_utils.get_geoms_for_body_tree(env.model, env.model.body(k).id)
 				
@@ -310,13 +308,8 @@ def main(cfg: DictConfig):
 
 						td = torchrl.envs.step_mdp(stepped_td)
 
-						if cfg.save_eye_every is not None and cfg.save_eye_every > 0 and i % cfg.save_eye_every == 0:
-							plt.imsave(os.path.join(cfg.fig_savedir, f"{cfg.logging.name}_{handedness}_step_{i}.png"), td["eye_left"].numpy())
-
-
 						for k in keys:
 							real_target = policy.prereach_reflex.targets_xpos[k]
-							side = k.split("_")[0]
 							hand_xpos_err[j, i] += np.linalg.norm(real_target - policy.prereach_reflex.eefs[k].point.xpos)/len(keys)
 							hand_msln_err[j, i] += misalignment(policy.prereach_reflex.eefs[k], real_target)/len(keys)
 					
@@ -328,7 +321,6 @@ def main(cfg: DictConfig):
 						head_msln_err[j, i] += misalignment(policy.prereach_reflex.eefs["head"], real_target)
 
 						step_pbar.update()
-						#step_pbar.write(str(hand_fovr_err[j, i]))
 
 						renderer.render(td)
 
@@ -351,11 +343,6 @@ def main(cfg: DictConfig):
 					_ax.plot(eef_force[eef][j], label=str(j), alpha=0.2, ls="--")
 
 				trial_pbar.update()
-
-	#print('-'*10)
-	#print(out_of_range)
-	#print('-'*10)
-	# -- Plotting -- #
 
 	plot_mean_std_cartesian(joint1_err, ax[0], cfg.simulation.n_steps, ylabel="Angle (rad)", title=f"{JOINT1_NAME} Posture Error", ylim=(-3, 3))
 	plot_mean_std_cartesian(joint2_err, ax[1], cfg.simulation.n_steps, ylabel="Angle (rad)", title=f"{JOINT2_NAME} Posture Error", ylim=(-3, 3))

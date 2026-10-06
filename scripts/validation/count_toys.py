@@ -130,18 +130,11 @@ def main(cfg: DictConfig):
 
 	# modify load_path and data_path to point to the data in this dir tree, even if they were collected in a different system
 
-	def redirect_path(path: str):
-		project_name = os.path.basename(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-		if project_name in path:
-			relative_path = path.split(project_name)[-1].lstrip(os.sep)
-			# Find project root by looking for the scripts directory parent
-			current_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-			return os.path.join(current_root, relative_path)
-		return path
+
 
 	if module_cfg.module.load_path is not None:
-		module_cfg.module.load_path = redirect_path(module_cfg.module.load_path)
-	module_cfg.datamodule.datapath = redirect_path(module_cfg.datamodule.datapath)
+		module_cfg.module.load_path = arche.utils.redirect_path(module_cfg.module.load_path)
+	module_cfg.datamodule.datapath = arche.utils.redirect_path(module_cfg.datamodule.datapath)
 
 	# --- Module --- #
 
@@ -158,8 +151,6 @@ def main(cfg: DictConfig):
 		sd = torch.load(ckpt_path, weights_only=False)
 		module.load_state_dict(sd['state_dict'])
 	module = module.to(device="cuda")
-
-	#module.freeze() # maybe I should not freeze if I want the grads backprop
 
 	# --- Datamodule --- #
 	# Hack to convert keys bask into tuples, will need to find a better way to handle this

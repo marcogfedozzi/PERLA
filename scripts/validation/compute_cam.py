@@ -22,7 +22,7 @@ import omegaconf
 import lightning as pl
 
 import arche
-from arche.training.utils import ObjectVisibleChecker
+from arche.training.utils import ObjectVisibleChecker, clean_transform_list, convert_key_tuple
 
 # =========================================================================
 # CONFIGURATION
@@ -109,22 +109,6 @@ def get_attention_density(cam_heatmap: np.ndarray, target_x: int, target_y: int,
 		return 0.0
 	return float(np.sum(cam_heatmap[mask]) / total_activation)
 
-def convert_keylist_tuple(key_list):
-	return [convert_key_tuple(v) for v in key_list]
-	
-def convert_key_tuple(maybe_key_list):
-	return "${{tuple:{}}}".format(", ".join(map(str, maybe_key_list))) if not isinstance(maybe_key_list, str) else maybe_key_list
-
-
-def redirect_path(path: str):
-	project_name = os.path.basename(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-	if project_name in path:
-		relative_path = path.split(project_name)[-1].lstrip(os.sep)
-		# Find project root by looking for the scripts directory parent
-		current_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-		return os.path.join(current_root, relative_path)
-	return path
-
 # =========================================================================
 # MAIN DATA EXTRACTION LOOP
 # =========================================================================
@@ -153,6 +137,9 @@ def main(cfg: DictConfig):
 		"double_to_float_transform"
 	]
 
+	clean_trsf_dict = clean_transform_list(base_cfg.transforms)
+
+	"""
 	for name, trsf in base_cfg.transforms.items():
 		try:
 			if "in_keys" in trsf:
@@ -164,9 +151,9 @@ def main(cfg: DictConfig):
 				trsf._args_ = convert_keylist_tuple(trsf._args_)
 		except omegaconf.errors.ConfigAttributeError:
 			pass
+	"""
 
-	trsf_dict = OmegaConf.create({name: base_cfg.transforms[name] for name in ordered_trsf_list})
-	#print(OmegaConf.to_yaml(trsf_dict))
+	trsf_dict = OmegaConf.create({name: clean_trsf_dict[name] for name in ordered_trsf_list})
 	transforms = arche.training.utils.instantiate_transforms(trsf_dict)
 
 	base_cfg.datamodule.scene_params.seed 		= convert_key_tuple(base_cfg.datamodule.scene_params.seed)
@@ -192,10 +179,7 @@ def main(cfg: DictConfig):
 														)
 	datamodule.prepare_data()
 	datamodule.setup('test')
-	#print(datamodule.shuffle_test_scenes)
-	#print(datamodule.test_scene_names)
-	#print(datamodule.test_dataloader())
-	#return
+
 	for run_type, run_ids in RUN_DICT.items():
 
 		for run_id in run_ids:
@@ -210,8 +194,8 @@ def main(cfg: DictConfig):
 			# --- Module CFG patch --- #
 
 			if module_cfg.module.load_path is not None:
-				module_cfg.module.load_path = redirect_path(module_cfg.module.load_path)
-			module_cfg.datamodule.datapath = redirect_path(module_cfg.datamodule.datapath)
+				module_cfg.module.load_path = arche.utils.redirect_path(module_cfg.module.load_path)
+			module_cfg.datamodule.datapath = arche.utils.redirect_path(module_cfg.datamodule.datapath)
 
 			# --- Module --- #
 

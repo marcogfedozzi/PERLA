@@ -38,6 +38,14 @@ def project_root() -> Path:
 def path_from_root(path: str | Path) -> str:
 	return str(project_root() / path)
 
+def redirect_path(alien_path: str):
+	root_path = project_root().absolute()
+	project_name = os.path.basename(root_path)
+	if project_name in alien_path:
+		relative_path = alien_path.split(project_name)[-1].lstrip(os.sep)
+		return os.path.join(root_path, relative_path)
+	return alien_path
+
 def set_logging(loglevel: str = "INFO"):
 	log_c = ["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"]
 
