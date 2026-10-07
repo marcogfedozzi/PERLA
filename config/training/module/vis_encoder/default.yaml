@@ -1,5 +1,5 @@
 
-_target_: babybotreprise.training.nets.VisionEncoder
+_target_: arche.training.nets.VisionEncoder
 #_partial_: True
 
 input_channels: 3

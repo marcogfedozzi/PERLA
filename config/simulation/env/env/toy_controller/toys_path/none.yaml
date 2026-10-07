@@ -1,4 +1,4 @@
-_target_: babybotreprise.control.params.toys_path.ToysPath
+_target_: arche.control.params.toys_path.ToysPath
 
 points: {}
 

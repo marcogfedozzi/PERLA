@@ -5,8 +5,8 @@ defaults:
   - loss: wrapped_mse
   - _self_
 
-_target_: babybotreprise.training.regressor.LitMaskedMultimodalRegressor
-#_target_: babybotreprise.training.regressor.LitMultimodalRegressor
+_target_: arche.training.regressor.LitMaskedMultimodalRegressor
+#_target_: arche.training.regressor.LitMultimodalRegressor
 _convert_: partial
 
 run_id: null

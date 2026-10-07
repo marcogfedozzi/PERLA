@@ -4,7 +4,7 @@ defaults:
   - lr_scheduler: cosine_annealing
   - _self_
 
-_target_: babybotreprise.training.regressor.LitRegressor
+_target_: arche.training.regressor.LitRegressor
 
 run_id: null
 project_name: ppcvis-cart-512-aug2

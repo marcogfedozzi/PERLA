@@ -1,5 +1,5 @@
 random_resized_crop:
-  _target_: babybotreprise.training.transforms.MultiRandomResizedCrop
+  _target_: arche.training.transforms.MultiRandomResizedCrop
   _convert_: partial
 
   size: null

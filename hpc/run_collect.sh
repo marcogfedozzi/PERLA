@@ -1,6 +1,6 @@
 #!/bin/sh
 
-#SBATCH  --job-name=bbr-collect
+#SBATCH  --job-name=arche-collect
 #SBATCH  --ntasks=1
 #SBATCH  --cpus-per-task=4
 #SBATCH  --mem=8G
@@ -8,8 +8,8 @@
 #SBATCH  --gres=gpu:1
 #SBATCH  --time=4:00:00
 
-WORKDIR=/work/$USER/bbr
-FASTWORK=/fastwork/$USER/bbr # highly volatile memory, data is copied there
+WORKDIR=/work/$USER/arche
+FASTWORK=/fastwork/$USER/arche # highly volatile memory, data is copied there
 DATADIR=/scratch # location of the data from *within* the container
 SEED=0
 MUJOCO_GL=egl
@@ -53,7 +53,7 @@ BIND="$WORKDIR/:/home,$FASTWORK:$DATADIR" # bind scratchdir to container
 cd $WORKDIR
 module load apptainer-1.4.1 # the "new singularity"
 
-apptainer exec -c --nv -H /home --bind $BIND  --env "MUJOCO_GL=$MUJOCO_GL,PYOPENGL_PLATFORM=$PYOPENGL_PLATFORM" bbr-phase0-collect.sif python3 scripts/phase0_dataset_creation.py -m  \
+apptainer exec -c --nv -H /home --bind $BIND  --env "MUJOCO_GL=$MUJOCO_GL,PYOPENGL_PLATFORM=$PYOPENGL_PLATFORM" arche-phase0-collect.sif python3 scripts/phase0_dataset_creation.py -m  \
  hydra.sweeper.num_samples=50 hydra.sweeper.seed=$SEED \
  $USE_MOCAP_ARGS \
  $FS_LONG_ARGS \

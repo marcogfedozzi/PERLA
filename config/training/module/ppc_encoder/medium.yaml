@@ -1,4 +1,4 @@
-_target_: babybotreprise.training.nets.ProprioEncoder
+_target_: arche.training.nets.ProprioEncoder
 
 hidden_channels: [64,32]
 embedding_size: ${embedding_size}

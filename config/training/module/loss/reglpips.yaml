@@ -1,4 +1,4 @@
-_target_: babybotreprise.training.losses.RegLPIPSLoss
+_target_: arche.training.losses.RegLPIPSLoss
 _partial_: true
 
 net: "vgg"

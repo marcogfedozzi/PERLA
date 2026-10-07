@@ -6,7 +6,7 @@ defaults:
   - recurrent_suppression: default
   - _self_
 
-_target_: babybotreprise.vision.V1SH
+_target_: arche.vision.V1SH
 _partial_: true
 
 padding_mode: null

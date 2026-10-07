@@ -1,5 +1,5 @@
 
-_target_: babybotreprise.training.nets.VisionEncoder
+_target_: arche.training.nets.VisionEncoder
 #_partial_: True
 
 input_channels: 3
@@ -11,7 +11,7 @@ normalization: null
 dropout: null
 
 conv_block:
-  - _target_: babybotreprise.training.nets.ResBlock
+  - _target_: arche.training.nets.ResBlock
     _partial_: True
     stride: 2
     padding_mode: reflect

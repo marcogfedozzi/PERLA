@@ -158,7 +158,7 @@ def get_wandb_config(project_name: str, entity_name: str, run_id: str) -> DictCo
 	# Tapullo
 	cfg = run.config
 
-	cfg = replace_cfg_substring(cfg, "babybotreprise", "arche")
+	cfg = replace_cfg_substring(cfg, "arche", "arche")
 
 	return cfg
 

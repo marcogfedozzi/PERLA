@@ -1,8 +1,8 @@
-_target_: babybotreprise.vision.filters.RecurrentSuppressionFilter
+_target_: arche.vision.filters.RecurrentSuppressionFilter
 _partial_: true
 
 params:
-  _target_: babybotreprise.vision.types.DoGParams
+  _target_: arche.vision.types.DoGParams
   kernel_size: 31 # 21 #7
   inner_sigma: 7 #11 #3
   outer_sigma: 17 #3 #1

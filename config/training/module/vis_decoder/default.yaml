@@ -1,4 +1,4 @@
-_target_: babybotreprise.training.nets.VisionDecoder
+_target_: arche.training.nets.VisionDecoder
 #_partial_: True
 
 output_channels: ${module.vis_encoder.input_channels}

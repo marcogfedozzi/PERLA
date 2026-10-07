@@ -7,7 +7,7 @@ defaults:
   - controller: multi
   - low_pass_target_beta: smooth_arms
 
-_target_: babybotreprise.reflexes.prereaching.PrereachingReflex
+_target_: arche.reflexes.prereaching.PrereachingReflex
 _partial_: true
 
 target_scheduler: null

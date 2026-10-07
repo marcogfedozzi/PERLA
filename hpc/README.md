@@ -1,7 +1,7 @@
 ### Transfer individual files from/to franklin
 
 ```bash
-rsync ./<fileloc> franklin01:/work/$USER/bbr/<fileloc>
+rsync ./<fileloc> franklin01:/work/$USER/arche/<fileloc>
 ```
 
 

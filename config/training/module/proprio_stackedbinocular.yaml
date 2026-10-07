@@ -2,7 +2,7 @@ defaults:
   - proprio_binocular
   - _self_
 
-_target_: babybotreprise.training.autoencoder.LitStackedBinocularPPCAutoencoder
+_target_: arche.training.autoencoder.LitStackedBinocularPPCAutoencoder
 
 vis_encoder:
   input_channels: 6

@@ -1,5 +1,5 @@
 compute_distance_transform:
-  _target_: babybotreprise.training.transforms.ComputeDistanceTransform
+  _target_: arche.training.transforms.ComputeDistanceTransform
   _convert_: partial
 
   in_keys:

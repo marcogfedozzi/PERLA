@@ -3,7 +3,7 @@ defaults:
   - lr_scheduler: none
   - _self_
 
-_target_: babybotreprise.training.regressor.ToyVisibleClassifier
+_target_: arche.training.regressor.ToyVisibleClassifier
 
 run_id: null
 entity_name: marco-fedozzi

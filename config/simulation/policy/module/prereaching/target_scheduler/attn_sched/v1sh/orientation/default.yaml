@@ -1,9 +1,9 @@
-_target_: babybotreprise.vision.filters.OrientationFilter
+_target_: arche.vision.filters.OrientationFilter
 _partial_: true
 
 weight: 1.0
 params:
-  _target_: babybotreprise.vision.types.GaborParams
+  _target_: arche.vision.types.GaborParams
   kernel_size: 21
   sigma: 1
   theta: ${get_thetas:8}

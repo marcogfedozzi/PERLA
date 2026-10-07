@@ -9,6 +9,6 @@ defaults:
   - lr_scheduler: none
   - _self_
 
-_target_: babybotreprise.training.autoencoder.LitBinocularPPCAutoencoder
+_target_: arche.training.autoencoder.LitBinocularPPCAutoencoder
 
 relative_weight_vision: 0.5

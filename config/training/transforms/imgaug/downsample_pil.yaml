@@ -1,5 +1,5 @@
 downsample_image:
-  _target_: babybotreprise.training.transforms.MultiPILResize
+  _target_: arche.training.transforms.MultiPILResize
   _convert_: partial
   
   size: 64

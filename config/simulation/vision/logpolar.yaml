@@ -14,7 +14,7 @@ params:
 
 
 periphery_mask:
-  _target_: babybotreprise.vision.filters.LogPolarPeripheryMask
+  _target_: arche.vision.filters.LogPolarPeripheryMask
   _partial_: true
 
   inner_radius: 0.4

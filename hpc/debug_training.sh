@@ -1,13 +1,13 @@
 #!/bin/sh
-#SBATCH  --job-name=bbr-training-debug
+#SBATCH  --job-name=arche-training-debug
 #SBATCH	 --nodes=1
 #SBATCH  --gres=gpu:1
 #SBATCH  --ntasks-per-node=1
 #SBATCH  --partition=gpuv
 #SBATCH  --time=00:15:00
 
-WORKDIR=/work/$USER/bbr
-FASTWORK=/fastwork/$USER/bbr # highly volatile memory, data is copied there
+WORKDIR=/work/$USER/arche
+FASTWORK=/fastwork/$USER/arche # highly volatile memory, data is copied there
 DATADIR=/scratch # location of the data from *within* the container
 
 mkdir -p $FASTWORK/tmp
@@ -19,7 +19,7 @@ cd $WORKDIR
 module load apptainer-1.4.1 # the "new singularity"
 
 
-srun apptainer exec  -c --nv -H /home --bind $BIND bbr-phase0-train.sif \
+srun apptainer exec  -c --nv -H /home --bind $BIND arche-phase0-train.sif \
  python /home/scripts/train.py +hpc=debug \
  trainer.num_nodes=1 trainer.devices=1 \
  logger.project=hpc-simclr_tt \

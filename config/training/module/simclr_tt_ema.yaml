@@ -5,7 +5,7 @@ defaults:
   - lr_scheduler: none
   - _self_
 
-_target_: babybotreprise.training.simclr_tt.LitVis_SimCLR_TT_EMA
+_target_: arche.training.simclr_tt.LitVis_SimCLR_TT_EMA
 
 ema_decay: 0.999
 

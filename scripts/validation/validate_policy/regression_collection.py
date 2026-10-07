@@ -260,7 +260,7 @@ def main(cfg: DictConfig):
 			collClass = DistanceStorage
 
 		# Would be nice to use Hydra instantiate, but would need to add
-		# all the collectors to the bbr env, polluting it
+		# all the collectors to the arche env, polluting it
 		data_extractor = collClass(
 			run_id=cfg.module.run_id,
 			vis_checker=vis_checker,

@@ -1,4 +1,4 @@
-_target_: babybotreprise.control.params.body_poses.BodyPose
+_target_: arche.control.params.body_poses.BodyPose
 
 fixed_joint_posture: {}
   # Arms tucked below the body

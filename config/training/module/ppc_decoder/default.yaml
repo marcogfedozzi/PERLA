@@ -1,4 +1,4 @@
-_target_: babybotreprise.training.nets.ProprioDecoder
+_target_: arche.training.nets.ProprioDecoder
 
 hidden_channels: [32,]
 output_size: 47 # len of qpos

@@ -1,2 +1,2 @@
 log_errorheatmap_callback:
-  _target_: babybotreprise.training.callbacks.LogErrorHeatmap
+  _target_: arche.training.callbacks.LogErrorHeatmap

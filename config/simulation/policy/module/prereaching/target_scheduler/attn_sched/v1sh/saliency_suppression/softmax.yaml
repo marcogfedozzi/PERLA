@@ -1,4 +1,4 @@
-_target_: babybotreprise.vision.filters.SoftmaxSaliencyFilter
+_target_: arche.vision.filters.SoftmaxSaliencyFilter
 _partial_: true
 
 downsample_iterations: null
@@ -7,7 +7,7 @@ n_salient_points: 5
 temperature: 1e-2 #1e-4
 
 params:
-  _target_: babybotreprise.vision.types.GaussParams
+  _target_: arche.vision.types.GaussParams
   kernel_size: 45 # 15
   sigma: 9 # 5
 
