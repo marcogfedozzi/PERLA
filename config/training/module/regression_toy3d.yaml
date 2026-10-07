@@ -4,7 +4,7 @@ defaults:
   - projector@heads.target_head.module: linear
   - _self_
 
-_target_: babybotreprise.training.regressor.Pos3DRegressor
+_target_: arche.training.regressor.Pos3DRegressor
 
 run_id: null
 entity_name: marco-fedozzi

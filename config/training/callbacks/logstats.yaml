@@ -1,2 +1,2 @@
 log_pacmap_callback:
-  _target_: babybotreprise.training.callbacks.LogStatsCallback
+  _target_: arche.training.callbacks.LogStatsCallback

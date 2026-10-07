@@ -21,10 +21,10 @@ parse_args() {
 				FILES_TO_COPY="$FILES_TO_COPY data"
 				;;
 			t )
-				FILES_TO_COPY="$FILES_TO_COPY bbr-phase0-train.sif"
+				FILES_TO_COPY="$FILES_TO_COPY arche-phase0-train.sif"
 				;;
 			c )
-				FILES_TO_COPY="$FILES_TO_COPY bbr-phase0-collect.sif"
+				FILES_TO_COPY="$FILES_TO_COPY arche-phase0-collect.sif"
 				;;
 			m )
 				FILES_TO_COPY="$FILES_TO_COPY MIMo"
@@ -41,8 +41,8 @@ parse_args() {
 			\? )
 				echo "Usage: utils/copy_to_franklin.sh [options]"
 				echo "  -d: copy the data folder"
-				echo "  -t: copy the bbr-phase0-train.sif file"
-				echo "  -c: copy the bbr-phase0-collect.sif file"
+				echo "  -t: copy the arche-phase0-train.sif file"
+				echo "  -c: copy the arche-phase0-collect.sif file"
 				echo "  -m: copy the MIMo folder"
 				echo "  -k: copy the toys4k and room_textures folders"
 				exit 1
@@ -53,5 +53,5 @@ parse_args() {
 
 parse_args "$@"
 
-#scp -r $FILES_TO_COPY franklin01:/work/$FRANKLIN_USERNAME/bbr
-rsync -avz $FILES_TO_COPY $FRANKLIN_USERNAME@fe0${FRANKLIN_NUM}.franklin.iit.local:/work/$FRANKLIN_USERNAME/bbr
+#scp -r $FILES_TO_COPY franklin01:/work/$FRANKLIN_USERNAME/arche
+rsync -avz $FILES_TO_COPY $FRANKLIN_USERNAME@fe0${FRANKLIN_NUM}.franklin.iit.local:/work/$FRANKLIN_USERNAME/arche

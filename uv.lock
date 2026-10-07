@@ -18,7 +18,7 @@ resolution-markers = [
 
 [manifest]
 members = [
-    "babybotreprise",
+    "arche",
     "mimo",
 ]
 
@@ -384,7 +384,7 @@ wheels = [
 ]
 
 [[package]]
-name = "babybotreprise"
+name = "arche"
 version = "0.1.0.dev0"
 source = { editable = "." }
 dependencies = [

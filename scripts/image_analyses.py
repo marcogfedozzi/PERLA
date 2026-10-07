@@ -3,7 +3,7 @@ import hydra.core.global_hydra
 import hydra.errors
 from mimoEnv.envs.custom import MIMoCustomEnv
 
-import babybotreprise as bbr
+import arche
 
 import torch
 import os
@@ -24,9 +24,9 @@ import mimoEnv.utils as me_utils
 
 from typing import List, Tuple
 import re
-from babybotreprise.utils import get_scene_name
+from arche.utils import get_scene_name
 
-from babybotreprise.utils import get_scene_name
+from arche.utils import get_scene_name
 import logging
 from tqdm import tqdm
 from dataclasses import dataclass
@@ -323,7 +323,7 @@ def main():
 	plot_distributions(results, scene_names)
 
 if __name__ == "__main__":
-	from babybotreprise.utils import register_resolvers
+	from arche.utils import register_resolvers
 
 	register_resolvers()
 	main()

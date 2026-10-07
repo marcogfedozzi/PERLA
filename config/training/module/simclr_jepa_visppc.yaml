@@ -9,7 +9,7 @@ defaults:
   - loss: simclr_loss
   - _self_
 
-_target_: babybotreprise.training.simclr_tt.LitVisPPC_SimCLR_JEPA
+_target_: arche.training.simclr_tt.LitVisPPC_SimCLR_JEPA
 
 dominant_eye: left
 ppc_key: qpos # actuation, limits, qpos, torque, qvel

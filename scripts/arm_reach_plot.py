@@ -2,11 +2,11 @@ import gymnasium as gym
 import numpy as np
 import torchrl.envs
 
-from babybotreprise.envs import MIMoToysEnv
-from babybotreprise.actors import ReflexivePolicy
+from arche.envs import MIMoToysEnv
+from arche.actors import ReflexivePolicy
 
 
-import babybotreprise as bbr
+import arche
 
 from mimoEnv.utils import body_pos_to_world
 from typing import Dict, List

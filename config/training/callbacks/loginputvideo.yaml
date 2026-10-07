@@ -1,5 +1,5 @@
 log_generated_video_callback:
-  _target_: babybotreprise.training.callbacks.LogGeneratedVideoCallback
+  _target_: arche.training.callbacks.LogGeneratedVideoCallback
   every_n_epochs: 25
   unwrap_images: ${target_eyes_logpolar}
 

@@ -1,4 +1,4 @@
-_target_: babybotreprise.actors.trained_actor.TrainedPolicy
+_target_: arche.actors.trained_actor.TrainedPolicy
 
 run_id: ???
 project_name: regress-simclr-action-reach

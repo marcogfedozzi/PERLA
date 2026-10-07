@@ -4,7 +4,7 @@ defaults:
 
 
 
-_target_: babybotreprise.training.regressor.LitMultimodalRegressorExtra
+_target_: arche.training.regressor.LitMultimodalRegressorExtra
 
 extra_input_keys:
  - ${tuple:input,qvel}

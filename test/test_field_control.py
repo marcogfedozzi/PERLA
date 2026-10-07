@@ -6,12 +6,12 @@ from mimoVision.vision import SimpleVision
 from mimoEnv.envs.custom import MIMoCustomEnv
 import os
 
-from babybotreprise.control.id_control import MultiController
-from babybotreprise.control.frames import Frame, ControllableFrame
-from babybotreprise.control.forcefield import TMField, TranslationalField, MisalignmentField, get_linear_func, get_quadratic_func, get_cubic_func, get_inverse_func, get_proportional_func
-from babybotreprise.reflexes import GraspReflex
+from arche.control.id_control import MultiController
+from arche.control.frames import Frame, ControllableFrame
+from arche.control.forcefield import TMField, TranslationalField, MisalignmentField, get_linear_func, get_quadratic_func, get_cubic_func, get_inverse_func, get_proportional_func
+from arche.reflexes import GraspReflex
 
-import babybotreprise as bbr
+import arche
 from math import ceil
 from mimoVision.vision import LogPolarVision, SimpleVision
 
@@ -38,7 +38,7 @@ else:
 	from mimoEnv.envs.custom import REST_HAND
 
 
-from babybotreprise.vision.utils import (
+from arche.vision.utils import (
 		LOGPOLAR_VISION_PARAMS, CHROMA_PARAMS, ORIENTATION_PARAMS, 
 		MOTION_PARAMS, REC_SUPP_PARAMS, SALIENCY_SUPPRESSION_PARAMS,
 		show_rectangles
@@ -138,7 +138,7 @@ def main():
 	# DEBUG
 	## ---- Touch ---- ##
 
-	# plotter = bbr.visualizers.TouchPlotter(env, limit=0.3, title="Touch sensor points")
+	# plotter = arche.visualizers.TouchPlotter(env, limit=0.3, title="Touch sensor points")
 
 	if PLOT_STEP is not None:
 	#plotter.plot_touch_sensors()
@@ -171,7 +171,7 @@ def main():
 	
 	torch.autograd.set_grad_enabled(False)
 	
-	v1hs = bbr.vision.V1SH(padding_mode=padding_mode,
+	v1hs = arche.vision.V1SH(padding_mode=padding_mode,
 						chroma=CHROMA_PARAMS,
 						orientation=ORIENTATION_PARAMS,
 						motion=MOTION_PARAMS,

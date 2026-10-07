@@ -1,6 +1,6 @@
 #!/bin/sh
 
-#SBATCH  --job-name=bbr-sweep
+#SBATCH  --job-name=arche-sweep
 #SBATCH	 --nodes=1
 #SBATCH  --gres=gpu:1
 #SBATCH  --ntasks-per-node=1
@@ -8,8 +8,8 @@
 #SBATCH  --time=2:00:00
 #SBATCH  --mem=16G
 
-WORKDIR=/work/$USER/bbr
-FASTWORK=/fastwork/$USER/bbr # highly volatile memory, data is copied there
+WORKDIR=/work/$USER/arche
+FASTWORK=/fastwork/$USER/arche # highly volatile memory, data is copied there
 DATADIR=/scratch # location of the data from *within* the container
 
 COUNT=""
@@ -45,7 +45,7 @@ cd $WORKDIR
 module load apptainer-1.4.1 # the "new singularity"
 
 
-srun apptainer exec -c --nv -H /home --bind $BIND bbr-phase0-train.sif wandb agent $SWEEP_ID $COUNT
+srun apptainer exec -c --nv -H /home --bind $BIND arche-phase0-train.sif wandb agent $SWEEP_ID $COUNT
 
 # notice that the container will read/write from files that, from the point of view of the container, are in $DATADIR
 # but that for the host are located in $FASTWORK

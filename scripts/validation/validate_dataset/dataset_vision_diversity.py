@@ -8,13 +8,13 @@ import cv2
 import hydra
 import omegaconf
 from omegaconf import DictConfig, OmegaConf
-from babybotreprise.utils import get_scene_name
-import babybotreprise as bbr
+from arche.utils import get_scene_name
+import arche
 import os
 import gc
 import re
 from tqdm import tqdm
-from babybotreprise.analysis import DataStoring
+from arche.analysis import DataStoring
 
 
 from hydra import compose, initialize
@@ -170,7 +170,7 @@ def main(cfg: DictConfig):
 
 	encoders = {
 			"CNN": (make_random_encoder(
-				bbr.training.nets.VisionEncoder,
+				arche.training.nets.VisionEncoder,
 				
 				input_channels = 3,
 				embedding_size = EMBEDDING_SIZE,
@@ -180,7 +180,7 @@ def main(cfg: DictConfig):
 				normalization = None,
 				dropout = None,
 				conv_block = partial(
-					bbr.training.nets.ResBlock,
+					arche.training.nets.ResBlock,
 					stride=2,
 					padding_mode="reflect",
 					activation_fn = torch.nn.GELU,
@@ -217,7 +217,7 @@ def main(cfg: DictConfig):
 
 			assert os.path.exists(scenepath), f"Directory {scenepath} does not exist"
 
-			extract_proprio_transform = bbr.training.transforms.ExtractProprioTransform(
+			extract_proprio_transform = arche.training.transforms.ExtractProprioTransform(
 				in_keys=["observation"],
 				out_keys=["actuation","limits","qpos","torque","qvel"],
 				out_keys_lengths=[88, 47, 47, 63, 47]
@@ -244,5 +244,5 @@ def main(cfg: DictConfig):
 # Usage sketch
 # ------------------------------------------------------------------
 if __name__ == "__main__":
-	bbr.utils.register_resolvers()
+	arche.utils.register_resolvers()
 	main()

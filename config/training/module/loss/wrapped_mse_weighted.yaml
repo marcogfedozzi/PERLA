@@ -1,4 +1,4 @@
-_target_: babybotreprise.training.losses.WrappedWeightedMSELoss
+_target_: arche.training.losses.WrappedWeightedMSELoss
 batch_size: ${datamodule.batch_size}
 
 #weights: [0.0301, 0.0554, 0.0946, 0.7525, 0.4414, 0.7257, 3.0108, 3.0108, 3.0108,

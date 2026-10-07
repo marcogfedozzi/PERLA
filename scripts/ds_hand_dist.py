@@ -3,7 +3,7 @@ import hydra.core.global_hydra
 import hydra.errors
 from mimoEnv.envs.custom import MIMoCustomEnv
 
-import babybotreprise as bbr
+import arche
 
 import torch
 import os
@@ -24,7 +24,7 @@ import mimoEnv.utils as me_utils
 
 from typing import List, Tuple
 import re
-from babybotreprise.utils import get_scene_name
+from arche.utils import get_scene_name
 
 import logging
 from tqdm import tqdm
@@ -142,7 +142,7 @@ def read_dist(scene_name: str, is_rand: bool = False):
 				logging.warning(f"Invalid quaternion {p1_xquat} for {k}_eye in scene {scene_name} at index {i}. Using previous value for t")
 				
 			p0 = batch["eef", k+"_hand", "xpos"]
-			dists[k+"_hand"][i*batch_size:(i+1)*batch_size] = np.ndarray.astype(bbr.reflexes.utils.get_line_distance(p0, p1, t_line=t), np.float32)
+			dists[k+"_hand"][i*batch_size:(i+1)*batch_size] = np.ndarray.astype(arche.reflexes.utils.get_line_distance(p0, p1, t_line=t), np.float32)
 			eef_hand_dists[k+"_hand"][i*batch_size:(i+1)*batch_size] = np.linalg.norm(batch["eef", k+"_hand", "xpos"])
 
 			if not is_rand:
@@ -396,7 +396,7 @@ def main():
 	print(f"Data saved to {csv_path}")
 
 if __name__ == "__main__":
-	from babybotreprise.utils import register_resolvers
+	from arche.utils import register_resolvers
 
 	register_resolvers()
 	main()

@@ -3,7 +3,7 @@ defaults:
   - lr_scheduler: none
   - _self_
 
-_target_: babybotreprise.training.regressor.Pos2DRegressor
+_target_: arche.training.regressor.Pos2DRegressor
 
 run_id: null
 entity_name: marco-fedozzi

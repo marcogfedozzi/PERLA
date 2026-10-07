@@ -1,4 +1,4 @@
-import babybotreprise as bbr
+import arche
 import torch
 import lightning.pytorch as pl
 import os
@@ -97,7 +97,7 @@ def main():
 	with initialize(version_base="1.3.2", config_path=os.path.relpath(scene_path, file_dir), job_name="config"):
 		cfg = compose(config_name="config")
 	
-	bbr.utils.set_logging(cfg.loglevel)
+	arche.utils.set_logging(cfg.loglevel)
 
 
 	eye = "left"
@@ -142,7 +142,7 @@ def main():
 	#for idx, batch in enumerate(datamodule.train_dataloader()):
 	nonvisible, nonvisible_dirs, nonvisible_text = [], [], []
 
-	vis_checker = bbr.training.utils.ObjectVisibleChecker(fovy, deg_threshold, heading, 0.02, 64, 64)
+	vis_checker = arche.training.utils.ObjectVisibleChecker(fovy, deg_threshold, heading, 0.02, 64, 64)
 
 	use_vis_checker = False
 
@@ -315,6 +315,6 @@ def main():
 
 if __name__ == "__main__":
 	
-	bbr.utils.register_resolvers()
+	arche.utils.register_resolvers()
 
 	main()

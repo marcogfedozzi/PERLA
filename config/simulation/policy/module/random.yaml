@@ -1,4 +1,4 @@
-_target_: babybotreprise.actors.random_actor.RandomActor
+_target_: arche.actors.random_actor.RandomActor
 
 max_ctrl: 0.2
 

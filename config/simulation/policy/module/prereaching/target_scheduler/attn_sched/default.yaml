@@ -3,7 +3,7 @@ defaults:
   - _self_
 
 
-_target_: babybotreprise.control.target_scheduler.AttentionTargetScheduler
+_target_: arche.control.target_scheduler.AttentionTargetScheduler
 _partial_: true
 
 dominant_eye: eye_${simulation.dominant_eye}${vision.eye_ver}

@@ -1,4 +1,4 @@
-import babybotreprise as bbr
+import arche
 
 import torch
 import os
@@ -16,7 +16,7 @@ from itertools import cycle
 
 from torchrl.data import ReplayBuffer, SamplerWithoutReplacement
 
-from babybotreprise.utils import get_scene_name
+from arche.utils import get_scene_name
 
 from matplotlib.lines import Line2D
 from matplotlib.axes import Axes
@@ -91,7 +91,7 @@ def read_points(scene_name: str, pos_type: str, is_world_coords: bool = False, t
 		points = np.zeros((num_points, 3), dtype=np.float32)
 
 	if is_world_coords:
-		env = bbr.utils.make_env(cfg)
+		env = arche.utils.make_env(cfg)
 		env.rollout(100) # stabilize the sim
 
 	for i, batch in enumerate(buffer):
@@ -290,7 +290,7 @@ def main(cfg: DictConfig):
 	#plt.show()
 
 if __name__ == "__main__":
-	bbr.utils.register_resolvers()
+	arche.utils.register_resolvers()
 
  
 	main()

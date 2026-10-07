@@ -4,7 +4,7 @@ import wandb
 
 import torch
 import omegaconf
-import babybotreprise as bbr
+import arche
 import hydra
 import os
 from collections import defaultdict
@@ -43,9 +43,9 @@ def get_cfg_from_wandb(api, run_name: str):
 
 	module = hydra.utils.instantiate(cfg.module)
 	
-	transforms  = bbr.training.utils.instantiate_transforms(cfg.transforms)
+	transforms  = arche.training.utils.instantiate_transforms(cfg.transforms)
 
-	logger = bbr.training.utils.instantiate_logger(cfg)
+	logger = arche.training.utils.instantiate_logger(cfg)
 	datamodule = hydra.utils.instantiate(cfg.datamodule, transforms=transforms)
 
 	trainer: pl.Trainer = hydra.utils.instantiate(cfg.trainer, logger=logger, callbacks=[])
@@ -58,7 +58,7 @@ def epoch_num(name: str):
 	
 
 def main():
-	bbr.utils.set_logging("info")
+	arche.utils.set_logging("info")
 
 	project_name = "vis-cart"
 	entity_name = "marco-fedozzi"
@@ -67,7 +67,7 @@ def main():
 
 	api = wandb.Api()
 
-	#runs = api.runs(runpath, filters={"config.module._target_": "babybotreprise.training.autoencoder.LitBinocularAutoencoder"})
+	#runs = api.runs(runpath, filters={"config.module._target_": "arche.training.autoencoder.LitBinocularAutoencoder"})
 	runs = api.runs(runpath)
 
 	run_groups = defaultdict(partial(defaultdict, list))
@@ -127,6 +127,6 @@ def main():
 
 
 if __name__ == "__main__":
-	bbr.utils.register_resolvers()
+	arche.utils.register_resolvers()
 
 	main()

@@ -74,7 +74,7 @@ SAVE_DIR="$SCRIPT_DIR/../$SAVE_SUBDIR"
 
 echo $STR" and saving them to $SAVE_DIR"
 
-REMOTE_SRC="$FRANKLIN_USERNAME@fe0$FRANKLIN_NUM.franklin.iit.local:/work/$FRANKLIN_USERNAME/bbr/${SOURCE_SUBDIR}/*"
+REMOTE_SRC="$FRANKLIN_USERNAME@fe0$FRANKLIN_NUM.franklin.iit.local:/work/$FRANKLIN_USERNAME/arche/${SOURCE_SUBDIR}/*"
 rsync -avz "$REMOTE_SRC" "$SAVE_DIR/"
 
 #rsync -avz --info=progress2 "$REMOTE_SRC"* "$LOCAL_DST" 2>&1 | \

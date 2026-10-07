@@ -1,5 +1,5 @@
 extract_proprio_transform:
-  _target_: babybotreprise.training.transforms.ExtractProprioTransform
+  _target_: arche.training.transforms.ExtractProprioTransform
 
   in_keys:
     - observation

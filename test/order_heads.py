@@ -1,6 +1,6 @@
 
 from collections import deque
-from babybotreprise.training.utils import order_td_modules
+from arche.training.utils import order_td_modules
 from tensordict.nn import TensorDictModule
 
 heads = {

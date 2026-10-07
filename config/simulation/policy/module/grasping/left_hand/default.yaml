@@ -4,7 +4,7 @@
 #   - close_pose: v1
 #   - rest_pose:  v1
 
-_target_: babybotreprise.reflexes.grasp.GraspReflex
+_target_: arche.reflexes.grasp.GraspReflex
 _partial_: true
 
 env: null

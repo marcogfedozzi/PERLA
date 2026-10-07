@@ -22,15 +22,15 @@ from torchrl.envs import GymEnv, TransformedEnv, ToTensorImage, RenameTransform
 
 from mimoEnv.envs.custom import MIMoCustomEnv
 
-import babybotreprise as bbr
-from babybotreprise.actors import ReflexivePolicy
-from babybotreprise.vision.utils import VisionParams
-from babybotreprise.touch.utils import TouchParams
-from babybotreprise.reflexes.utils import get_line_distance
+import arche
+from arche.actors import ReflexivePolicy
+from arche.vision.utils import VisionParams
+from arche.touch.utils import TouchParams
+from arche.reflexes.utils import get_line_distance
 
-from babybotreprise.envs import MIMoToysEnv
-from babybotreprise.visualizers import AttentionVisualizer
-from babybotreprise.control.utils import IndexGetter
+from arche.envs import MIMoToysEnv
+from arche.visualizers import AttentionVisualizer
+from arche.control.utils import IndexGetter
 from torchrl.envs.libs.gym import GymWrapper
 from numpy.typing import NDArray
 
@@ -44,7 +44,7 @@ def main(cfg: DictConfig):
 	torch.manual_seed(cfg.simulation.seed)
 	random.seed(cfg.simulation.seed)
 
-	bbr.utils.set_logging()
+	arche.utils.set_logging()
 
 	# -- Environment -- #
 
@@ -77,7 +77,7 @@ def main(cfg: DictConfig):
 
 	# -- Reflexive Policy -- #
 
-	policy: bbr.actors.reflexive_actor.ReflexivePolicy = TensorDictModule(
+	policy: arche.actors.reflexive_actor.ReflexivePolicy = TensorDictModule(
 		ReflexivePolicy(env,
 			cfg.prereaching_reflex, cfg.env.control, cfg.grasp_reflex, 
 			vision_params, touch_params, 

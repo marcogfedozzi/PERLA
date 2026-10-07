@@ -14,11 +14,11 @@ from mimoVision.vision import LogPolarVision, SimpleVision
 import os
 import cv2 as cv
 
-import babybotreprise as bbr
-from babybotreprise.legacy.controller import PoseController, PostureController, ObjectAvoidanceController, UnderractuatedController, NUllController
-from babybotreprise.legacy.tasks import ReachTask, DistanceAlignmentTask, ReachAlignedTask
+import arche
+from arche.legacy.controller import PoseController, PostureController, ObjectAvoidanceController, UnderractuatedController, NUllController
+from arche.legacy.tasks import ReachTask, DistanceAlignmentTask, ReachAlignedTask
 
-from babybotreprise.legacy.hierarchical_controller import TaskPriorityController, ActivationTaskPriorityController
+from arche.legacy.hierarchical_controller import TaskPriorityController, ActivationTaskPriorityController
 
 import matplotlib.pyplot as plt
 

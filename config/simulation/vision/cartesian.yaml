@@ -13,7 +13,7 @@ params:
   eye_right: ${oc.select:.eye_left}
 
 periphery_mask:
-  _target_: babybotreprise.vision.filters.CartesianPeripheryMask
+  _target_: arche.vision.filters.CartesianPeripheryMask
   _partial_: true
 
   inner_radius: 0.06

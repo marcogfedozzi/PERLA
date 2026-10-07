@@ -2,7 +2,7 @@ defaults:
   - monocular
   - _self_
 
-_target_: babybotreprise.training.autoencoder.LitStackedBinocularAutoencoder
+_target_: arche.training.autoencoder.LitStackedBinocularAutoencoder
 
 vis_encoder:
   input_channels: 6

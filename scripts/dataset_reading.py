@@ -1,6 +1,6 @@
 """Plots the images collected in a trajectory, given the path to its storage."""
 
-import babybotreprise as bbr
+import arche
 
 import torch
 import os
@@ -18,7 +18,7 @@ import hydra
 import tqdm
 
 from functools import partial
-from babybotreprise.utils import get_scene_name
+from arche.utils import get_scene_name
 from omegaconf import DictConfig
 import logging
 
@@ -157,5 +157,5 @@ def main(cfg: DictConfig):
 			logging.warning(f"Failed to remote temporary directory at {tmp_scenepath}: {e}")
 
 if __name__ == "__main__":
-	bbr.utils.register_resolvers()
+	arche.utils.register_resolvers()
 	main()

@@ -11,7 +11,7 @@ defaults:
   - loss: simclr_loss
   - _self_
 
-_target_: babybotreprise.training.simclr_tt.LitVisBinocular_SimCLR_TT
+_target_: arche.training.simclr_tt.LitVisBinocular_SimCLR_TT
 
 dominant_eye: both
 

@@ -1,2 +1,2 @@
-_target_: babybotreprise.training.losses.WrappedMSELoss
+_target_: arche.training.losses.WrappedMSELoss
 batch_size: ${datamodule.batch_size}

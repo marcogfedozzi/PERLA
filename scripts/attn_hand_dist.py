@@ -3,7 +3,7 @@ import hydra.core.global_hydra
 import hydra.errors
 from mimoEnv.envs.custom import MIMoCustomEnv
 
-import babybotreprise as bbr
+import arche
 
 import torch
 import os
@@ -25,7 +25,7 @@ import mimoEnv.utils as me_utils
 from typing import List, Tuple, Dict
 import re
 
-from babybotreprise.utils import get_scene_name
+from arche.utils import get_scene_name
 from matplotlib.axes import Axes
 from matplotlib.lines import Line2D
 
@@ -58,7 +58,7 @@ def read_dist(scene_name: str):
 
 
 	#if is_world_coords:
-	env = bbr.utils.make_env(cfg)
+	env = arche.utils.make_env(cfg)
 	env.rollout(100) # stabilize the sim
 
 	batch_size = 10
@@ -216,5 +216,5 @@ def main(cfg: DictConfig):
 	plt.close(fig)
 
 if __name__ == "__main__":
-	bbr.utils.register_resolvers()
+	arche.utils.register_resolvers()
 	main()

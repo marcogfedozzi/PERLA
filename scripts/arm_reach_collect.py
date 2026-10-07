@@ -2,11 +2,11 @@ import gymnasium as gym
 import numpy as np
 import torchrl.envs
 
-from babybotreprise.envs import MIMoToysEnv
-from babybotreprise.actors import ReflexivePolicy
+from arche.envs import MIMoToysEnv
+from arche.actors import ReflexivePolicy
 
 
-import babybotreprise as bbr
+import arche
 
 from mimoEnv.utils import body_pos_to_world
 from typing import Dict, List
@@ -30,8 +30,8 @@ import pandas as pd
 np.set_printoptions(precision=3, threshold=10000, linewidth=1000, suppress=False)
 
 from mimoEnv.envs.mimo_env import SCENE_DIRECTORY
-from babybotreprise.control.frames import Frame, iFrame, ControllableFrame
-from babybotreprise.control.frames import Frame
+from arche.control.frames import Frame, iFrame, ControllableFrame
+from arche.control.frames import Frame
 import logging
 
 def misalignment(eef: Frame, target_xpos: NDArray) -> float:
@@ -66,7 +66,7 @@ def hand_fovr_distance(env, td: TensorDict, dominant_hand="left", dominant_eye="
 	p1_xquat = td["eef", dominant_eye+"_eye", "xquat"]
 	p1_xmat = R.from_quat(me_utils.quat_wfirst_b(p1_xquat)).as_matrix()
 	t = p1_xmat[..., 0]#
-	return bbr.reflexes.utils.get_line_distance(p0, p1, t_line=t)
+	return arche.reflexes.utils.get_line_distance(p0, p1, t_line=t)
 
 
 def cosine_distance(env, td: TensorDict, hand_side: str, eye_side: str):
@@ -107,16 +107,16 @@ def main(cfg: DictConfig):
 	torch.manual_seed(cfg.simulation.seed)
 	random.seed(cfg.simulation.seed)
 
-	bbr.utils.set_logging(cfg.loglevel)
+	arche.utils.set_logging(cfg.loglevel)
 
 
 	# -- Environment -- #
 
-	env: MIMoToysEnv = bbr.utils.make_env(cfg)
+	env: MIMoToysEnv = arche.utils.make_env(cfg)
 
 	# -- Policy -- #
 
-	policy: ReflexivePolicy = bbr.utils.make_policy(cfg, env)
+	policy: ReflexivePolicy = arche.utils.make_policy(cfg, env)
 
 	# -- Figures -- #
 
@@ -222,5 +222,5 @@ def main(cfg: DictConfig):
 
 
 if __name__ == "__main__":
-	bbr.utils.register_resolvers()
+	arche.utils.register_resolvers()
 	main()

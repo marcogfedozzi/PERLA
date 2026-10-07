@@ -5,11 +5,11 @@ import os
 import torch
 import numpy as np
 import lightning.pytorch as pl
-from babybotreprise.training.autoencoder import LitStackedBinocularPPCAutoencoder
+from arche.training.autoencoder import LitStackedBinocularPPCAutoencoder
 import hydra
-import babybotreprise as bbr
+import arche
 from omegaconf import DictConfig
-from babybotreprise.training.autoencoder import _LitAutoencoder
+from arche.training.autoencoder import _LitAutoencoder
 from lightning.pytorch.loggers import WandbLogger
 
 
@@ -29,8 +29,8 @@ def main(cfg: DictConfig):
 
 	pl.seed_everything(cfg.seed)
 
-	transforms  = bbr.training.utils.instantiate_transforms(cfg.transforms)
-	callbacks   = bbr.training.utils.instantiate_callbacks(cfg.callbacks)
+	transforms  = arche.training.utils.instantiate_transforms(cfg.transforms)
+	callbacks   = arche.training.utils.instantiate_callbacks(cfg.callbacks)
 
 	datamodule: pl.LightningDataModule  = hydra.utils.instantiate(cfg.datamodule, transforms=transforms)
 
@@ -94,7 +94,7 @@ def main(cfg: DictConfig):
 				cfg.logger.offline = True
 				cfg.logger.log_model = False
 			
-			logger = bbr.training.utils.instantiate_logger(cfg)
+			logger = arche.training.utils.instantiate_logger(cfg)
 
 			trainer:    pl.Trainer              = hydra.utils.instantiate(cfg.trainer, callbacks=callbacks, logger=logger)
 
@@ -116,5 +116,5 @@ def main(cfg: DictConfig):
 
 
 if __name__ == "__main__":
-	bbr.utils.register_resolvers()
+	arche.utils.register_resolvers()
 	main()

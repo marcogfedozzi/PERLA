@@ -5,7 +5,7 @@ defaults:
   - replay_buffer_params@validation_replay_buffer_params: default
   - replay_buffer_params@test_replay_buffer_params: default
 
-_target_: babybotreprise.training.datamodule.LitDataModule
+_target_: arche.training.datamodule.LitDataModule
 _convert_: all
 
 scene_params:

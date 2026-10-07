@@ -1,6 +1,6 @@
 #!/bin/sh
 
-#SBATCH  --job-name=bbr-training
+#SBATCH  --job-name=arche-training
 #SBATCH	 --nodes=1
 #SBATCH  --gres=gpu:1
 #SBATCH  --ntasks-per-node=1
@@ -10,8 +10,8 @@
 
 # 5b1f6460, 5089576c, 049827ee, fd1b8d5e, 82611469, 05b474c1
 
-WORKDIR=/work/$USER/bbr
-FASTWORK=/fastwork/$USER/bbr # highly volatile memory, data is copied there
+WORKDIR=/work/$USER/arche
+FASTWORK=/fastwork/$USER/arche # highly volatile memory, data is copied there
 DATADIR=/scratch/data # location of the data from *within* the container
 LOCAL_DATA=$FASTWORK/randmove_toyreach_data
 
@@ -56,7 +56,7 @@ module load apptainer-1.4.1 # the "new singularity"
 #  module.project_name=simclr_tt_visppc_cross seed=range(0,5) variants=default module=regression_action logger.project=regress-simclr-action-weightedloss 
 # variants/regime=default module/loss=wrapped_mse_weighted --config-name train_regression_action
 
-srun apptainer exec  -c --nv -H /home --bind $BIND --env HYDRA_FULL_ERROR=1 bbr-phase0-train.sif \
+srun apptainer exec  -c --nv -H /home --bind $BIND --env HYDRA_FULL_ERROR=1 arche-phase0-train.sif \
  python /home/scripts/train.py \
  +hpc=default \
  loglevel=info \

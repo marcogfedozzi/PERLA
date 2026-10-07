@@ -2,7 +2,7 @@ defaults:
   - _self_
   - toys_path: eye
 
-_target_: babybotreprise.control.mocap_traj_ctrl.MocapControl
+_target_: arche.control.mocap_traj_ctrl.MocapControl
 _partial_: true
 
 env: null

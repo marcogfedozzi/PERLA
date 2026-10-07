@@ -6,7 +6,7 @@ defaults:
   - loss: wrapped_mse
   - _self_
 
-_target_: babybotreprise.training.regressor.LitCrossmodalRegressor
+_target_: arche.training.regressor.LitCrossmodalRegressor
 _convert_: partial
 
 

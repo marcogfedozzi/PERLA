@@ -4,7 +4,7 @@ defaults:
   - attn_sched: none
   - weights: none
   
-_target_: babybotreprise.control.target_scheduler.MocapTargetScheduler
+_target_: arche.control.target_scheduler.MocapTargetScheduler
 _partial_: true # to be called with env and num_controllers
 
 env: null

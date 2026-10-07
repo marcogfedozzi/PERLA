@@ -22,13 +22,13 @@ from tensordict import TensorDict
 
 import torchrl
 
-import babybotreprise as bbr
-from babybotreprise.actors import ReflexivePolicy
+import arche
+from arche.actors import ReflexivePolicy
 
-from babybotreprise.envs import MIMoToysEnv
+from arche.envs import MIMoToysEnv
 from collections.abc import Mapping
-from babybotreprise.training.utils import ObjectVisibleChecker
-from babybotreprise.visualizers import EnvRenderer
+from arche.training.utils import ObjectVisibleChecker
+from arche.visualizers import EnvRenderer
 
 import matplotlib.pyplot as plt
 from functools import partial
@@ -130,7 +130,7 @@ def main(cfg: DictConfig):
 		with open_dict(scene_cfg):
 			nested_update(scene_cfg, cfg.scene_overwrite)
 
-	bbr.utils.set_logging(scene_cfg.loglevel)
+	arche.utils.set_logging(scene_cfg.loglevel)
 
 	np.random.seed(scene_cfg.simulation.seed)
 	torch.manual_seed(scene_cfg.simulation.seed)
@@ -145,13 +145,13 @@ def main(cfg: DictConfig):
 				img_h = IMG_H, img_w = IMG_W
 			)
 
-	env: MIMoToysEnv = bbr.utils.make_env(scene_cfg)
+	env: MIMoToysEnv = arche.utils.make_env(scene_cfg)
 	logging.info("Env created")
 	#return
 
 	# -- Policy -- #
 
-	policy: ReflexivePolicy = bbr.utils.make_policy(scene_cfg, env)
+	policy: ReflexivePolicy = arche.utils.make_policy(scene_cfg, env)
 	logging.info("Policy created")
 
 	# -- Init Env -- #
@@ -424,6 +424,6 @@ def main(cfg: DictConfig):
 		plt.show()
 
 if __name__ == "__main__":
-	bbr.utils.register_resolvers()
+	arche.utils.register_resolvers()
 
 	main()

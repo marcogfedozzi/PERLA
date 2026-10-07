@@ -1,5 +1,5 @@
 ppcaug_angle2sincos:
-  _target_: babybotreprise.training.transforms.JointAngle2SinCos
+  _target_: arche.training.transforms.JointAngle2SinCos
   _convert_: partial
 
   in_keys: 

@@ -1,5 +1,5 @@
 log_regressed_2dpos_callback:
-  _target_: babybotreprise.training.callbacks.LogRegressed2DPosCallback
+  _target_: arche.training.callbacks.LogRegressed2DPosCallback
   _convert_: partial 
   every_n_epochs: 25
   nrows: 5

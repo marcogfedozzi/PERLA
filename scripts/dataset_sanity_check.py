@@ -7,7 +7,7 @@ import os
 
 import torchrl.collectors
 import torchrl.data
-import babybotreprise as bbr
+import arche
 from omegaconf import DictConfig
 import logging
 
@@ -65,7 +65,7 @@ def main(cfg: DictConfig):
 	#scene_list = sorted(filter(lambda x: os.path.isdir(os.path.join(ds_path, x)), os.listdir(ds_path)))
 
 
-	scene_list, pattern = bbr.utils.get_scene_name(datadir=cfg.datadir, **dict(cfg.scene_params))
+	scene_list, pattern = arche.utils.get_scene_name(datadir=cfg.datadir, **dict(cfg.scene_params))
 	logging.info(f"Found {len(scene_list)} scenes in {cfg.datadir} matching pattern {pattern}")
 
 
@@ -85,6 +85,6 @@ def main(cfg: DictConfig):
 
 
 if __name__ == "__main__":
-	bbr.utils.register_resolvers()  
+	arche.utils.register_resolvers()  
 
 	main()

@@ -3,7 +3,7 @@ import torch.nn.functional as F
 import matplotlib.pyplot as plt
 import cv2
 import numpy as np
-import babybotreprise as bbr
+import arche
 import hydra
 from omegaconf import DictConfig, open_dict, OmegaConf
 import omegaconf
@@ -11,14 +11,14 @@ import lightning as pl
 import os
 from collections import OrderedDict
 from tensordict import TensorDict
-from babybotreprise.training.utils import ObjectVisibleChecker
+from arche.training.utils import ObjectVisibleChecker
 from typing import Dict
 from numpy.typing import NDArray
 from scipy import stats
 from collections import defaultdict
 from functools import partial
 
-from babybotreprise.utils import convert_key_tuple, convert_keylist_tuple
+from arche.utils import convert_key_tuple, convert_keylist_tuple
 
 def rates(rates_canalizing, rates_agnostic, target_name="Hand and Toy"):
 	# 1. Binarize the data: True if the hand appeared > 0 times in the trajectory
@@ -125,7 +125,7 @@ def main(cfg: DictConfig):
 	d = defaultdict(dict)
 
 	# 1. Load the module
-	module_cfg = bbr.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, cfg.run_id)
+	module_cfg = arche.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, cfg.run_id)
 	module_cfg = OmegaConf.create(module_cfg)
 
 	pl.seed_everything(module_cfg.seed)
@@ -158,7 +158,7 @@ def main(cfg: DictConfig):
 	# print(module_cfg.module.heads.toy_head)
 
 	module: pl.LightningModule = hydra.utils.instantiate(module_cfg.module)
-	ckpt_path = bbr.training.utils.find_checkpoint(os.path.join(cfg.load_path, cfg.run_id, "checkpoints"))
+	ckpt_path = arche.training.utils.find_checkpoint(os.path.join(cfg.load_path, cfg.run_id, "checkpoints"))
 
 	if cfg.pretrained:
 		sd = torch.load(ckpt_path, weights_only=False)
@@ -197,7 +197,7 @@ def main(cfg: DictConfig):
 
 	trsf_dict = OmegaConf.create({name: module_cfg.transforms[name] for name in ordered_trsf_list})
 	#print(OmegaConf.to_yaml(trsf_dict))
-	transforms = bbr.training.utils.instantiate_transforms(trsf_dict)
+	transforms = arche.training.utils.instantiate_transforms(trsf_dict)
 
 	module_cfg.datamodule.scene_params.seed 		= convert_key_tuple(module_cfg.datamodule.scene_params.seed)
 	module_cfg.datamodule.val_scene_params.seed 	= convert_key_tuple(module_cfg.datamodule.val_scene_params.seed)
@@ -372,6 +372,6 @@ def main(cfg: DictConfig):
 
 if __name__ == "__main__":
 
-	bbr.utils.register_resolvers()
+	arche.utils.register_resolvers()
 
 	main()

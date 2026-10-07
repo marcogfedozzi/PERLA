@@ -6,9 +6,9 @@ from mimoEnv.envs.custom import MIMoCustomEnv
 from mimoEnv.scene_composition import SceneComposer
 import torchrl.envs
 
-import babybotreprise as bbr
-from babybotreprise.reflexes.prereaching import PrereachingReflex
-from babybotreprise.reflexes.grasp import GraspReflex
+import arche
+from arche.reflexes.prereaching import PrereachingReflex
+from arche.reflexes.grasp import GraspReflex
 
 import hydra
 from omegaconf import DictConfig, OmegaConf
@@ -17,14 +17,14 @@ import random
 import torch
 import os
 import logging
-from babybotreprise.vision.utils import VisionParams
-from babybotreprise.touch.utils import TouchParams
+from arche.vision.utils import VisionParams
+from arche.touch.utils import TouchParams
 
 from tensordict import TensorDict
 import torchrl
 from torchrl.collectors import SyncDataCollector
 
-from babybotreprise.envs import MIMoToysEnv
+from arche.envs import MIMoToysEnv
 
 from torchrl.envs import GymWrapper, GymEnv
 from tensordict.nn import TensorDictModule
@@ -38,9 +38,9 @@ lowres_vision = True
 MIMo_version = "v1"
 
 if lowres_vision:
-	from babybotreprise.vision.utils import LOWRES_LOGPOLAR_VISION_PARAMS as VISION_PARAMS
+	from arche.vision.utils import LOWRES_LOGPOLAR_VISION_PARAMS as VISION_PARAMS
 else: 
-	from babybotreprise.vision.utils import LOGPOLAR_VISION_PARAMS as VISION_PARAMS 
+	from arche.vision.utils import LOGPOLAR_VISION_PARAMS as VISION_PARAMS 
 
 
 def unwrap_lp(img, eye="eye_left"):
@@ -62,9 +62,9 @@ def main(cfg: DictConfig):
 	np.random.seed(cfg.simulation.seed)
 	random.seed(cfg.simulation.seed)
 
-	bbr.utils.set_logging()
+	arche.utils.set_logging()
 
-	MIMo_CTRL = bbr.control.params.body_ctrls.get_ctrl(**dict(cfg.env.control))
+	MIMo_CTRL = arche.control.params.body_ctrls.get_ctrl(**dict(cfg.env.control))
 
 	vision_params = VisionParams(**dict(cfg.env.vision))
 	touch_params = TouchParams(cfg.env.version)

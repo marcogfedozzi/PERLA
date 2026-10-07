@@ -1,5 +1,5 @@
 blur:
-  _target_:  babybotreprise.training.transforms.MultiGaussianBlur
+  _target_:  arche.training.transforms.MultiGaussianBlur
   _convert_: partial
 
   kernel_size: 11

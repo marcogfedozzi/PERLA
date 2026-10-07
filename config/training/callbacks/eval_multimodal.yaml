@@ -1,4 +1,4 @@
 eval_multimodal_callback:
-  _target_: babybotreprise.training.callbacks.EvalMultiModality
+  _target_: arche.training.callbacks.EvalMultiModality
   vis_key: ${tuple:embedding, hvq}
   ppc_key: ${tuple:embedding, hpq}

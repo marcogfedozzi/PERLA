@@ -16,8 +16,8 @@ from omegaconf import DictConfig, OmegaConf
 import omegaconf
 import lightning as pl
 
-import babybotreprise as bbr
-from babybotreprise.training.utils import ObjectVisibleChecker
+import arche
+from arche.training.utils import ObjectVisibleChecker
 
 # =========================================================================
 # CONFIGURATION
@@ -68,7 +68,7 @@ def main(cfg: DictConfig):
 	
 	for run_type, run_ids in RUN_DICT.items():
 		logging.info(f"Loading datamodule from first run_id: {run_ids[0]}")
-		base_cfg = bbr.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, run_ids[0])
+		base_cfg = arche.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, run_ids[0])
 		base_cfg = OmegaConf.create(base_cfg)
 
 		pl.seed_everything(base_cfg.seed)
@@ -97,7 +97,7 @@ def main(cfg: DictConfig):
 
 		trsf_dict = OmegaConf.create({name: base_cfg.transforms[name] for name in ordered_trsf_list})
 		#print(OmegaConf.to_yaml(trsf_dict))
-		transforms = bbr.training.utils.instantiate_transforms(trsf_dict)
+		transforms = arche.training.utils.instantiate_transforms(trsf_dict)
 
 		base_cfg.datamodule.scene_params.seed 		= convert_key_tuple(base_cfg.datamodule.scene_params.seed)
 		base_cfg.datamodule.val_scene_params.seed 	= convert_key_tuple(base_cfg.datamodule.val_scene_params.seed)
@@ -123,7 +123,7 @@ def main(cfg: DictConfig):
 			dl = datamodule.test_dataloader()
 			
 			# 1. Load configuration and model
-			module_cfg = bbr.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, run_id)
+			module_cfg = arche.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, run_id)
 			module_cfg = OmegaConf.create(module_cfg)
 			pl.seed_everything(module_cfg.seed)
 
@@ -144,7 +144,7 @@ def main(cfg: DictConfig):
 			
 			# Init Model
 			module: pl.LightningModule = hydra.utils.instantiate(module_cfg.module)
-			ckpt_path = bbr.training.utils.find_checkpoint(os.path.join(cfg.load_path, run_id, "checkpoints"))
+			ckpt_path = arche.training.utils.find_checkpoint(os.path.join(cfg.load_path, run_id, "checkpoints"))
 			
 			if "Random_Init" not in run_type: # Only load weights if it's not the random baseline
 				sd = torch.load(ckpt_path, weights_only=False)
@@ -182,6 +182,6 @@ def main(cfg: DictConfig):
 
 
 if __name__ == "__main__":
-	bbr.utils.register_resolvers()
+	arche.utils.register_resolvers()
 
 	main()

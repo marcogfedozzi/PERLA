@@ -1,47 +1,47 @@
-_target_: babybotreprise.control.params.toys_path.ToysPath
+_target_: arche.control.params.toys_path.ToysPath
 
 points:
   _convert_: partial
   raise:
-    _target_: babybotreprise.control.params.toys_path.MidPointR
+    _target_: arche.control.params.toys_path.MidPointR
     time: [1,2]
     wait: [0,3]
     offset:
-      _target_: babybotreprise.control.params.toys_path.MidPointR._Offset
+      _target_: arche.control.params.toys_path.MidPointR._Offset
       min: [-0.1,-0.1,0.1]
       max: [0.1,0.1,0.3]
     check_collision: false
 
   approach:
-    _target_: babybotreprise.control.params.toys_path.MidPointR
+    _target_: arche.control.params.toys_path.MidPointR
     time: [2,4]
     wait: [0,1]
     offset:
-      _target_: babybotreprise.control.params.toys_path.MidPointR._Offset
+      _target_: arche.control.params.toys_path.MidPointR._Offset
       min: [0.3,0.1,0.0]
       max: [0.5,0.3,0.2]
     check_collision: false
 
   eye:
-    _target_: babybotreprise.control.params.toys_path.MidPointR
+    _target_: arche.control.params.toys_path.MidPointR
     time: [2,4]
     wait: [1,3]
     offset:
-      _target_: babybotreprise.control.params.toys_path.MidPointR._Offset
+      _target_: arche.control.params.toys_path.MidPointR._Offset
       min: [0.2,0.05,0.0]
       max: [0.3,0.05,0.0]
     check_collision: true
     offset_body: ${simulation.dominant_eye}_eye
   
   oscillate_eye:
-    _target_: babybotreprise.control.params.toys_path.OscillationR
+    _target_: arche.control.params.toys_path.OscillationR
     rotation:
-      _target_: babybotreprise.control.params.toys_path.OscillationR._Rotation
+      _target_: arche.control.params.toys_path.OscillationR._Rotation
       amplitude: [0, 1.0472]  # np.pi/3
       frequency: [1, 2]
       time: [3, 6]
     linear:
-      _target_: babybotreprise.control.params.toys_path.OscillationR._Linear
+      _target_: arche.control.params.toys_path.OscillationR._Linear
       amplitude: [0.01, 0.05]
       frequency: [1, 1]
       time: [3, 6]
@@ -49,25 +49,25 @@ points:
     check_collision: true
 
   head:
-    _target_: babybotreprise.control.params.toys_path.MidPointR
+    _target_: arche.control.params.toys_path.MidPointR
     time: [2,4]
     wait: [0,3]
     offset:
-      _target_: babybotreprise.control.params.toys_path.MidPointR._Offset
+      _target_: arche.control.params.toys_path.MidPointR._Offset
       min: [0.25,-0.05,-0.05]
       max: [0.35,0.05,0.15]
     check_collision: true
     offset_body: head
   
   oscillate_head:
-    _target_: babybotreprise.control.params.toys_path.OscillationR
+    _target_: arche.control.params.toys_path.OscillationR
     rotation:
-      _target_: babybotreprise.control.params.toys_path.OscillationR._Rotation
+      _target_: arche.control.params.toys_path.OscillationR._Rotation
       amplitude: [0, 1.0472]  # np.pi/3
       frequency: [1, 6]
       time: [10, 20]
     linear:
-      _target_: babybotreprise.control.params.toys_path.OscillationR._Linear
+      _target_: arche.control.params.toys_path.OscillationR._Linear
       amplitude: [0.05, 0.15]
       frequency: [1, 3]
       time: [10, 20]
@@ -75,11 +75,11 @@ points:
     check_collision: true
 
   approach2:
-    _target_: babybotreprise.control.params.toys_path.MidPointR
+    _target_: arche.control.params.toys_path.MidPointR
     time: [3,7]
     wait: [0,3]
     offset:
-      _target_: babybotreprise.control.params.toys_path.MidPointR._Offset
+      _target_: arche.control.params.toys_path.MidPointR._Offset
       min: [0.3,0.1,0.0]
       max: [0.5,0.3,0.2]
     check_collision: false

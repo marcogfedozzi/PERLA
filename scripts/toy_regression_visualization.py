@@ -18,13 +18,13 @@ from tensordict import TensorDict, NestedKey
 from tensordict.nn import TensorDictModule
 from typing import Dict, Tuple
 
-import babybotreprise as bbr
-from babybotreprise.actors import ReflexivePolicy
-from babybotreprise.envs import MIMoToysEnv
+import arche
+from arche.actors import ReflexivePolicy
+from arche.envs import MIMoToysEnv
 
-from babybotreprise.analysis import DataStoring
-from babybotreprise.visualizers import EnvRenderer
-from babybotreprise.training.utils import ObjectVisibleChecker, get_trained_module
+from arche.analysis import DataStoring
+from arche.visualizers import EnvRenderer
+from arche.training.utils import ObjectVisibleChecker, get_trained_module
 
 import cv2 as cv
 from contextlib import nullcontext
@@ -111,17 +111,17 @@ IMG_H, IMG_W = 64, 64
 
 @hydra.main(version_base="1.3.2", config_path="../config/simulation", config_name="toy_regression_visualization")
 def main(cfg: DictConfig):
-	bbr.utils.set_logging(cfg.loglevel)
+	arche.utils.set_logging(cfg.loglevel)
 
 	np.random.seed(cfg.simulation.seed)
 	torch.manual_seed(cfg.simulation.seed)
 	random.seed(cfg.simulation.seed)
 
-	env: MIMoToysEnv = bbr.utils.make_env(cfg)
+	env: MIMoToysEnv = arche.utils.make_env(cfg)
 
 	# -- Scripted Policy -- #
 
-	policy: ReflexivePolicy = bbr.utils.make_policy(cfg, env)
+	policy: ReflexivePolicy = arche.utils.make_policy(cfg, env)
 
 	# -- Pretrained Net -- #
 
@@ -286,5 +286,5 @@ def main(cfg: DictConfig):
 	
 
 if __name__ == "__main__":
-	bbr.utils.register_resolvers()
+	arche.utils.register_resolvers()
 	main()

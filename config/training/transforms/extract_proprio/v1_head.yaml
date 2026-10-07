@@ -1,5 +1,5 @@
 extract_head_transform:
-  _target_: babybotreprise.training.transforms.ExtractJointsTransform
+  _target_: arche.training.transforms.ExtractJointsTransform
   _convert_: partial
 
   in_keys:
