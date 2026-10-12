@@ -12,5 +12,6 @@ These are all scripts that either collect or evaluate data from trained or scrip
 
 `eef_tgt_scatter.py`: generates 3D scatterplots for the Toy, End Effector, and attention targets, centered around the agent, to empirically visualize their distribution.
 
-`trained_policy_action_collection.py`:
+`trained_policy_action_collection.py`: loads multiple trained policies, computes the hand-toy distance for both hands, stores the result in a dataframe. **Likely Legacy code**
+
 TODO: what's the difference between `trained_policy_action_collection.py` and `open_loop_policy_collection.py`?
