@@ -1,4 +1,4 @@
-# ARCHE: Architecture for Reflex-Canalized Holistic Exploration
+# PERLA: Primitive Eye-hand Representation Learning Architecture
 
 Repository to implement a Developmental Agent based on a humanoid robot.
 
