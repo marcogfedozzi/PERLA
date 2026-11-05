@@ -7,8 +7,8 @@ from mimoEnv.envs.custom import MIMoCustomEnv
 from mimoEnv import utils as me_utils
 import os
 
-import arche
-from arche.reflexes import GraspReflex
+import perla
+from perla.behaviors import GraspReflex
 
 from matplotlib import pyplot as plt
 
@@ -50,7 +50,7 @@ PLOT_STEP = None # 20
 
 def main():
 
-	MIMo_POSE = arche.control.params.body_poses.get_pose("supine")
+	MIMo_POSE = perla.control.params.body_poses.get_pose("supine")
 	print(SELFBODY_XML)
 	env: MIMoCustomEnv = gym.make("MIMoCustom-v0", model_path=SELFBODY_XML,
 				initial_qpos = MIMo_POSE.fixed_joint_posture,

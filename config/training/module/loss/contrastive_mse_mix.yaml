@@ -1,7 +1,0 @@
-defaults:
-  - l2@mse_loss
-  - simclr_loss@contrastive_loss
-
-_target_: arche.training.losses.WeightedLossSum
-
-weights: [0.9, 0.1]

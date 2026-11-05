@@ -32,9 +32,9 @@ from torchrl.data import TensorDictReplayBuffer, FlatStorageCheckpointer, TED2Fl
 from torchrl.collectors import SyncDataCollector
 from torchrl.envs import ExcludeTransform
 
-import arche
-from arche.actors import ReflexivePolicy
-from arche.envs import MIMoToysEnv
+import perla
+from perla.actors import ReflexivePolicy
+from perla.envs import MIMoToysEnv
 
 import tempfile
 import shutil
@@ -82,9 +82,9 @@ def retrying_rmtree(d):
 
 	return shutil.rmtree(d, ignore_errors=True)
 
-@hydra.main(version_base="1.3.2", config_path="../config/simulation", config_name="dataset_cnlzd")
+@hydra.main(version_base="1.3.2", config_path="../config/simulation", config_name="collect")
 def main(cfg: DictConfig):
-	arche.utils.set_logging(cfg.loglevel)
+	perla.utils.set_logging(cfg.loglevel)
 
 	np.random.seed(cfg.simulation.seed)
 	torch.manual_seed(cfg.simulation.seed)
@@ -92,11 +92,11 @@ def main(cfg: DictConfig):
 
 	# -- Environment -- #
 
-	env: MIMoToysEnv = arche.utils.make_env(cfg)
+	env: MIMoToysEnv = perla.utils.make_env(cfg)
 
 	# -- Policy -- #
 
-	policy: ReflexivePolicy = arche.utils.make_policy(cfg, env)
+	policy: ReflexivePolicy = perla.utils.make_policy(cfg, env)
 
 	# -- Preparation -- #
 
@@ -212,5 +212,5 @@ def main(cfg: DictConfig):
 
 
 if __name__ == "__main__":
-	arche.utils.register_resolvers()
+	perla.utils.register_resolvers()
 	main()

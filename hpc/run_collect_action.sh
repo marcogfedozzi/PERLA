@@ -1,6 +1,6 @@
 #!/bin/sh
 
-#SBATCH  --job-name=arche-collect-action
+#SBATCH  --job-name=perla-collect-action
 #SBATCH  --ntasks=1
 #SBATCH  --cpus-per-task=4
 #SBATCH  --mem=8G
@@ -8,8 +8,8 @@
 #SBATCH  --gres=gpu:1
 #SBATCH  --time=4:00:00
 
-WORKDIR=/work/$USER/arche
-FASTWORK=/fastwork/$USER/arche # highly volatile memory, data is copied there
+WORKDIR=/work/$USER/perla
+FASTWORK=/fastwork/$USER/perla # highly volatile memory, data is copied there
 DATADIR=/scratch # location of the data from *within* the container
 SEED=0
 cd $WORKDIR
@@ -47,7 +47,7 @@ parse_args() {
 
 parse_args "$@"
 
-apptainer exec -c --nv -H /home --bind $BIND  --env "MUJOCO_GL=$MUJOCO_GL,PYOPENGL_PLATFORM=$PYOPENGL_PLATFORM" arche-phase0-collect.sif python3 scripts/phase0_dataset_creation.py -m  \
+apptainer exec -c --nv -H /home --bind $BIND  --env "MUJOCO_GL=$MUJOCO_GL,PYOPENGL_PLATFORM=$PYOPENGL_PLATFORM" perla-phase0-collect.sif python3 scripts/phase0_dataset_creation.py -m  \
  hydra.sweeper.num_samples=100 hydra.sweeper.seed=$SEED \
  dataset.path=$DATADIR/${IS_SINGLE_TOY}toyreach_data_move_${SEED} \
  ${USE_SINGLE_TOY} \

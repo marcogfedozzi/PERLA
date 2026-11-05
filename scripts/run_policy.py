@@ -12,16 +12,16 @@ import torchrl
 
 import numpy as np
 
-import arche
-from arche.actors import ReflexivePolicy
-from arche.envs import MIMoToysEnv
+import perla
+from perla.actors import ReflexivePolicy
+from perla.envs import MIMoToysEnv
 import cv2 as cv
 from tensordict import TensorDict
 import os
-from arche.visualizers import EnvRenderer
-from arche.analysis import DataStoring
+from perla.visualizers import EnvRenderer
+from perla.analysis import DataStoring
 from typing import Dict
-from arche.training.utils import ObjectVisibleChecker
+from perla.training.utils import ObjectVisibleChecker
 
 H, W = 64, 64
 ANGLE_TH = 30
@@ -83,9 +83,9 @@ class ActionAnalyzer():
 
 
 
-@hydra.main(version_base="1.3.2", config_path="../config/simulation", config_name="dataset_cnlzd")
+@hydra.main(version_base="1.3.2", config_path="../config/simulation", config_name="collect")
 def main(cfg: DictConfig):
-	arche.utils.set_logging(cfg.loglevel)
+	perla.utils.set_logging(cfg.loglevel)
 
 	np.random.seed(cfg.simulation.seed)
 	torch.manual_seed(cfg.simulation.seed)
@@ -93,11 +93,11 @@ def main(cfg: DictConfig):
 
 	# -- Environment -- #
 
-	env: MIMoToysEnv = arche.utils.make_env(cfg)
+	env: MIMoToysEnv = perla.utils.make_env(cfg)
 
 	# -- Policy -- #
 
-	policy: ReflexivePolicy = arche.utils.make_policy(cfg, env)
+	policy: ReflexivePolicy = perla.utils.make_policy(cfg, env)
 
 	# -- Data Collection (optional) -- #
 
@@ -154,5 +154,5 @@ def main(cfg: DictConfig):
 	print("# ---------------- #")
 
 if __name__ == "__main__":
-	arche.utils.register_resolvers()
+	perla.utils.register_resolvers()
 	main()

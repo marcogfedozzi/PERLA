@@ -1,0 +1,23 @@
+defaults:
+  - _self_
+  - rand_sched: default
+  - attn_sched: default
+  - weights: mixed
+
+_target_: perla.control.target_scheduler.ComplexTargetScheduler
+_partial_: true # to be called with env and num_controllers
+
+env: null
+
+period: 0.1
+dist_args:
+  a: 3
+  b: 3
+
+fixed_tgt: null
+
+rand_sched: null
+
+attn_sched: null
+
+reference_body: upper_body # mimo_location

@@ -8,13 +8,13 @@ import cv2
 import hydra
 import omegaconf
 from omegaconf import DictConfig, OmegaConf
-from arche.utils import get_scene_name
-import arche
+from perla.utils import get_scene_name
+import perla
 import os
 import gc
 import re
 from tqdm import tqdm
-from arche.analysis import DataStoring
+from perla.analysis import DataStoring
 
 
 from hydra import compose, initialize
@@ -170,7 +170,7 @@ def main(cfg: DictConfig):
 
 	encoders = {
 			"CNN": (make_random_encoder(
-				arche.training.nets.VisionEncoder,
+				perla.training.nets.VisionEncoder,
 				
 				input_channels = 3,
 				embedding_size = EMBEDDING_SIZE,
@@ -180,7 +180,7 @@ def main(cfg: DictConfig):
 				normalization = None,
 				dropout = None,
 				conv_block = partial(
-					arche.training.nets.ResBlock,
+					perla.training.nets.ResBlock,
 					stride=2,
 					padding_mode="reflect",
 					activation_fn = torch.nn.GELU,
@@ -217,7 +217,7 @@ def main(cfg: DictConfig):
 
 			assert os.path.exists(scenepath), f"Directory {scenepath} does not exist"
 
-			extract_proprio_transform = arche.training.transforms.ExtractProprioTransform(
+			extract_proprio_transform = perla.training.transforms.ExtractProprioTransform(
 				in_keys=["observation"],
 				out_keys=["actuation","limits","qpos","torque","qvel"],
 				out_keys_lengths=[88, 47, 47, 63, 47]
@@ -244,5 +244,5 @@ def main(cfg: DictConfig):
 # Usage sketch
 # ------------------------------------------------------------------
 if __name__ == "__main__":
-	arche.utils.register_resolvers()
+	perla.utils.register_resolvers()
 	main()

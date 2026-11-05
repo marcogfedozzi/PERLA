@@ -1,0 +1,30 @@
+defaults:
+  - mimo_version: v1                    # use mitten hands
+  - ds_variants/move: default           # do not use temporary directories
+  - ds_variants/collection: frame_skip  # by default control every 10 simulation steps
+  - _self_
+
+overwrite: false # if another trajectory with these parameters exists (same name) ignore this run
+
+dataset: 
+  path: ${hydra:runtime.cwd}/data
+  use_tempdir: false
+
+buffer:
+  _target_: torchrl.data.ReplayBuffer
+
+  batch_size: 1
+
+  storage:
+    _target_: torchrl.data.LazyMemmapStorage
+    max_size: ${eval:"${simulation.n_steps} // ${simulation.skip}"}
+  
+  checkpointer:
+    _target_: torchrl.data.replay_buffers.checkpointers.FlatStorageCheckpointer
+
+collector:
+  _target_: torchrl.collectors.SyncDataCollector
+
+  frames_per_batch: 600
+  total_frames: ${simulation.n_steps}
+  max_frames_per_traj: ${simulation.n_steps}

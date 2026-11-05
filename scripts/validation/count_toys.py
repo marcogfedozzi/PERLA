@@ -4,7 +4,7 @@ Both canalized and agnostic datasets are checked.
 
 import torch
 import numpy as np
-import arche
+import perla
 import hydra
 from omegaconf import DictConfig, OmegaConf
 import omegaconf
@@ -12,11 +12,11 @@ import lightning as pl
 import os
 from collections import OrderedDict
 from tensordict import TensorDict
-from arche.training.utils import ObjectVisibleChecker
+from perla.training.utils import ObjectVisibleChecker
 from scipy import stats
 from collections import defaultdict
 
-from arche.utils import convert_key_tuple, convert_keylist_tuple
+from perla.utils import convert_key_tuple, convert_keylist_tuple
 
 def rates(rates_canalizing, rates_agnostic, target_name="Hand and Toy"):
 	# 1. Binarize the data: True if the hand appeared > 0 times in the trajectory
@@ -106,7 +106,7 @@ def analyze_visibility_means(rates_canalizing, rates_agnostic, target_name="Hand
 	print(f"Cohen's d       = {abs(effect_size):.2f} (0.2=Small, 0.5=Medium, 0.8=Large)")
 	print("=" * 40)
 
-@hydra.main(version_base="1.3.2", config_path=arche.utils.path_from_root("scripts/config"), config_name="count_toys")
+@hydra.main(version_base="1.3.2", config_path=perla.utils.path_from_root("scripts/config"), config_name="count_toys")
 def main(cfg: DictConfig):
 
 	use_test = True
@@ -123,7 +123,7 @@ def main(cfg: DictConfig):
 	d = defaultdict(dict)
 
 	# 1. Load the module
-	module_cfg = arche.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, cfg.run_id)
+	module_cfg = perla.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, cfg.run_id)
 	module_cfg = OmegaConf.create(module_cfg)
 
 	pl.seed_everything(module_cfg.seed)
@@ -133,8 +133,8 @@ def main(cfg: DictConfig):
 
 
 	if module_cfg.module.load_path is not None:
-		module_cfg.module.load_path = arche.utils.redirect_path(module_cfg.module.load_path)
-	module_cfg.datamodule.datapath = arche.utils.redirect_path(module_cfg.datamodule.datapath)
+		module_cfg.module.load_path = perla.utils.redirect_path(module_cfg.module.load_path)
+	module_cfg.datamodule.datapath = perla.utils.redirect_path(module_cfg.datamodule.datapath)
 
 	# --- Module --- #
 
@@ -145,7 +145,7 @@ def main(cfg: DictConfig):
 	module_cfg.module._target_ = module_cfg.module._target_.replace('Toy2DRegressor', 'Pos2DRegressor')
 
 	module: pl.LightningModule = hydra.utils.instantiate(module_cfg.module)
-	ckpt_path = arche.training.utils.find_checkpoint(os.path.join(cfg.load_path, cfg.run_id, "checkpoints"))
+	ckpt_path = perla.training.utils.find_checkpoint(os.path.join(cfg.load_path, cfg.run_id, "checkpoints"))
 
 	if cfg.pretrained:
 		sd = torch.load(ckpt_path, weights_only=False)
@@ -178,7 +178,7 @@ def main(cfg: DictConfig):
 			pass
 
 	trsf_dict = OmegaConf.create({name: module_cfg.transforms[name] for name in ordered_trsf_list})
-	transforms = arche.training.utils.instantiate_transforms(trsf_dict)
+	transforms = perla.training.utils.instantiate_transforms(trsf_dict)
 
 	module_cfg.datamodule.scene_params.seed 		= convert_key_tuple(module_cfg.datamodule.scene_params.seed)
 	module_cfg.datamodule.val_scene_params.seed 	= convert_key_tuple(module_cfg.datamodule.val_scene_params.seed)
@@ -335,6 +335,6 @@ def main(cfg: DictConfig):
 
 if __name__ == "__main__":
 
-	arche.utils.register_resolvers()
+	perla.utils.register_resolvers()
 
 	main()

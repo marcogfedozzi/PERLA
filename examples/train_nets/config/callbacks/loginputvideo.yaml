@@ -1,0 +1,8 @@
+log_generated_video_callback:
+  _target_: perla.training.callbacks.LogGeneratedVideoCallback
+  every_n_epochs: 25
+  unwrap_images: ${target_eyes_logpolar}
+
+  log_input: true
+  log_target: ${module.use_target}
+  log_output: false

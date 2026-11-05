@@ -1,6 +1,6 @@
 #!/bin/sh
 
-#SBATCH  --job-name=arche-training
+#SBATCH  --job-name=perla-training
 #SBATCH  --nodes=1
 #SBATCH  --gres=gpu:4
 #SBATCH  --ntasks-per-node=4
@@ -8,8 +8,8 @@
 #SBATCH  --time=4:00:00
 #SBATCH  --mem=20G
 
-WORKDIR=/work/$USER/arche
-FASTWORK=/fastwork/$USER/arche # highly volatile memory, data is copied there
+WORKDIR=/work/$USER/perla
+FASTWORK=/fastwork/$USER/perla # highly volatile memory, data is copied there
 DATADIR=/scratch/data # location of the data from *within* the container
 
 mkdir -p $SLURM_SCRATCHDIR/tmpdata
@@ -58,7 +58,7 @@ BIND="$WORKDIR/:/home,$FASTWORK/data:$DATADIR,$SLURM_SCRATCHDIR/tmpdata:/tmp,$SL
 cd $WORKDIR
 module load apptainer-1.4.1 # the "new singularity"
 
-srun apptainer exec  -c --nv -H /home --bind $BIND arche-phase0-train.sif \
+srun apptainer exec  -c --nv -H /home --bind $BIND perla-phase0-train.sif \
  python /home/scripts/train.py \
  +hpc=default \
  trainer.num_nodes=1 trainer.devices=4 \

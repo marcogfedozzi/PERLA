@@ -20,13 +20,13 @@ from tensordict import TensorDict
 
 import torchrl
 
-import arche
-from arche.actors import ReflexivePolicy
+import perla
+from perla.actors import ReflexivePolicy
 
-from arche.envs import MIMoToysEnv
+from perla.envs import MIMoToysEnv
 from collections.abc import Mapping
-from arche.training.utils import ObjectVisibleChecker
-from arche.visualizers import EnvRenderer
+from perla.training.utils import ObjectVisibleChecker
+from perla.visualizers import EnvRenderer
 
 from functools import partial
 
@@ -57,7 +57,7 @@ def main(cfg: DictConfig):
 		with open_dict(scene_cfg):
 			nested_update(scene_cfg, cfg.scene_overwrite)
 
-	arche.utils.set_logging(scene_cfg.loglevel)
+	perla.utils.set_logging(scene_cfg.loglevel)
 
 	np.random.seed(scene_cfg.simulation.seed)
 	torch.manual_seed(scene_cfg.simulation.seed)
@@ -72,13 +72,13 @@ def main(cfg: DictConfig):
 				img_h = IMG_H, img_w = IMG_W
 			)
 
-	env: MIMoToysEnv = arche.utils.make_env(scene_cfg)
+	env: MIMoToysEnv = perla.utils.make_env(scene_cfg)
 	logging.info("Env created")
 	#return
 
 	# -- Policy -- #
 
-	policy: ReflexivePolicy = arche.utils.make_policy(scene_cfg, env)
+	policy: ReflexivePolicy = perla.utils.make_policy(scene_cfg, env)
 	logging.info("Policy created")
 
 	# -- Init Env -- #
@@ -184,6 +184,6 @@ def main(cfg: DictConfig):
 				break
 			
 if __name__ == "__main__":
-	arche.utils.register_resolvers()
+	perla.utils.register_resolvers()
 
 	main()

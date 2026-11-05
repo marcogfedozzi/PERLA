@@ -7,10 +7,10 @@ to compute the angle distance.
 The data for the list of trajectories is stored in a dataframe and saved on disk for later retrieval and analysis.
 """
 
-import arche
-from arche.utils import get_scene_name
-from arche.analysis import DataStoring
-from arche.training.utils import ObjectVisibleChecker
+import perla
+from perla.utils import get_scene_name
+from perla.analysis import DataStoring
+from perla.training.utils import ObjectVisibleChecker
 
 import hydra
 from hydra import compose, initialize
@@ -134,5 +134,5 @@ def main(cfg: DictConfig):
 	logging.info("Collected all trajectories")
 
 if __name__ == "__main__":
-	arche.utils.register_resolvers()
+	perla.utils.register_resolvers()
 	main()

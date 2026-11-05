@@ -3,9 +3,9 @@ from scipy import stats
 import pandas as pd
 from collections import defaultdict
 import matplotlib.pyplot as plt
-import arche
+import perla
 
-TRAJECTORY_DIR = arche.utils.path_from_root("trajectories/")
+TRAJECTORY_DIR = perla.utils.path_from_root("trajectories/")
 
 #JEPA_IDs = [
 #    "17c52c1d",

@@ -1,6 +1,6 @@
 """Plots the images collected in a trajectory, given the path to its storage."""
 
-import arche
+import perla
 
 import torch
 import os
@@ -18,7 +18,7 @@ import hydra
 import tqdm
 
 from functools import partial
-from arche.utils import get_scene_name
+from perla.utils import get_scene_name
 from omegaconf import DictConfig
 import logging
 
@@ -157,5 +157,5 @@ def main(cfg: DictConfig):
 			logging.warning(f"Failed to remote temporary directory at {tmp_scenepath}: {e}")
 
 if __name__ == "__main__":
-	arche.utils.register_resolvers()
+	perla.utils.register_resolvers()
 	main()

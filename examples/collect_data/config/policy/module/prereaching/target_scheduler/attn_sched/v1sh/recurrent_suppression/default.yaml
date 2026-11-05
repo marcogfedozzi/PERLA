@@ -1,0 +1,11 @@
+_target_: perla.vision.filters.RecurrentSuppressionFilter
+_partial_: true
+
+params:
+  _target_: perla.vision.types.DoGParams
+  kernel_size: 31 # 21 #7
+  inner_sigma: 7 #11 #3
+  outer_sigma: 17 #3 #1
+
+
+_convert_: all

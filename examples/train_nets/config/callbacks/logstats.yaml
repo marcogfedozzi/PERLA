@@ -1,0 +1,2 @@
+log_pacmap_callback:
+  _target_: perla.training.callbacks.LogStatsCallback

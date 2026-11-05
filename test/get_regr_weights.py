@@ -3,7 +3,7 @@
 Useful to do noralize or weight a regression training.
 """
 
-import arche
+import perla
 
 import torch
 import os
@@ -15,7 +15,7 @@ import hydra
 import tqdm
 
 from functools import partial
-from arche.utils import get_scene_name
+from perla.utils import get_scene_name
 from omegaconf import DictConfig
 import logging
 import gc
@@ -173,5 +173,5 @@ def main(cfg: DictConfig):
 
 
 if __name__ == "__main__":
-	arche.utils.register_resolvers()
+	perla.utils.register_resolvers()
 	main()

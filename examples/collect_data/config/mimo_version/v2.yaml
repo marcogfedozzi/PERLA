@@ -1,0 +1,12 @@
+defaults:
+  - _self_
+  - /policy/module/grasping/left_hand/close_pose: v2
+  - /policy/module/grasping/left_hand/open_pose:  v2
+  - /policy/module/grasping/left_hand/rest_pose:  v2
+  - /policy/module/grasping/right_hand/close_pose: v2
+  - /policy/module/grasping/right_hand/open_pose:  v2
+  - /policy/module/grasping/right_hand/rest_pose:  v2
+  - /env/env/touch_params: v2
+env:
+  env:
+    MIMo_version: v2

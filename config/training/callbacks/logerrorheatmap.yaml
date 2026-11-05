@@ -1,2 +1,0 @@
-log_errorheatmap_callback:
-  _target_: arche.training.callbacks.LogErrorHeatmap

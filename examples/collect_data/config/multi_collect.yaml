@@ -1,0 +1,39 @@
+# This config can be used to collect number of randomized trajectories using the custom Hydra sweeper `random` (`src/hydra_plugins/random_sweeper.py`)
+
+defaults:
+  - collect_lpc
+  - _self_
+  - override hydra/sweeper: random
+
+
+simulation:
+  frame_skip: 10
+  n_steps: 2048
+
+collector:
+  frames_per_batch: 128
+
+
+dataset: 
+  path: ${hydra:runtime.cwd}/data
+
+# The sweeper works like a default sweeper, but samples a subset of all the possible permutation of the parameters defined here.
+# num_samples: how many instances of the collection to actually run
+# seed: seeding the random sampler of permutations
+hydra:
+  sweeper:
+    num_samples: 2
+    seed: 42
+    params:
+      simulation.seed: range(0,100)
+      policy.module.prereaching.target_scheduler.period: 0.1,0.5,1.0
+      policy.module.prereaching.handedness: left,right,both
+      env/env/init_pose: supine,sitting
+      policy/module/prereaching/target_scheduler/weights: attn,rand_multi
+      policy/module/prereaching/noise_params: consistent,default,spike
+      policy/module/prereaching/field_params: weak,strong
+      policy/module/prereaching/joint_ctrl_params: default,weak
+      env/env/toy_controller/toys_path: moving_head,moving_eye
+  launcher:
+    n_jobs: 1
+    max_nbytes: 1M

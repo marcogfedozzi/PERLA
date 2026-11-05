@@ -1,0 +1,2 @@
+_target_: perla.training.losses.WrappedMSELoss
+batch_size: ${datamodule.batch_size}

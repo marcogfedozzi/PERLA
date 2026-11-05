@@ -1,0 +1,53 @@
+defaults:
+  - optimizer: adam
+  - lr_scheduler: none
+  - projector@heads.toy_head.module: linear
+  - loss: wrapped_mse
+  - _self_
+
+_target_: perla.training.regressor.LitMaskedMultimodalRegressor
+#_target_: perla.training.regressor.LitMultimodalRegressor
+_convert_: partial
+
+run_id: null
+entity_name: marco-fedozzi
+embedding_key: 
+  - ${tuple:embedding,hvq}
+  - ${tuple:embedding,hpq}
+
+embedding_sizes: [64, 32]
+modality_dropout: [0.1, 0.3] # do not overrely on proprioception
+# hpq <- 0 simulates observation without execution 
+# Note: when vision is zero-ed (hvq <- 0) the only information on the toy position
+# comes from proprioception, correct if vergence is correctly executed
+
+normalize_target: false
+target_loc:   null 
+target_scale: null 
+
+dominant_eye: left
+train_backbone: false
+
+# Mask: consider the loss valid only when the toy (and/or hand ) is visible
+# Note: hand does not necessarily need to be visible, as ppc information
+# can be used in combination with the toy pos.
+# Ideally the network should further mask to only consider visible hands 
+# when the proprioception is set to 0 (as otherwise there is no way of
+# knowing the hand location).
+# This is ignored for now for the sake of simplicity and modularity
+mask_keys:
+  - ${tuple:toy,xpos}
+  #- ${tuple:"eef","left_hand","xpos"}
+
+heads:
+  toy_head:
+    _target_: tensordict.nn.TensorDictModule
+    in_keys:
+     - ${tuple:embedding,hq}
+    out_keys: 
+      - ${tuple:output,distance,toy}
+    module:
+      in_features: null
+      out_features: 3
+
+

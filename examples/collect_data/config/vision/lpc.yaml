@@ -1,0 +1,30 @@
+eye_ver:  _lp
+
+map:           lpc
+resolution:    highres
+dominant_map:  logpolar
+class:         ${cls:mimoVision.vision.LogPolarNCartesianVision}
+
+params:
+  eye_left_lp:
+    is_logpolar: true
+    
+    width:  256
+    height: 256
+    maxRadius: 128
+    logFraction: 1
+
+  eye_right_lp: ${oc.select:.eye_left_lp}
+
+  eye_left:
+    width:  256
+    height: 256
+    
+  eye_right: ${oc.select:.eye_left}
+
+periphery_mask:
+  _target_: perla.vision.filters.LogPolarPeripheryMask
+  _partial_: true
+
+  inner_radius: 0.4
+  outer_radius: 0.6

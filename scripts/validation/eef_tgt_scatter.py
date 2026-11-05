@@ -2,7 +2,7 @@
 and Toys for multiple trajectories.
 """
 
-import arche
+import perla
 
 import torch
 import os
@@ -20,7 +20,7 @@ from itertools import cycle
 
 from torchrl.data import ReplayBuffer, SamplerWithoutReplacement
 
-from arche.utils import get_scene_name
+from perla.utils import get_scene_name
 
 from matplotlib.lines import Line2D
 from matplotlib.axes import Axes
@@ -95,7 +95,7 @@ def read_points(scene_name: str, pos_type: str, is_world_coords: bool = False, t
 		points = np.zeros((num_points, 3), dtype=np.float32)
 
 	if is_world_coords:
-		env = arche.utils.make_env(cfg)
+		env = perla.utils.make_env(cfg)
 		env.rollout(100) # stabilize the sim
 
 	for i, batch in enumerate(buffer):
@@ -190,7 +190,7 @@ def plot_points(ax: Axes, read_func, scene_params: Dict, start=0, step=1, datadi
 					pbar2.update()
 			pbar.update()
 
-@hydra.main(version_base="1.3.2", config_path=arche.utils.path_from_root("scripts/config"), config_name="scatter")
+@hydra.main(version_base="1.3.2", config_path=perla.utils.path_from_root("scripts/config"), config_name="scatter")
 def main(cfg: DictConfig):
 
 	logging.warning(cfg.video.save)
@@ -294,7 +294,7 @@ def main(cfg: DictConfig):
 	#plt.show()
 
 if __name__ == "__main__":
-	arche.utils.register_resolvers()
+	perla.utils.register_resolvers()
 
  
 	main()

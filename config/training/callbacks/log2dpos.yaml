@@ -1,8 +1,0 @@
-log_regressed_2dpos_callback:
-  _target_: arche.training.callbacks.LogRegressed2DPosCallback
-  _convert_: partial 
-  every_n_epochs: 25
-  nrows: 5
-  ncols: 5
-  in_key_pos2d: ${tuple:"input", "toy", "pos2d"}
-  in_key_plot:  ${tuple:"input", "eye_left"}

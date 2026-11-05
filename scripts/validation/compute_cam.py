@@ -21,8 +21,8 @@ from omegaconf import DictConfig, OmegaConf
 import omegaconf
 import lightning as pl
 
-import arche
-from arche.training.utils import ObjectVisibleChecker, clean_transform_list, convert_key_tuple
+import perla
+from perla.training.utils import ObjectVisibleChecker, clean_transform_list, convert_key_tuple
 
 # =========================================================================
 # CONFIGURATION
@@ -113,7 +113,7 @@ def get_attention_density(cam_heatmap: np.ndarray, target_x: int, target_y: int,
 # MAIN DATA EXTRACTION LOOP
 # =========================================================================
 
-@hydra.main(version_base="1.3.2", config_path=arche.utils.path_from_root("scripts/config"), config_name="cam")
+@hydra.main(version_base="1.3.2", config_path=perla.utils.path_from_root("scripts/config"), config_name="cam")
 def main(cfg: DictConfig):
 	
 	all_results =[] # List of dictionaries to become our Pandas DataFrame
@@ -122,7 +122,7 @@ def main(cfg: DictConfig):
 
 	example_run = RUN_DICT["Untrained_Baseline"][0]
 	logging.info(f"Loading datamodule from first run_id: {example_run}")
-	base_cfg = arche.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, example_run)
+	base_cfg = perla.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, example_run)
 	base_cfg = OmegaConf.create(base_cfg)
 
 	pl.seed_everything(base_cfg.seed)
@@ -154,7 +154,7 @@ def main(cfg: DictConfig):
 	"""
 
 	trsf_dict = OmegaConf.create({name: clean_trsf_dict[name] for name in ordered_trsf_list})
-	transforms = arche.training.utils.instantiate_transforms(trsf_dict)
+	transforms = perla.training.utils.instantiate_transforms(trsf_dict)
 
 	base_cfg.datamodule.scene_params.seed 		= convert_key_tuple(base_cfg.datamodule.scene_params.seed)
 	# CHECK
@@ -187,15 +187,15 @@ def main(cfg: DictConfig):
 			dl = datamodule.test_dataloader()
 			
 			# 1. Load configuration and model
-			module_cfg = arche.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, run_id)
+			module_cfg = perla.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, run_id)
 			module_cfg = OmegaConf.create(module_cfg)
 			pl.seed_everything(module_cfg.seed)
 
 			# --- Module CFG patch --- #
 
 			if module_cfg.module.load_path is not None:
-				module_cfg.module.load_path = arche.utils.redirect_path(module_cfg.module.load_path)
-			module_cfg.datamodule.datapath = arche.utils.redirect_path(module_cfg.datamodule.datapath)
+				module_cfg.module.load_path = perla.utils.redirect_path(module_cfg.module.load_path)
+			module_cfg.datamodule.datapath = perla.utils.redirect_path(module_cfg.datamodule.datapath)
 
 			# --- Module --- #
 
@@ -208,7 +208,7 @@ def main(cfg: DictConfig):
 			
 			# Init Model
 			module: pl.LightningModule = hydra.utils.instantiate(module_cfg.module)
-			ckpt_path = arche.training.utils.find_checkpoint(os.path.join(cfg.load_path, run_id, "checkpoints"))
+			ckpt_path = perla.training.utils.find_checkpoint(os.path.join(cfg.load_path, run_id, "checkpoints"))
 			
 			#if "Random_Init" not in run_type: # Only load weights if it's not the DIP random baseline
 			
@@ -368,5 +368,5 @@ def main(cfg: DictConfig):
 	logging.info(f"Successfully extracted {len(df)} frames and saved to {OUTPUT_CSV}!")
 
 if __name__ == "__main__":
-	arche.utils.register_resolvers()
+	perla.utils.register_resolvers()
 	main()

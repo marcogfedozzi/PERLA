@@ -19,10 +19,10 @@ import hydra
 from omegaconf import DictConfig, OmegaConf
 import lightning as pl
 
-import arche
-from arche.training.utils import ObjectVisibleChecker
+import perla
+from perla.training.utils import ObjectVisibleChecker
 
-from arche.utils import convert_key_tuple, convert_keylist_tuple, convert_all_keys_tuple
+from perla.utils import convert_key_tuple, convert_keylist_tuple, convert_all_keys_tuple
 
 DATA_SEED = 42
 
@@ -49,7 +49,7 @@ W = 64
 H = 64
 
 
-@hydra.main(version_base="1.3.2", config_path=arche.utils.path_from_root("scripts/config"), config_name="action_reach")
+@hydra.main(version_base="1.3.2", config_path=perla.utils.path_from_root("scripts/config"), config_name="action_reach")
 def main(cfg: DictConfig):
 	
 	all_results =[] # List of dictionaries to become our Pandas DataFrame
@@ -60,7 +60,7 @@ def main(cfg: DictConfig):
 	#example_run = RUN_DICT["UB_linear"][0]
 	example_run = next(iter(RUN_DICT.values()))[0]
 	logging.info(f"Loading datamodule from first run_id: {example_run}")
-	base_cfg = arche.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, example_run)
+	base_cfg = perla.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, example_run)
 	base_cfg = OmegaConf.create(base_cfg)
 
 	pl.seed_everything(base_cfg.seed)
@@ -86,7 +86,7 @@ def main(cfg: DictConfig):
 		"select_transform",
 	]
 
-	datamodule = arche.training.utils.reinstantiate_datamodule(
+	datamodule = perla.training.utils.reinstantiate_datamodule(
 		base_cfg, ordered_trsf_list, test_seeds=TRAJ_SEEDS,
 		test_size=TEST_SIZE, batch_size=BATCH_SIZE, seed=DATA_SEED
 	)
@@ -98,15 +98,15 @@ def main(cfg: DictConfig):
 			dl = datamodule.test_dataloader()
 			
 			# 1. Load configuration and model
-			module_cfg = arche.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, run_id)
+			module_cfg = perla.training.utils.get_wandb_config(cfg.project_name, cfg.entity_name, run_id)
 			module_cfg = OmegaConf.create(module_cfg)
 			#pl.seed_everything(module_cfg.seed)
 
 			# --- Module CFG patch --- #
 
 			if module_cfg.module.load_path is not None:
-				module_cfg.module.load_path = arche.utils.redirect_path(module_cfg.module.load_path)
-			module_cfg.datamodule.datapath = arche.utils.redirect_path(module_cfg.datamodule.datapath)
+				module_cfg.module.load_path = perla.utils.redirect_path(module_cfg.module.load_path)
+			module_cfg.datamodule.datapath = perla.utils.redirect_path(module_cfg.datamodule.datapath)
 
 			# --- Module --- #
 
@@ -114,7 +114,7 @@ def main(cfg: DictConfig):
 			
 			# Init Model
 			module: pl.LightningModule = hydra.utils.instantiate(module_cfg.module)
-			ckpt_path = arche.training.utils.find_checkpoint(os.path.join(cfg.load_path, run_id, "checkpoints"))
+			ckpt_path = perla.training.utils.find_checkpoint(os.path.join(cfg.load_path, run_id, "checkpoints"))
 			
 			#if "UB" not in run_type: # Only load weights if it's not the DIP random baseline
 			sd = torch.load(ckpt_path, weights_only=False)
@@ -205,5 +205,5 @@ def main(cfg: DictConfig):
 	logging.info(f"Successfully extracted {len(df)} frames and saved to {OUTPUT_CSV}!")
 
 if __name__ == "__main__":
-	arche.utils.register_resolvers()
+	perla.utils.register_resolvers()
 	main()

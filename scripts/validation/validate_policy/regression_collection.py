@@ -14,11 +14,11 @@ from tensordict import TensorDict, NestedKey
 from tensordict.nn import TensorDictModule
 from typing import Dict
 
-import arche
-from arche.utils import get_scene_name
+import perla
+from perla.utils import get_scene_name
 
-from arche.analysis import DataStoring
-from arche.training.utils import ObjectVisibleChecker, get_trained_module
+from perla.analysis import DataStoring
+from perla.training.utils import ObjectVisibleChecker, get_trained_module
 
 import hydra
 from hydra import compose, initialize
@@ -260,7 +260,7 @@ def main(cfg: DictConfig):
 			collClass = DistanceStorage
 
 		# Would be nice to use Hydra instantiate, but would need to add
-		# all the collectors to the arche env, polluting it
+		# all the collectors to the perla env, polluting it
 		data_extractor = collClass(
 			run_id=cfg.module.run_id,
 			vis_checker=vis_checker,
@@ -315,5 +315,5 @@ def main(cfg: DictConfig):
 	
 
 if __name__ == "__main__":
-	arche.utils.register_resolvers()
+	perla.utils.register_resolvers()
 	main()

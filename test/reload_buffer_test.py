@@ -34,9 +34,9 @@ from torchrl.data import TensorDictReplayBuffer, H5StorageCheckpointer, FlatStor
 from torchrl.collectors import SyncDataCollector
 from torchrl.envs import ExcludeTransform
 
-import arche
-from arche.actors import ReflexivePolicy
-from arche.envs import MIMoToysEnv
+import perla
+from perla.actors import ReflexivePolicy
+from perla.envs import MIMoToysEnv
 
 import tempfile
 import shutil
@@ -220,9 +220,9 @@ class TestCheckpointer(FlatStorageCheckpointer):
 		print("]]]]]]]]]]]]]]]]]]]][[[[[[[[[[[[]]]]]]]]]]]]")
 
 
-@hydra.main(version_base="1.3.2", config_path="../config/simulation", config_name="dataset_cnlzd")
+@hydra.main(version_base="1.3.2", config_path="../config/simulation", config_name="collect")
 def main(cfg: DictConfig):
-	arche.utils.set_logging(cfg.loglevel)
+	perla.utils.set_logging(cfg.loglevel)
 
 	np.random.seed(cfg.simulation.seed)
 	torch.manual_seed(cfg.simulation.seed)
@@ -257,5 +257,5 @@ def main(cfg: DictConfig):
 	print("# ---------------- #")
 
 if __name__ == "__main__":
-	arche.utils.register_resolvers()
+	perla.utils.register_resolvers()
 	main()

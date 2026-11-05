@@ -1,0 +1,14 @@
+extract_proprio_transform:
+  _target_: perla.training.transforms.ExtractProprioTransform
+
+  in_keys:
+    - observation
+
+  out_keys:
+    - actuation
+    - limits
+    - qpos
+    - torque
+    - qvel # velocity
+
+  out_keys_lengths: [88, 47, 47, 63, 47]

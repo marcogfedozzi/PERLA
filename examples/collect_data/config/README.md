@@ -1,0 +1,90 @@
+# The Configs
+
+This directory contains the list of config files used to collect trajetories by running the simulator.
+While some parameters might be commented in some of the "comprehensive" files present in the root of this directory, many are instead defined in the lower level in which they appear or, symmetrically, in the code they are presented. 
+Most of the lower level configs are description of particular instantiations of a class. In this case the class they refer to is indicated as the `_target_` entry in their config, and all other entries are the values of the parameters of the object. 
+
+# Root Files
+
+These are the files used to collect one (or more) trajectory. These all present premade combination of parameters for convenience, but their default values can be modified entirely, either directly on the file (recommended for long-lasting change) or on the command line (recommended for one-off variations).
+
+- `default.yaml`: is the base file from which all others depend. Defines basic parameters such as the **Buffer** and **Collector**
+- `collect.yaml`: defines all the parameters of a single collection run, concerning both the **Environment** and the **Policy** 
+- `collect_cartesian.yaml`: specifies that the images should be represented in **Cartesian** space
+- `collect_lpc.yaml`: specifies that the images should be represented in both **Cartesian** and **Logpolar** space
+- `collect_rand.yaml`: uses a random actor instead of the coordinated one
+- `collect_oracle.yaml`: used to collect trajectories in which the target scheduler is not sampling points but simply returns the position of the moving toy. Used for the **Oracle** movement policy.
+- `multi_collect.yaml`: uses a custom Hydra sweeper plugin to run multiple successive instances of randomized environments, sampled from the full parameter space defined in the config. 
+- `multi_collect_probe.yaml`: as `multi_collect.yaml` but using the `collect_oracle` as a base, and with a different toy path. Used to collect the dataset on which to train the linear probes.
+
+## Config Instances
+
+These files, in the lower layer of the config tree, represent classes to instantiate (see `hydra.utils.instantiate` in the python scripts).
+We will here "expand" the config of one such case to understand how it works.
+Almost in every case, these will have both a `_target_: ...` entry specifying which class they instantiate, and a `_partial_: true` entry indicating that they are not fully instantiated yet, and will need more parameters to be passed in the code in order to complete their init.
+
+Let's choose the config for the eye-hand behavior [coordinated](policy/module/coordinated.yaml). We will skip some of the definitions, discussing just enough to get the idea.
+
+```yaml
+defaults:
+  - _self_
+  - prereaching: default
+  - grasping: default
+
+_target_: perla.actors.coordinated_actor.ReflexivePolicy
+
+env: null # add at init time
+prereaching:  null
+grasping:     null
+reference_body: mimo_location
+
+grasping:
+	left_hand: 
+		close_pose:
+			robot_left_fingers: ${deg2rad:-160}
+	...
+
+prereaching:
+	target_scheduler:
+		_target_: perla.control.target_scheduler.ComplexTargetScheduler # this is itself describing another object, in this case a `ComplexTargetScheduler`
+		weights: [0.8, 0.05, 0.1, 0.05, 0] # sample from attn_sched with 80% chance, from rand with 5% chance, from rand_multi with 10% chance, from visattn_randhands with 5%, from fixed with 0%
+		period: 0.1 # the mean interval between two samples will be of 0.1 seconds
+		dist_args: # the paramerers of the Beta distribution centered in `period` and with support `2*period`
+			a: 3
+			b: 3
+		reference_body: upper_body # which of the bodies making up MIMo to use as a reference for relative localization of points in space
+
+		attn_sched:
+			_target_: perla.control.target_scheduler.AttentionTargetScheduler # the `ComplexTargetScheduler` contains also an `AttentionTargetScheduler` within itself
+			
+			dominant_eye: eye_${simulation.dominant_eye}${vision.eye_ver} # which eye is the dominant one ("left", "right") and is it logpolar or cartesian ("_lp", ""). Here this value depend in part on the `dominant_eye` defined in the `simulation` top-level group, and in part frmo the `eye_ver` defined in the `vision` top-level group
+			min_distance: 0.1 # minimum distance from the eye to clip the depth of the detected point
+			max_distance: 1.0 # maximum ""
+			window_persist: true # whether to empty the queue of past sampled points when a sampled is returned
+			window_len: 7	# the length of the queue of sampled points
+			default_target: [0.2, 0.0, 0.1] # fixed target relative to `reference_body` if no visual target is recorded
+			update_v1sh_every_n_steps: 1 # how many control steps should pass before updating the previous image in the V1SH (see later)
+			v1sh:
+				_target_: perla.vision.V1SH # once again, this defines an instance of the `V1SH` class
+				padding_mode: null # no padding defined here
+				downsample_iterations: 4	# how many times to downsample the image, each time halving its size before applying the filters
+				device: cuda # use cuda acceleration
+				dtype: ${type:torch.float32} # the data type of the filters and image
+
+				periphery_mask: ${vision.periphery_mask} # the shape of the mask covering the periphery of the image, based on the `vision` top-level group.
+
+				# Below are the definition for the various filters used by V1SH
+				chroma:
+					_target_: perla.vision.filters.ChromaFilter # class `ChromaFilter`
+					_partial_: true # will need to be fully instantiated in the code
+
+					weight: 1.0 # relative weight
+					params: 
+						_target_: perla.vision.types.DoGParams # a Difference of Gaussian filter
+						kernel_size: 15	# overall size of 15 pixels
+						inner_sigma: 1 # the inner Gaussians has a sima of 1 pixel
+						outer_sigma: 5 # "" outer "" of 5 pixels
+				...
+```
+
+The chain of definition and dependencies runs quite deep, but since it follows exactly the source code, knowing that it is easy to understand what to modify and how.

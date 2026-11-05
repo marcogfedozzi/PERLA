@@ -6,8 +6,8 @@ import torch
 import lightning.pytorch as pl
 from lightning.pytorch.loggers import WandbLogger
 
-import arche
-from arche.training.autoencoder import _LitAutoencoder
+import perla
+from perla.training.autoencoder import _LitAutoencoder
 
 import hydra
 from omegaconf import DictConfig
@@ -17,11 +17,11 @@ import numpy as np
 
 @hydra.main(version_base="1.3.2", config_path="../config/training", config_name="default")
 def main(cfg: DictConfig):
-	arche.utils.set_logging(cfg.loglevel)
+	perla.utils.set_logging(cfg.loglevel)
 	
 	pl.seed_everything(cfg.seed)
 
-	transforms  = arche.training.utils.instantiate_transforms(cfg.transforms)
+	transforms  = perla.training.utils.instantiate_transforms(cfg.transforms)
 
 	datamodule: pl.LightningDataModule  = hydra.utils.instantiate(cfg.datamodule, transforms=transforms, 
 															   shuffle_scenes=False, randomize_batch_order=False)
@@ -205,6 +205,6 @@ def main(cfg: DictConfig):
 
 if __name__ == "__main__":
 
-	arche.utils.register_resolvers()
+	perla.utils.register_resolvers()
 
 	main()

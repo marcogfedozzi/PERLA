@@ -1,0 +1,5 @@
+defaults:
+  - monocular
+  - _self_
+
+_target_: perla.training.autoencoder.LitBinocularAutoencoder

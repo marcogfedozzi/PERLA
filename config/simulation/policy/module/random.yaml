@@ -1,5 +1,0 @@
-_target_: arche.actors.random_actor.RandomActor
-
-max_ctrl: 0.2
-
-env: null

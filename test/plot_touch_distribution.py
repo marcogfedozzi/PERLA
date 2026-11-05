@@ -3,7 +3,7 @@ import hydra.core.global_hydra
 import hydra.errors
 from mimoEnv.envs.custom import MIMoCustomEnv
 
-import arche
+import perla
 
 import torch
 import os
@@ -24,9 +24,9 @@ import mimoEnv.utils as me_utils
 
 from typing import List, Tuple
 import re
-from arche.utils import get_scene_name
+from perla.utils import get_scene_name
 
-from arche.utils import get_scene_name
+from perla.utils import get_scene_name
 import logging
 from tqdm import tqdm
 from dataclasses import dataclass
@@ -122,7 +122,7 @@ def get_env(scene_params: SceneParams) -> MIMoCustomEnv:
 
 	cfg, scene_path = get_cfg(scene_name)
 
-	env: arche.envs.MIMoToysEnv = arche.utils.make_env(cfg)
+	env: perla.envs.MIMoToysEnv = perla.utils.make_env(cfg)
 
 	return env
 
@@ -263,7 +263,7 @@ def main():
 
 
 if __name__ == "__main__":
-	from arche.utils import register_resolvers
+	from perla.utils import register_resolvers
 
 	register_resolvers()
 	main()

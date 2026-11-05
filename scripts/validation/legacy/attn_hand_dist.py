@@ -6,7 +6,7 @@ import hydra.core.global_hydra
 import hydra.errors
 from mimoEnv.envs.custom import MIMoCustomEnv
 
-import arche
+import perla
 
 import torch
 import os
@@ -28,7 +28,7 @@ import mimoEnv.utils as me_utils
 from typing import List, Tuple, Dict
 import re
 
-from arche.utils import get_scene_name
+from perla.utils import get_scene_name
 from matplotlib.axes import Axes
 from matplotlib.lines import Line2D
 
@@ -61,7 +61,7 @@ def read_dist(scene_name: str):
 
 
 	#if is_world_coords:
-	env = arche.utils.make_env(cfg)
+	env = perla.utils.make_env(cfg)
 	env.rollout(100) # stabilize the sim
 
 	batch_size = 10
@@ -171,7 +171,7 @@ def plot_dist(t_axes: Dict[str, Axes], d_axes: Dict[str, Axes], scene_params: Di
 			d_axes[k].hist(v.flatten(), bins=10, density=True, alpha=0.5)
 
 	
-@hydra.main(version_base="1.3.2", config_path=arche.utils.path_from_root("config/simulation"), config_name="attn_hand_dist")
+@hydra.main(version_base="1.3.2", config_path=perla.utils.path_from_root("config/simulation"), config_name="attn_hand_dist")
 def main(cfg: DictConfig):
 
 	fig, axes = plt.subplots(2,2)
@@ -218,5 +218,5 @@ def main(cfg: DictConfig):
 	plt.close(fig)
 
 if __name__ == "__main__":
-	arche.utils.register_resolvers()
+	perla.utils.register_resolvers()
 	main()

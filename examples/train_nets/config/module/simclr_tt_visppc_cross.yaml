@@ -1,0 +1,79 @@
+defaults:
+  - vis_encoder: resnet
+  - ppc_encoder: medium
+  - optimizer: adam
+  - optimizer@projector_optimizer:  adam
+  - projector@vis_projector:        small
+  - projector@multi2vis_projector:  medium
+  - projector@ppc_projector:        small
+  - projector@multi2ppc_projector:  medium
+  - projector@multi_projector:      small
+  - lr_scheduler: none
+  - loss@loss.vis:        simclr_loss
+  - loss@loss.ppc:        simclr_loss
+  - loss@loss.multi_vis:  simclr_loss
+  - loss@loss.multi_ppc:  simclr_loss
+  - _self_
+
+_target_: perla.training.simclr_tt.LitVisPPC_Cross_SimCLR_TT
+
+dominant_eye: left
+ppc_key: qpos # actuation, limits, qpos, torque, velocity
+
+detach_k_net: true
+
+
+vis_encoder:
+  embedding_size: 64
+
+ppc_encoder:
+  embedding_size: 32
+
+loss:
+  vis:
+    temperature: 0.05 # 0.1
+    ignore_radius: 5
+  ppc:
+    temperature: 0.01
+    ignore_radius: 5
+  multi_vis:
+    temperature: 0.1
+    ignore_radius: 5
+  multi_ppc:
+    temperature: 0.05
+    ignore_radius: 1
+
+# optimizer choices
+optimizer:
+  lr: 1.5e-3 # 1e-4
+
+projector_optimizer:
+  lr: 8e-4 # 1e-3
+
+intramodal_weight: 1.0
+intermodal_weight: 1.0
+
+k_net_ema_decay: 0.9 # 0.99
+
+vis_projector:
+  in_features: ${module.vis_encoder.embedding_size}
+  out_features: 128
+
+multi_projector:
+  in_features: ${sum:${module.vis_encoder.embedding_size}, ${module.ppc_encoder.embedding_size}}
+  out_features: ${embedding_size}
+  num_cells:
+    - ${mult:${..in_features}, 2}
+    - ${mult:${..in_features}, 2}
+
+multi2vis_projector:
+  in_features: ${oc.select:.multi_projector.out_features}
+  out_features: 128 # must match dimensionality as it will be compared to the same projector
+
+ppc_projector:
+  in_features: ${module.ppc_encoder.embedding_size}
+  out_features: ${module.vis_projector.out_features}
+
+multi2ppc_projector:
+  in_features: ${oc.select:.multi_projector.out_features} # suggested to be larger for inter-modality projection in paper by Yuan et al.
+  out_features: ${module.multi2vis_projector.out_features} # suggested to be larger for inter-modality projection in paper by Yuan et al.

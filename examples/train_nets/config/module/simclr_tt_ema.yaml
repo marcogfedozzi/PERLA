@@ -1,0 +1,13 @@
+defaults:
+  - simclr_tt
+  - vis_encoder: default
+  - optimizer: adam
+  - lr_scheduler: none
+  - _self_
+
+_target_: perla.training.simclr_tt.LitVis_SimCLR_TT_EMA
+
+ema_decay: 0.999
+
+# optimizer choices for projectors (defaults to module optimizer)
+projector_optimizer: ${optimizer}

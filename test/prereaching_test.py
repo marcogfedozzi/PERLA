@@ -16,12 +16,12 @@ from tensordict import TensorDict
 import torchrl
 from mimoEnv.envs.custom import MIMoCustomEnv
 
-import arche
-from arche.actors import ReflexivePolicy
+import perla
+from perla.actors import ReflexivePolicy
 
-from arche.envs import MIMoToysEnv
-from arche.visualizers import AttentionVisualizer
-from arche.control.utils import IndexGetter
+from perla.envs import MIMoToysEnv
+from perla.visualizers import AttentionVisualizer
+from perla.control.utils import IndexGetter
 
 np.set_printoptions(precision=3, threshold=10000, linewidth=1000, suppress=False)
 
@@ -36,7 +36,7 @@ _PLOT_JOINT_OPTS = ['qpos', 'qvel', 'qacc', 'ctrl']
 
 @hydra.main(version_base="1.3.2", config_path="../config/simulation", config_name="test")
 def main(cfg: DictConfig):
-	arche.utils.set_logging(cfg.loglevel)
+	perla.utils.set_logging(cfg.loglevel)
 
 	if cfg.video.record or cfg.show_attention:
 		import cv2 as cv
@@ -48,13 +48,13 @@ def main(cfg: DictConfig):
 
 	# -- Environment -- #
 
-	env: MIMoToysEnv = arche.utils.make_env(cfg)
+	env: MIMoToysEnv = perla.utils.make_env(cfg)
 
 	#return
 
 	# -- Policy -- #
 
-	policy: ReflexivePolicy = arche.utils.make_policy(cfg, env)
+	policy: ReflexivePolicy = perla.utils.make_policy(cfg, env)
 
 	# -- Init Env -- #
 
@@ -71,14 +71,14 @@ def main(cfg: DictConfig):
 	if cfg.plot_joints in _PLOT_JOINT_OPTS:
 		target_joint_values = {}
 		if cfg.plot_joints == 'qpos':
-			from arche.visualizers.joint_plot import QposJointPlotter as QJointPlotter
+			from perla.visualizers.joint_plot import QposJointPlotter as QJointPlotter
 			target_joint_values=env.target_joint_posture
 		elif cfg.plot_joints == 'qvel':
-			from arche.visualizers.joint_plot import QvelJointPlotter as QJointPlotter
+			from perla.visualizers.joint_plot import QvelJointPlotter as QJointPlotter
 		elif cfg.plot_joints == 'qacc':
-			from arche.visualizers.joint_plot import QaccJointPlotter as QJointPlotter
+			from perla.visualizers.joint_plot import QaccJointPlotter as QJointPlotter
 		elif cfg.plot_joints == 'ctrl':
-			from arche.visualizers.joint_plot import CtrlJointPlotter as QJointPlotter
+			from perla.visualizers.joint_plot import CtrlJointPlotter as QJointPlotter
 	else:
 		with open_dict(cfg):
 			cfg.plot_joints = None
@@ -149,7 +149,7 @@ def main(cfg: DictConfig):
 		if cfg.show_attention and len(policy.prereach_reflex._scheduler.attn.attn_win) > 0 and i % cfg.show_every == 0:
 			#point = np.median(policy.prereach_reflex._scheduler.attn.attn_win, axis=0)
 			point = policy.prereach_reflex.targets["head"].xpos
-			indexes = env.vision.get_2d_from_3d(point, 'eye_left')
+			indexes = env.vision.get_2D_from_3D(point, 'eye_left')
 
 			superimg = policy.prereach_reflex._scheduler.attn.superimg
 
@@ -189,6 +189,6 @@ def main(cfg: DictConfig):
 
 
 if __name__ == "__main__":
-	arche.utils.register_resolvers()
+	perla.utils.register_resolvers()
 
 	main()

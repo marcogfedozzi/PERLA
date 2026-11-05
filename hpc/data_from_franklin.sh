@@ -55,4 +55,4 @@ parse_args "$@"
 SAVE_DIR="$SCRIPT_DIR/../$SAVE_SUBDIR"
 
 # use either 'data/' or 'data_<N>/' depending on whether DATADIR is empty
-rsync -avz "$FRANKLIN_USERNAME@fe01.franklin.iit.local:/fastwork/$FRANKLIN_USERNAME/arche/${SOURCE_SUBDIR}${DATADIR}/"* "$SAVE_DIR/"
+rsync -avz "$FRANKLIN_USERNAME@fe01.franklin.iit.local:/fastwork/$FRANKLIN_USERNAME/perla/${SOURCE_SUBDIR}${DATADIR}/"* "$SAVE_DIR/"

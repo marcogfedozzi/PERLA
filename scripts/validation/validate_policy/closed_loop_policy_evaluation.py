@@ -2,7 +2,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from arche.utils import path_from_root
+from perla.utils import path_from_root
 
 FIG_PATH = path_from_root("plots_local/closed_loop_evaluation.pdf")
 TRAJ_PATH = path_from_root("trajectories_closed_loop")

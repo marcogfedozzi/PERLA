@@ -2,11 +2,11 @@ import gymnasium as gym
 import numpy as np
 import torchrl.envs
 
-from arche.envs import MIMoToysEnv
-from arche.actors import ReflexivePolicy
+from perla.envs import MIMoToysEnv
+from perla.actors import ReflexivePolicy
 
 
-import arche
+import perla
 
 from mimoEnv.utils import body_pos_to_world
 from typing import Dict, List
@@ -25,20 +25,20 @@ import random
 import mimoEnv.utils as me_utils
 from scipy.spatial.transform import Rotation as R
 from math import ceil
-from arche.control.eef_point import EEFPoint
+from perla.control.eef_point import EEFPoint
 from collections import defaultdict
 
 np.set_printoptions(precision=3, threshold=10000, linewidth=1000, suppress=False)
 
 from mimoEnv.envs.mimo_env import SCENE_DIRECTORY
-from arche.control.frames import Frame, iFrame, ControllableFrame
-from arche.control.frames import Frame
+from perla.control.frames import Frame, iFrame, ControllableFrame
+from perla.control.frames import Frame
 import logging
 from functools import partial
-from arche.visualizers import EnvRenderer
+from perla.visualizers import EnvRenderer
 
 # DEBUG
-# from arche.control.id_control import Inv, Lambd
+# from perla.control.id_control import Inv, Lambd
 # import mujoco
 
 def misalignment(eef: EEFPoint, target_xpos: NDArray) -> float:
@@ -73,7 +73,7 @@ def hand_fovr_distance(env, td: TensorDict, dominant_hand="left", dominant_eye="
 	p1_xquat = td["eef", dominant_eye+"_eye", "xquat"]
 	p1_xmat = R.from_quat(me_utils.quat_wfirst_b(p1_xquat)).as_matrix()
 	t = p1_xmat[..., 0]#
-	return arche.reflexes.utils.get_line_distance(p0, p1, t_line=t)
+	return perla.behaviors.utils.get_line_distance(p0, p1, t_line=t)
 
 
 def cosine_distance(env, td: TensorDict, hand_side: str, eye_side: str):
@@ -136,22 +136,22 @@ def plot_mean_std_polar(x: NDArray, ax: Axes, n_steps: int, title=""):
 	ax.set_thetamin(0)
 	ax.set_thetamax(180)
 
-@hydra.main(version_base="1.3.2", config_path=arche.utils.path_from_root("config/simulation"), config_name="armreachtest")
+@hydra.main(version_base="1.3.2", config_path=perla.utils.path_from_root("config/simulation"), config_name="armreachtest")
 def main(cfg: DictConfig):
 
 	np.random.seed(cfg.simulation.seed)
 	torch.manual_seed(cfg.simulation.seed)
 	random.seed(cfg.simulation.seed)
 
-	arche.utils.set_logging(cfg.loglevel)
+	perla.utils.set_logging(cfg.loglevel)
 
 	# -- Environment -- #
 
-	env: MIMoToysEnv = arche.utils.make_env(cfg)
+	env: MIMoToysEnv = perla.utils.make_env(cfg)
 
 	# -- Policy -- #
 
-	policy: ReflexivePolicy = arche.utils.make_policy(cfg, env)
+	policy: ReflexivePolicy = perla.utils.make_policy(cfg, env)
 
 	controllers = policy.prereach_reflex.controller.controllers
 	EEFs = set()
@@ -279,7 +279,7 @@ def main(cfg: DictConfig):
 						"""
 						M = np.zeros((env.model.nv, env.model.nv))
 						mujoco.mj_fullM(env.model, M, env.data.qM)
-						group_dofs = arche.control.utils.IndexGetter(env.model)("legs")["dof_ids"]
+						group_dofs = perla.control.utils.IndexGetter(env.model)("legs")["dof_ids"]
 						M_group = M[np.ix_(group_dofs, group_dofs)]
 
 						print(f"+++ [{np.max(np.linalg.eigvalsh(M_group))}] {np.diag(M_group)} +++")
@@ -376,5 +376,5 @@ def main(cfg: DictConfig):
 
 
 if __name__ == "__main__":
-	arche.utils.register_resolvers()
+	perla.utils.register_resolvers()
 	main()
