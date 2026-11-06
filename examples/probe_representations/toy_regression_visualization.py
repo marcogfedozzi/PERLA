@@ -24,8 +24,6 @@ from perla.training.utils import ObjectVisibleChecker, get_trained_module
 
 import cv2 as cv
 
-
-
 REAL_COLOR = (0,255,0)
 REGR_COLOR = (255,0,0)
 

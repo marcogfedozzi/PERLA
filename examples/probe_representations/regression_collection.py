@@ -1,6 +1,5 @@
 """
-A script for running a trajectory with a scripted policy, collecting the 3D pose regressed by a pretrained net and
-optionally plotting it in a collected video.
+A script for running a trajectory with a scripted policy, collecting the 3D pose regressed by a pretrained net.
 """
 
 
@@ -32,7 +31,6 @@ from contextlib import nullcontext
 import gc
 import os
 import re
-import numpy as np
 
 
 class AblateModality:
@@ -184,14 +182,6 @@ class DistanceStorage(RegrStorage):
 				for k, f in zip(('x','y'), self.get_2d_pos(batch_td, ht_key).T):
 						out[f'{is_real}_{ht}2d_{k}'] = f.tolist()
 
-		# DEBUG
-		#real = np.array(out["real_hand2d_x"])
-		#regr = np.array(out["regr_hand2d_x"])
-		#print("Real ",real[(real>=0) & (real < 63)])
-		#print("Regr ",regr[(real>=0) & (real < 63)])
-		#print("*----------------------*")
-		 
-
 		return out
 
 	
@@ -200,7 +190,7 @@ IMG_H, IMG_W = 64, 64
 
 BATCH_SIZE = 512
 
-@hydra.main(version_base="1.3.2", config_path="./config", config_name="toy_regression_collection")
+@hydra.main(version_base="1.3.2", config_path="./config", config_name="dist_multi_regression_collection")
 def main(cfg: DictConfig):
 	file_dir = os.path.dirname(os.path.abspath(__file__))
 

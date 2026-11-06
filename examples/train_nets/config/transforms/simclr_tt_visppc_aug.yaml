@@ -1,26 +1,4 @@
 defaults:
-
-#  - rename/tt_vistargets@_here_
-#  - rename/visonly@_here_
-#
-#  - extract_proprio/v1_all@_here_
-#  - extract_proprio/next_all@_here_
-#  - rename/tt_ppctargets@_here_
-#
-#  - rename/ppconly@_here_
-#
-#  - select/simclr_tt_visppc@_here_
-#
-#  - double2float/ppconly@_here_
-#  - double2float/ppctargets@_here_
-#  - imgaug/totensorimage@_here_
-#
-#  # Move to GPU before image transformation
-#  - pin_memory
-#  - todevice
-#
-#  #- imgaug/downsample@_here_
-
   - simclr_tt_visppc
 
   - imgaug/colorjitter_opt@_here_

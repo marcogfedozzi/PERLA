@@ -1,8 +1,0 @@
-_target_: perla.training.nets.ProprioDecoder
-
-hidden_channels: [32,]
-output_size: 47 # len of qpos
-
-activation_fn: ${activation_fn}
-
-normalization: ${module.ppc_encoder.normalization} 

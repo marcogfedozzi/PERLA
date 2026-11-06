@@ -1,37 +1,46 @@
 defaults:
   - optimizer: adam
   - lr_scheduler: none
-  - projector@heads.target_head.module: linear
+  - projector@heads.toy_head.module: linear
+  - loss: wrapped_mse
   - _self_
 
-_target_: perla.training.regressor.Pos3DRegressor
+_target_: perla.training.regressor.LitMaskedMultimodalRegressor
+#_target_: perla.training.regressor.LitMultimodalRegressor
+_convert_: partial
 
 run_id: null
 entity_name: marco-fedozzi
-embedding_key: ${tuple:embedding,hq}
-mapping_key: toy
+embedding_key: 
+  - ${tuple:embedding,hvq}
+  - ${tuple:embedding,hpq}
+
+embedding_sizes: [64, 32]
+modality_dropout: [0, 0]
+
+normalize_target: true
+target_loc:   [0.4339,  0.2027,  -0.0232]
+target_scale: [0.2082,  0.4407,   0.3711]
+
+
+dominant_eye: left
 train_backbone: false
 
-vis_checker_params:
-  fovy: 60
-  angle_threshold: 30 
-  heading: [1.0, 0.0, 0.0]
-  front_plane_distance: 0.02
-  img_h: 64
-  img_w: 64
+#head_in_keys: 
+# - ${tuple:embedding,hq}
+#head_out_keys: 
+# - ${tuple:output,action}
+
 
 heads:
   toy_head:
     _target_: tensordict.nn.TensorDictModule
-    in_keys: ${module.embedding_key}
-    out_keys: ${tuple:output,toy,eyevec}
+    in_keys:
+     - ${tuple:embedding,hq}
+    out_keys: 
+      - ${tuple:output,toy,xpos}
     module:
-      _target_: torchrl.modules.MLP
-      # linear
-      depth: 0 
-      # nonlinear
-      #num_cells: [16,]
-      #activation_class: ${activation_fn}
-      #norm_kwargs: [{"num_features": 16}]
+      in_features: null
       out_features: 3
+
 

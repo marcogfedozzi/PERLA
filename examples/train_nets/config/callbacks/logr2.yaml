@@ -1,5 +1,0 @@
-log_r2_callback:
-  _target_: perla.training.callbacks.LogR2
-
-  in_key: ${tuple:"input", "action"}
-  out_key: ${tuple:"output", "action"}

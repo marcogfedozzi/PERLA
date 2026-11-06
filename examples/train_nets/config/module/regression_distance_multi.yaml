@@ -1,5 +1,5 @@
 defaults:
-  - regression_distance_new
+  - regression_distance
   - _self_
 
 _convert_: partial

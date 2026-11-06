@@ -1,3 +1,0 @@
-log_generated_video_callback:
-  _target_: perla.training.callbacks.LogGeneratedVideoCallback
-  every_n_epochs: 50

@@ -1,5 +1,7 @@
+# This code presents a potential use of wandb to sweep across multiple parameters to find optimal configurations
+
 program: scripts/train.py
-method: random #bayes
+method: random
 
 metric:
   goal: minimize

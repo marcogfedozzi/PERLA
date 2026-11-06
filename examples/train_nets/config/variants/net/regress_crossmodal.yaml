@@ -1,7 +1,0 @@
-# @package _global_
-
-defaults:
-  - /module: regression_crossmodal
-  - /transforms: crossmodal
-  - /callbacks: default
-

@@ -1,7 +1,0 @@
-log_similarity_callback:
-  _target_: perla.training.callbacks.LogSimilarityMatrixCallback
-  every_n_epochs: 1
-  keys_to_compare: 
-  - ["vd", "pd"]
-  - ["vq", "vk"]
-  - ["pq", "pk"]

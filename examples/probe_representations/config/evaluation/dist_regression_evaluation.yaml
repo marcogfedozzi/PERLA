@@ -1,0 +1,103 @@
+pose: sit # sup
+
+regr_type: dist
+
+traj_path: "results/toydist"
+
+plot_path: "plots_local/toydist"
+
+real3d_label: "real_dist"
+regr3d_label: "regr_dist"
+
+real2d_label: "real_toy2d"  # used for masking
+regr2d_label: "regr_toy2d"  # used for masking
+
+palette:
+  Canalizing: "#0072B2"
+  Agnostic: "#009E73"
+  Oracle: "#D55E00"
+  Unimodal: "#7570B3"
+
+run_id_dict:
+  Oracle:
+    "placeholder_backbone_00":
+      - "db282412"
+      - "b5b7f17a"
+      - "f1796fe1"
+      - "47d062ea"
+      - "e53a9f62"
+      - "d7b27cb5"
+      - "2622fa20"
+      - "6156e3d9"
+      - "8c022f38"
+      - "8d0a581c"
+      - "13de400b"
+      - "306c49bf"
+      - "81825f90"
+      - "31ea4f80"
+      - "bbf730f0"
+  Canalizing:
+    "placeholder_backbone_00":
+      - "f3dafa54"
+      - "4d45f570"
+      - "e0d7cf29"
+      - "b577f502"
+      - "c0a4b75f"
+      - "f5b83aea"
+      - "512dd6ac"
+      - "90650b7f"
+      - "144c045a"
+      - "fd96a00e"
+      - "c48b61fb"
+      - "b2844033"
+      - "30211ed4"
+      - "2b774ec9"
+      - "73327155"
+  Agnostic:
+    "placeholder_backbone_00":
+      - "66a046dd"
+      - "7c61e413"
+      - "e741f260"
+      - "26e5dcc9"
+      - "48d50a01"
+      - "93e3c933"
+      - "7f0b4e49"
+      - "12e4f7fa"
+      - "db79b327"
+      - "d2ce4c7d"
+      - "7d868fdd"
+      - "31a33c9d"
+      - "7da81445"
+      - "6841e989"
+      - "109ff303"
+  Unimodal:
+    "placeholder_backbone_00":
+      - "941e8458"
+      - "1f2c3ea4"
+      - "bb590e89"
+      - "a692c55a"
+      - "e33c64a8"
+      - "4e844e0f"
+      - "e876b3ae"
+      - "338bc6b6"
+      - "42c257b2"
+      - "1c2670a4"
+      - "caf78c6c"
+      - "c4a9a7a3"
+      - "e7e844d9"
+      - "42e7158e"
+      - "aadb9b9f"
+  Untrained:
+    "placeholder_backbone_00":
+      - "4dd7ef5a"
+      - "d23a5cc3"
+      - "a09830a8"
+      - "cfbd0976"
+      - "b4570c76"
+  End2End:
+    "placeholder_backbone_00":
+      - "10533d44"
+      - "8b10503f"
+      - "f21970d1"
+      - "ffa464ce"
+      - "427d68c0"

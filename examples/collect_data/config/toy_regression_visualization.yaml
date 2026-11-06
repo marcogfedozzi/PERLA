@@ -1,5 +1,5 @@
 defaults:
- - dataset_toyreaching
+ - collect_oracle
  - override env/env/proprio_params: all
  - override env/env/init_pose: sitting
  - override env/env/toy_controller/toys_path: random_head

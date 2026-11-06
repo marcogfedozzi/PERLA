@@ -1,8 +1,6 @@
 # PERLA: Primitive Eye-hand Representation Learning Architecture
 
-Repository to implement a Developmental Agent based on a humanoid robot.
-
-TODO: actual readme incoming!
+This repository helps
 
 # MIMo installation
 
