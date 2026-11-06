@@ -158,8 +158,6 @@ def get_wandb_config(project_name: str, entity_name: str, run_id: str) -> DictCo
 	# Tapullo
 	cfg = run.config
 
-	cfg = replace_cfg_substring(cfg, "perla", "perla")
-
 	return cfg
 
 def find_checkpoint(path):
@@ -315,9 +313,6 @@ class ObjectVisibleChecker():
 	An object used to check whether a 3D point, defined w.r.t. the root of MIMo,
 	is visible.
 	"""
-
-	# TODO: give the ability to choose between angle distance and presence in the image
-	# TODO: make it more modular later on if needed
 
 	def __init__(self, fovy=60, angle_threshold=30, 
 			  heading=[1.0, 0.0, 0.0], front_plane_distance=0.02,
