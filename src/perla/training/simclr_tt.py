@@ -58,111 +58,6 @@ class _Lit_SimCLR_TT(_LightningModule):
 		self._optimizer_class = optimizer
 		self._projector_optimizer_class = projector_optimizer if projector_optimizer is not None else optimizer
 
-	# Cleanup - needed only if batchnorm is present in the Net.
-	# TODO: check for its presence and add this back
-	#def setup(self, stage):
-	#
-	#	if self.trainer.world_size > 1:
-	#		logging.info("Running in DDP mode - activating all_gather for SimCLR_TT")
-	#
-	#		self._shuffle_batch = self._batch_shuffle_ddp
-	#		self._unshuffle_batch = self._batch_unshuffle_ddp
-	#	else:
-	#		self._shuffle_batch = self._batch_shuffle_local
-	#		self._unshuffle_batch = self._batch_unshuffle_local
-	#
-	#	return super().setup(stage)
-
-	@classmethod
-	@torch.no_grad()
-	def _set_batch_size_gathered(cls, x: TensorDict, world_size: int, single_bath_size: int):
-
-		x.batch_size = [world_size, single_bath_size]
-		return x.reshape(-1)
-
-	@torch.no_grad()
-	def _batch_shuffle_local(self, x):
-		"""
-		Batch shuffle, for making use of BatchNorm.
-		*** Only support single GPU. ***
-		# NOTE: this works identically to the DDP version, but rewritten to avoid unnecessary
-		# all_gather calls, which would be no-ops in single GPU mode.
-		"""
-		batch_size = x.shape[0]
-
-		# random shuffle index
-		idx_shuffle = torch.randperm(batch_size).to(self.device)
-
-		# index for restoring
-		idx_unshuffle = torch.argsort(idx_shuffle)
-
-		# shuffled index for this gpu
-		return x[idx_shuffle], idx_unshuffle
-
-	@torch.no_grad()
-	def _batch_unshuffle_local(self, x, idx_unshuffle):
-		"""
-		Undo batch shuffle.
-		*** Only support single GPU. ***
-		"""
-		return x[idx_unshuffle]
-	
-	@torch.no_grad()
-	def _batch_shuffle_ddp(self, x):
-		"""
-		Batch shuffle, for making use of BatchNorm.
-		*** Only support DistributedDataParallel (DDP) model. ***
-		"""
-		# gather from all gpus
-		batch_size_this = x.shape[0]
-		batch_size_all = batch_size_this*self.trainer.world_size
-
-		logging.info(f"[Batch Shuffle DDP] RANK {self.local_rank} tensor size {x.shape}")
-
-		x_gather = self.all_gather(x, sync_grads=False) # [world_size, batch_size_this, ...]
-		
-		x_gather = self._set_batch_size_gathered(x_gather, self.trainer.world_size, batch_size_this)
-
-		num_acc = batch_size_all // batch_size_this
-
-		# random shuffle index
-		idx_shuffle = torch.randperm(batch_size_all).to(self.device)
-
-		# broadcast to all gpus
-		
-		self.trainer.strategy.broadcast(idx_shuffle, src=0)
-
-		# index for restoring
-		idx_unshuffle = torch.argsort(idx_shuffle)
-
-		# shuffled index for this gpu
-		acc_idx = self.trainer.global_rank
-		idx_this = idx_shuffle.view(num_acc, -1)[acc_idx]
-
-		return x_gather[idx_this], idx_unshuffle
-	
-
-	@torch.no_grad()
-	def _batch_unshuffle_ddp(self, x, idx_unshuffle):
-		"""
-		Undo batch shuffle.
-		*** Only support DistributedDataParallel (DDP) model. ***
-		"""
-		# gather from all gpus
-		batch_size_this = x.shape[0]
-		x_gather = self.all_gather(x, sync_grads=False)
-		x_gather = self._set_batch_size_gathered(x_gather, self.trainer.world_size, batch_size_this)
-
-		batch_size_all = x_gather.shape[0]
-
-		num_acc = batch_size_all // batch_size_this
-
-		# restored index for this gpu
-		acc_idx = self.trainer.global_rank
-		idx_this = idx_unshuffle.view(num_acc, -1)[acc_idx]
-
-		return x_gather[idx_this]
-
 	@property
 	def is_training(self):
 		try :
@@ -238,12 +133,6 @@ class _Lit_SimCLR_TT(_LightningModule):
 		
 		return out
 	
-	# def _step_return(self, loss, batch):
-	#     return {"loss": loss, 
-	#             "features_q": batch[("embedding", "zq")].detach(),
-	#             "features_k": batch[("embedding", "zk")].detach()
-	#             }
-
 	def forward(self, x: TensorDict) -> TensorDict:
 		raise NotImplementedError("Using non implemented forward method")
 	
@@ -353,22 +242,15 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
 
 		out = {}
 
-		#evaluated_keys = set()
-
 		for tgt_pair in self.BRANCH_KEYS.values():
 			out.update({f"target_{key}": batch["embedding", key].detach().cpu() for key in tgt_pair})
-			#evaluated_keys.update(k for k in tgt_pair)
 
 		for key in batch[("embedding",)].keys():
-			#if key in evaluated_keys: # skip targets to avoid repetition
-			#	continue
 			
 			_type = "features" if key[0] == 'h' else 'projection'
 
 			out[_type+"_"+key] = batch[("embedding", key)].detach().cpu()
 			
-			#evaluated_keys.update(key)
-
 		out.update({"trajectory": batch[("index","buffer_ids")].detach().cpu(), "index": batch[("index","index")].detach().cpu()})
 		out.update({"loss": loss})
 		
@@ -454,16 +336,11 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
 		if self._detach_k_net:
 			x_k = x_k.detach()
 
-		# CLeanup: shuffling across devices unnecessary unless BatchNorm is used
-		#x_k, idx_unshuffle = self._shuffle_batch(x_k) # shuffle for making use of BN
-
 		x = self.q_net(x)
 
 		with self._maybe_no_grad():
 			x_k = self.k_net(x_k)
-			#x_k = self._unshuffle_batch(x_k, idx_unshuffle) # undo shuffle
 			
-		#x[("embedding","zk")] = x_k[("embedding","zq")]
 		for k in x_k["embedding"].keys():
 			if k[-1] == "q":
 				new_k = k[:-1] + "k"

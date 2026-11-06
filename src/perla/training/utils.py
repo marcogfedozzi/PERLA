@@ -600,16 +600,6 @@ class _LightningModule(pl.LightningModule):
 		logging.debug(f"\tForward pass executed")
 		logging.debug(self)
 
-		# reset dl
-		#ex = False
-		#for idx, x in enumerate(dl):
-		#	for sid, sampler in enumerate(dl.sampler):
-		#		if sampler.ran_out:
-		#			ex = True
-		#	if ex: break
-
-		#print("======================")
-
 		return super().setup(stage)
 	
 	def _step(self, batch: TensorDict, batch_idx, stage: str, 
