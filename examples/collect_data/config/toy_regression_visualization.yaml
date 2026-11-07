@@ -72,8 +72,8 @@ hydra:
 
 
 # toys
-# attn: d21aa7fc
-# rand_multi: 957a9fb7
+# saliency: d21aa7fc
+# agnostic: 957a9fb7
 # mocap: 3be45b56
 # untrained: 1711f046
 # e2e: a49e2127

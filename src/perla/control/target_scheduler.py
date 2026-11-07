@@ -66,7 +66,7 @@ class TargetScheduler:
 
 
 
-class AttentionTargetScheduler(TargetScheduler):
+class SalientTargetScheduler(TargetScheduler):
 	def __init__(self, 
 			env: MIMoCustomEnv, 
 			v1sh: V1SH,
@@ -264,7 +264,7 @@ class RandAttnTargetScheduler(TargetScheduler):
 
 		self.p = p
 		self.rand = RandomTargetScheduler(env, period=period, dist_args=dist_args, **rand_params)
-		self.attn = AttentionTargetScheduler(env, period=period, dist_args=dist_args, **attn_params)
+		self.saliency = SalientTargetScheduler(env, period=period, dist_args=dist_args, **attn_params)
 
 	def _exec(self, *args, **kwargs) -> NDArray:
 		"""Return a random target within the workspace with probability p, otherwise return the most salient point.
@@ -275,11 +275,11 @@ class RandAttnTargetScheduler(TargetScheduler):
 		if np.random.rand() < self.p:
 			return self.rand._exec(*args, **kwargs)
 		else:
-			return self.attn._exec(*args, **kwargs)
+			return self.saliency._exec(*args, **kwargs)
 	
 	def _update(self, *args, **kwargs):
 		self.rand._update(*args, **kwargs)
-		self.attn._update(*args, **kwargs)
+		self.saliency._update(*args, **kwargs)
 	
 	def is_rand(self):
 		return True
@@ -297,7 +297,7 @@ class ComplexTargetScheduler(TargetScheduler):
 	"""
 
 	def __init__(self, env: MIMoCustomEnv, weights: NDArray | None,
-			rand_sched: RandomTargetScheduler, attn_sched: AttentionTargetScheduler, fixed_tgt = np.array([0.3, 0.0, 0.5]),
+			agnostic: RandomTargetScheduler, saliency: SalientTargetScheduler, fixed_tgt = np.array([0.3, 0.0, 0.5]),
 			period: float = None, dist_args: float = None, trigger_on_start=False, reference_body="upper_body"
 			):
 		
@@ -318,8 +318,8 @@ class ComplexTargetScheduler(TargetScheduler):
 		self.weights = weights / np.sum(weights)
 		self.num_controllers = None
 
-		self.rand = partial(rand_sched, env=env, period=period, dist_args=dist_args)
-		self.attn = partial(attn_sched, env=env, period=period, dist_args=dist_args)
+		self.rand = partial(agnostic, env=env, period=period, dist_args=dist_args)
+		self.saliency = partial(saliency, env=env, period=period, dist_args=dist_args)
 
 		# Force to initialize the scheduler by passing the num_controllers
 		# before doing anything with it 
@@ -332,7 +332,7 @@ class ComplexTargetScheduler(TargetScheduler):
 	def init(self, num_controllers: int):
 		self.num_controllers = num_controllers
 		self.rand = self.rand(num_points=self.num_controllers)
-		self.attn = self.attn()
+		self.saliency = self.saliency()
 		self._exec = self._exec_init
 		self._update = self._update_init
 
@@ -349,14 +349,14 @@ class ComplexTargetScheduler(TargetScheduler):
 			raise RuntimeError("Target scheduler not initialized")
 
 		self.rand._update(*args, **kwargs)
-		self.attn._update(*args, **kwargs)
+		self.saliency._update(*args, **kwargs)
 	
 	def _get_single_attention_target(self, *args, **kwargs) -> NDArray:
 		"""Get a single target from the attention system and tile it to match the number of controllers."""
 
 		logging.debug("Attention") # DEBUG
 
-		return np.tile(self.attn._exec(*args, **kwargs), (self.num_controllers, 1))
+		return np.tile(self.saliency._exec(*args, **kwargs), (self.num_controllers, 1))
 	
 	def _get_single_random_target(self, *args, **kwargs) -> NDArray:
 		"""Get a single target from the random system and tile it to match the number of controllers."""
@@ -375,7 +375,7 @@ class ComplexTargetScheduler(TargetScheduler):
 
 		logging.debug("Attn+Rand") # DEBUG
 		out = np.zeros((self.num_controllers, 3), dtype=np.float64)
-		out[0] = self.attn._exec(*args, **kwargs)
+		out[0] = self.saliency._exec(*args, **kwargs)
 		out[1:] = self.rand._exec(*args, **kwargs)[1:]
 		
 		return out
@@ -389,7 +389,7 @@ class ComplexTargetScheduler(TargetScheduler):
 	def reset(self):
 		super().reset()
 		self.rand.reset()
-		self.attn.reset()
+		self.saliency.reset()
 
 	def is_attn(self):
 		return self.weights[0] > 0 and all(w == 0 for w in self.weights[1:])
@@ -397,7 +397,7 @@ class ComplexTargetScheduler(TargetScheduler):
 	def is_rand(self):
 		return self.weights[1] > 0 and all(w == 0 for w in self.weights[:1] + self.weights[2:])
 
-class MocapTargetScheduler(TargetScheduler):
+class OracleTargetScheduler(TargetScheduler):
 	"""
 	Return the xpos of a mocap body.
 

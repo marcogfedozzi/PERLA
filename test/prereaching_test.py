@@ -84,7 +84,7 @@ def main(cfg: DictConfig):
 			cfg.plot_joints = None
 
 	if cfg.show_attention:
-		visualizer = AttentionVisualizer(env.vision, policy.prereach_reflex._scheduler.attn.v1hs, 
+		visualizer = AttentionVisualizer(env.vision, policy.prereach_reflex._scheduler.saliency.v1hs, 
 								  normalization_thresh=0, vis_type=cfg.show_attention_type)
 		plt.show(block=False)
 
@@ -125,8 +125,8 @@ def main(cfg: DictConfig):
 	for i in range(cfg.simulation.n_steps):
 		#print("---")
 		td_waction = policy(td)
-		#if len(policy.prereach_reflex._scheduler.attn.attn_win) > 0 and i > 10:
-		#	point = policy.prereach_reflex._scheduler.attn.attn_win[-1]
+		#if len(policy.prereach_reflex._scheduler.saliency.attn_win) > 0 and i > 10:
+		#	point = policy.prereach_reflex._scheduler.saliency.attn_win[-1]
 		#	print("Attn win: ", point)
 		#	indexes = env.vision.get_2d_from_3d(point, 'eye_left')
 		#	print("Inverse: ", indexes)
@@ -146,12 +146,12 @@ def main(cfg: DictConfig):
 			jnt_plotter.plot()
 			plt.show(block=False)
 
-		if cfg.show_attention and len(policy.prereach_reflex._scheduler.attn.attn_win) > 0 and i % cfg.show_every == 0:
-			#point = np.median(policy.prereach_reflex._scheduler.attn.attn_win, axis=0)
+		if cfg.show_attention and len(policy.prereach_reflex._scheduler.saliency.attn_win) > 0 and i % cfg.show_every == 0:
+			#point = np.median(policy.prereach_reflex._scheduler.saliency.attn_win, axis=0)
 			point = policy.prereach_reflex.targets["head"].xpos
 			indexes = env.vision.get_2D_from_3D(point, 'eye_left')
 
-			superimg = policy.prereach_reflex._scheduler.attn.superimg
+			superimg = policy.prereach_reflex._scheduler.saliency.superimg
 
 			visualizer.show(td["eye_left_trsf"], superimg, "eye_left", indexes)
 			plt.show(block=False)

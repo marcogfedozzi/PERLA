@@ -2,7 +2,7 @@ defaults:
   - collect
   - _self_
   - override env/env: cartesian_vision
-  - override policy/module/prereaching/target_scheduler/attn_sched/v1sh/periphery_mask: cartesian
+  - override policy/module/prereaching/target_scheduler/saliency/v1sh/periphery_mask: cartesian
 
 logging:
   prefix: scenecart

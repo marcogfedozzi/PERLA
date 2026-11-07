@@ -1,6 +1,6 @@
 defaults:
   - _self_
-  - weights: attn
+  - weights: saliency
 
 is_rand: false
 prefix: scene

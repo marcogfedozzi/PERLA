@@ -1,6 +1,6 @@
 defaults:
   - _self_
-  #- weights@scene_params.weights: none # rand_multi #attn
+  #- weights@scene_params.weights: none # agnostic #saliency
 
 _convert_: partial
 

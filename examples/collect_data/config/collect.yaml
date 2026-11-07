@@ -5,10 +5,10 @@ defaults:
   - override env/env/toy_controller/toys_path: head
   - override env/env/init_pose: sitting # which pose MIMo should assume (sitting, supine, ...)
   - override vision: logpolar
-  - override policy/module/prereaching/target_scheduler/rand_sched: wide
+  - override policy/module/prereaching/target_scheduler/agnostic: wide
   - override policy/module/prereaching/field_params: mature
   - override policy/module/prereaching/joint_ctrl_params: weak
-  - override policy/module/prereaching/target_scheduler/weights: attn
+  - override policy/module/prereaching/target_scheduler/weights: saliency
   - override policy/module/prereaching/controller: multi
   - override policy/module/prereaching/low_pass_target_beta: smooth_arms
   - override policy/module/prereaching/noise_params: consistent
@@ -21,7 +21,7 @@ policy:
       reference_qpos: ${env.env.init_pose.target_joint_posture} # !keep as is!
       target_scheduler:
         period: 0.1                 # how often to sample a new target
-        attn_sched:
+        saliency:
           window_len: 21            # finding the median visual target across the past `window_len` ones
           max_distance: 10.0        # maximum distance from the eye to project a 2D point with ray casting
       handedness: left              # controlled hand(s): left, right, both

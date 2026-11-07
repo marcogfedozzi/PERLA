@@ -54,7 +54,7 @@ parameters:
 
   # TODO: test separately from sweep once good params are found
   #datamodule/scene_params/weights:
-  #  values: [attn,rand_multi]
+  #  values: [saliency,agnostic]
   
   module.loss.vis.ignore_radius:
     distribution: int_uniform

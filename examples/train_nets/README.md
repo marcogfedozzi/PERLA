@@ -26,7 +26,9 @@ Refer to the various CLTT implementations in [simclr_tt.py](/src/perla/training/
 ### Pretraining: Analyzing the operation of a Multimodal CLTT
 
 The SimCLR_TT like modules defined in [simclr_tt.py](/src/perla/training/simclr_tt.py) are highly modular and defined via inheritance where possible, where the base mechanisms are once again made generic enough to be leveraged by subclasses with little added information.
-However, this means that to understand a specific class we need to backtrack through the inheritance chain, which isn't always easy. For this rason, here I provide the description of the main functionalities of a typical class, **LitVisPPC_Cross_SimCLR_TT**.
+However, this means that to understand a specific class we need to backtrack through the inheritance chain, which isn't always easy. For this rason, here I provide the description of the main functionalities of a typical class, **LitVisPPC_Cross_SimCLR_TT**, whose architecture is depicted below.
+
+![LitVisPPC_Cross_SimCLR_TT](/media/simclr-tt-cross.png)
 
 This class defines a Visuo Motor Contrastive Learning Through Time architecture, composed of two unimodal branches (vis, ppc) and one multimodal one.
 Alginment is conducted across time for the unimodal branches (pushing vision/proprioception encodings close/far if they are close/far (of from different trajectories) in time).
@@ -244,6 +246,9 @@ Note that both `h` and `z`-tensors are placed under the "embedding" key in the t
 As mentioned, the same [train_network.py](train_network.py) script can be used to train linear or non-linear probes attached to pretrained backbones. As done for the pretraining case, we will discuss how a probe operates by looking at a specific instance, in this case the [LitMaskedMultimodalRegressor](/src/perla/training/regressor.py#L517).
 
 This network is used to regress to a value from the multimodal branch of a pretrained backbone, while potentially masking the input batch to avoid computing the loss for some elements.
+
+![LitMaskedMultimodalRegressor](/media/simclr-tt-cross-probe-masked.png)
+
 This can be for example used to regress to the distance between an object moving in the scene and the position of MIMo's hand, only considering those cases where the object is actually visible.
 
 The base class is once again the [_LightningModule](/src/perla/training/utils.py#L554). Let us look at the `__init__` method first, once again expanding the calls to parent classes.

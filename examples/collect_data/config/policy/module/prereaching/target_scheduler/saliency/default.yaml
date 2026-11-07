@@ -3,7 +3,7 @@ defaults:
   - _self_
 
 
-_target_: perla.control.target_scheduler.AttentionTargetScheduler
+_target_: perla.control.target_scheduler.SalientTargetScheduler
 _partial_: true
 
 dominant_eye: eye_${simulation.dominant_eye}${vision.eye_ver}

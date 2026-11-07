@@ -53,7 +53,7 @@ def main(cfg: omegaconf.DictConfig):
     fig,axes = plt.subplots(len(IMG_DICT), 4, figsize=(18, 18))
 
     for i, (key, IMG_PARAMS) in enumerate(IMG_DICT.items()):
-        v1sh: V1SH = hydra.utils.instantiate(cfg.policy.module.prereaching.target_scheduler.attn_sched.v1sh, device="cpu")
+        v1sh: V1SH = hydra.utils.instantiate(cfg.policy.module.prereaching.target_scheduler.saliency.v1sh, device="cpu")
         v1sh = v1sh(padding_mode=IMG_PARAMS["padding_mode"], height=IMG_PARAMS["shape"][0], width=IMG_PARAMS["shape"][1])
 
         path = os.path.join(os.getcwd(), "plots_local/armreach")

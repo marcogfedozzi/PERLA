@@ -46,15 +46,15 @@ DATA_SEED = 42
 TRAJ_SEEDS = (186,299) # (186, 199) # (186,299)
 W = 64
 H = 64
-_w_type = "none" #  "none", "attn", "rand_multi"
+_w_type = "none" #  "none", "saliency", "agnostic"
 
 if _w_type == "none":
 	WEIGHTS = None 
 
-elif _w_type == "attn":
+elif _w_type == "saliency":
 	WEIGHTS = [1,0,0,0,0]
 
-elif _w_type == "rand_multi":
+elif _w_type == "agnostic":
 	WEIGHTS = [0,0,1,0,0]
 
 OUTPUT_CSV = f"cam_attention_metrics_{TEST_SIZE}_{_w_type}.csv"

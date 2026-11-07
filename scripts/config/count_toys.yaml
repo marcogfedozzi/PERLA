@@ -1,4 +1,4 @@
-#run_id: 65d4bffa # pretrained (attn) backbone
+#run_id: 65d4bffa # pretrained (saliency) backbone
 #run_id: 197e8742 # pretrained (random_multi) backbone
 #run_id:
 #- ab9ecebc # 0

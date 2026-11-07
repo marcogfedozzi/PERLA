@@ -56,9 +56,9 @@ def _is_next_redundant(buffer: TensorDictReplayBuffer, dumpdir: str) -> bool:
 	return (is_flat or has_flat2ted) and exists_next
 
 def retrying_rmtree(d):
-	"""Recent versions of linux and/or python started exhibiting issues when removing trees of directories.
-	This forces a retry for 3 time, and eventually gives up and continues without throwing the error.
-	"""
+	# Recent versions of linux and/or python started exhibiting issues when removing trees of directories.
+	# This forces a retry for 3 time, and eventually gives up and continues without throwing the error.
+
 	for _ in range(3):
 		try:
 			return shutil.rmtree(d)

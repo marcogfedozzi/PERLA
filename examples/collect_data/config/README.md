@@ -47,15 +47,15 @@ grasping:
 prereaching:
 	target_scheduler:
 		_target_: perla.control.target_scheduler.ComplexTargetScheduler # this is itself describing another object, in this case a `ComplexTargetScheduler`
-		weights: [0.8, 0.05, 0.1, 0.05, 0] # sample from attn_sched with 80% chance, from rand with 5% chance, from rand_multi with 10% chance, from visattn_randhands with 5%, from fixed with 0%
+		weights: [0.8, 0.05, 0.1, 0.05, 0] # sample from saliency with 80% chance, from rand with 5% chance, from agnostic with 10% chance, from visattn_randhands with 5%, from fixed with 0%
 		period: 0.1 # the mean interval between two samples will be of 0.1 seconds
 		dist_args: # the paramerers of the Beta distribution centered in `period` and with support `2*period`
 			a: 3
 			b: 3
 		reference_body: upper_body # which of the bodies making up MIMo to use as a reference for relative localization of points in space
 
-		attn_sched:
-			_target_: perla.control.target_scheduler.AttentionTargetScheduler # the `ComplexTargetScheduler` contains also an `AttentionTargetScheduler` within itself
+		saliency:
+			_target_: perla.control.target_scheduler.SalientTargetScheduler # the `ComplexTargetScheduler` contains also an `SalientTargetScheduler` within itself
 			
 			dominant_eye: eye_${simulation.dominant_eye}${vision.eye_ver} # which eye is the dominant one ("left", "right") and is it logpolar or cartesian ("_lp", ""). Here this value depend in part on the `dominant_eye` defined in the `simulation` top-level group, and in part frmo the `eye_ver` defined in the `vision` top-level group
 			min_distance: 0.1 # minimum distance from the eye to clip the depth of the detected point

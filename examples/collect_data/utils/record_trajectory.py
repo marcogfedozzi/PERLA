@@ -1,0 +1,1 @@
+"""An utility to generate a video out of a policy applied to a trajectory."""

@@ -1,7 +1,7 @@
 defaults:
   - _self_
-  - rand_sched: default
-  - attn_sched: default
+  - agnostic: default
+  - saliency: default
   - weights: mixed
 
 _target_: perla.control.target_scheduler.ComplexTargetScheduler
@@ -16,8 +16,8 @@ dist_args:
 
 fixed_tgt: null
 
-rand_sched: null
+agnostic: null
 
-attn_sched: null
+saliency: null
 
 reference_body: upper_body # mimo_location

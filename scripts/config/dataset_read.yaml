@@ -1,6 +1,6 @@
 defaults:
   - _self_
-  - weights@scene_params.weights: attn
+  - weights@scene_params.weights: saliency
   - override hydra/launcher: joblib
 
 _convert_: partial
@@ -36,7 +36,7 @@ hydra:
       scene_params.fp: l,s
       scene_params.np: c,d
       scene_params.sp: 0.25,1,5,10
-      weights@scene_params.weights: attn, rand_multi #rand,mixed
+      weights@scene_params.weights: saliency, agnostic #rand,mixed
 
   launcher:
     n_jobs: 1

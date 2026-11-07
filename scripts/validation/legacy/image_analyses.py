@@ -238,7 +238,7 @@ def main():
 	else:
 
 		weights_dict = {
-			"attn": [1, 0, 0, 0, 0],
+			"saliency": [1, 0, 0, 0, 0],
 			#"rand": [0, 1, 0, 0, 0],
 			"rand_dsjnt": [0, 0, 1, 0, 0],
 			#"mixed": [0.8, 0.05, 0.1, 0.05, 0]

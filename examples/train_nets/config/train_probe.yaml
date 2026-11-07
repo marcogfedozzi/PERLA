@@ -8,7 +8,7 @@ defaults:
   - override hydra/launcher: joblib
   - override variants: default # specified to be called in wandb sweep
   - override variants/vision: cartesian # specified to be called in wandb sweep
-  - override variants/net: regress_toy3d #regress_eef
+  - override variants/net: regress_distance 
 
 seed: 0
 
@@ -23,7 +23,7 @@ datamodule:
   datapath: ${hydra:runtime.cwd}/toyreach_data
 
   scene_params:
-    prefix: toyreach_scenelpc
+    prefix: probe_scenelpc
     seed:  ${tuple:600,669}
     tp: rh
   val_scene_params:
@@ -52,8 +52,8 @@ trainer:
   # max_epochs: 300
   
 # toys
-# attn: d21aa7fc
-# rand_multi: 957a9fb7
+# saliency: d21aa7fc
+# agnostic: 957a9fb7
 # mocap: 3be45b56
 # untrained: 1711f046
 # e2e: a49e2127
@@ -71,17 +71,17 @@ hydra:
   
 # vvv NEW vvv
 #
-# attn [ablation] (no multimodal branch)
+# saliency [ablation] (no multimodal branch)
 # b1da65bf
 # e43de29b
 # de9aa573
 #
-# attn
+# saliency
 # 6265dd63
 # 374ab057
 # 60016d19
 
-# rand_multi
+# agnostic
 # 3b08e600
 # 6382cb6e
 # 40595d64
@@ -93,12 +93,12 @@ hydra:
 
 # vvv OLD vvv
 
-# attn
+# saliency
 # 950c2e83
 # 73d26898
 # 1ce3b797
 
-# rand_multi
+# agnostic
 # ee2b99ff
 # df0521bd
 # 09c95eab
