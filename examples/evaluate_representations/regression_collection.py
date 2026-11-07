@@ -63,10 +63,12 @@ class RegrStorage():
 	)
 	def __init__(self, 
 				run_id: str,
+				backbone_run_id: str,
 				vis_checker:ObjectVisibleChecker,
 				dominant_side: str = "left"
 				):
 		self.run_id = run_id
+		self.backbone_run_id = backbone_run_id
 		self.vis_checker = vis_checker
 		self.dominant_side = dominant_side
 
@@ -75,6 +77,7 @@ class RegrStorage():
 
 		out = {
 			"Run_ID": [self.run_id,]*len(batch_td),
+			"Backbone_Run_ID": [self.backbone_run_id,]*len(batch_td),
 			"Traj_ID": [traj_idx,]*len(batch_td),
 			"Ablation": [ablation_mode,]*len(batch_td),
 			#"step": batch_td["step_count"].squeeze().tolist()
@@ -102,6 +105,7 @@ class RegrStorage():
 class ToyPos3DStorage(RegrStorage):
 	def __init__(self, 
 				run_id: str,
+				backbone_run_id: str,
 				vis_checker: ObjectVisibleChecker,
 				dominant_side: str,
 				real_toy_pos_key: str,
@@ -109,7 +113,7 @@ class ToyPos3DStorage(RegrStorage):
 				* args, **kwargs
 			  ):
 
-		super().__init__(run_id, vis_checker, dominant_side)
+		super().__init__(run_id, backbone_run_id, vis_checker, dominant_side)
 		
 		self.toy3d_keys = {
 			"real": real_toy_pos_key,
@@ -133,6 +137,7 @@ class ToyPos3DStorage(RegrStorage):
 class DistanceStorage(RegrStorage):
 	def __init__(self, 
 				run_id: str,
+				backbone_run_id: str,
 				vis_checker:ObjectVisibleChecker,
 				dominant_side: 	str,
 				real_dist_key: 	NestedKey,
@@ -142,7 +147,7 @@ class DistanceStorage(RegrStorage):
 				* args, **kwargs
 				):
 		
-		super().__init__(run_id, vis_checker, dominant_side)
+		super().__init__(run_id, backbone_run_id, vis_checker, dominant_side)
 
 		self.dist_keys = {
 			"real": real_dist_key,
@@ -190,7 +195,7 @@ IMG_H, IMG_W = 64, 64
 
 BATCH_SIZE = 512
 
-@hydra.main(version_base="1.3.2", config_path="./config", config_name="dist_multi_regression_collection")
+@hydra.main(version_base="1.3.2", config_path="config/collection", config_name="distance_regression_collection")
 def main(cfg: DictConfig):
 	file_dir = os.path.dirname(os.path.abspath(__file__))
 

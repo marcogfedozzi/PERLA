@@ -1,0 +1,15 @@
+
+defaults:
+  - collect_oracle
+  - _self_
+  - override env/env/toy_controller/toys_path: random_head
+
+
+dataset: 
+  path: ${hydra:runtime.cwd}/data_probe
+
+# Spawn only one toy in the scene
+env:
+  env:
+    scene_composer:
+      toys_num_range: [1,1]

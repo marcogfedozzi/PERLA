@@ -155,7 +155,7 @@ As we might want to compare backbones trained on different versions of the datas
 The collection reuses the same code that collected the original dataset, with the differences in the environment and policy described in the [collect_oracle.yaml](/examples/collect_data/config/collect_oracle.yaml) configuration file.
 
 ```bash
-.../perla$ uv run examples/collect_dataset.py --config-name collect_oracle
+.../perla$ uv run examples/collect_dataset.py --config-name collect_probe
 ``` 
 
 ### Training Linear Probes on Pretrained Backbones
@@ -170,9 +170,113 @@ The command for training a probe becomes:
 .../perla$ uv run examples/train_nets/train_network.py --config-name train_probe
 ```
 
-Note that the parameter ``
+Note that the parameter `datamodule.datapath` is used to point at the path where the new trajectories for probe training were stored.
+
+The configuration files for probes regressing to different quantities are provided under the [variants/net](/examples/train_nets/config/variants/net/) directory. The default use is to regress to teh distance between the toy location (fixated by the gaze) and the hand position, as defined in [regress_distance.yaml](/examples/train_nets/config/variants/net/regress_distance.yaml). Other existing implementations use instead the [toy position in 3D](/examples/train_nets/config/variants/net/regress_toy3d.yaml) or the [2D location of the hand](/examples/train_nets/config/variants/net/regress_hand2d.yaml) in the field of view. The only limiting factor is that the target must be present in the input tensordict, or must be a combination of elements that are present.
 
 ### Evaluating the Probes
+
+After training, the probes have to be tested, and this is done considering the full test set. Instead of relying on the aggregated regression error, we offer a script to collect the per-observation error, allowing to correlate the error with various parameters, from the `run_id` of the probe to the visibility of the object or hand.
+The script used to collect such information is [regression_collection.py](/examples/evaluate_representations/regression_collection.py), while [regression_evaluation.py](/examples/evaluate_representations/regression_evaluation.py) carries out statistical analyses on the results from the collection.
+
+#### Regression Collection
+
+Loads each test trajectory sequentially, computing the regression error for each observation, further ablating each modality (by zeroing out the output of either vision or proprioception encoder). It stores its results in the `results` directory in the [parquet](https://parquet.apache.org/docs/file-format/) file format to reduce their memory footprint. One parquet is generated for each probe separately.
+
+The script can be run with:
+
+```bash
+.../perla$ uv run examples/evaluate_representations/regression_collection.py
+```
+
+As for the pretraining, this script uses the `run_id` of a probe training to load the trained module, and therefore requires the `entity_name`, `project_name` and `run_id`. These, as well as some other parameters, are specified in the [config](/examples/evaluate_representations/config/collection/) files, or can be set at runtime:
+
+```bash
+.../perla$ uv run examples/evaluate_representations/regression_collection.py module.run_id=0c8fe240
+```
+
+> Note: the `run_id` of both the backbone and the probe is stored, so that the latters can be grouped, so that multiple differently seeded probes attached to the same instance of a backbone can be grouped together.
+
+#### Regression Evaluation
+
+This script loads the results from the regression collection into a [pandas](https://pandas.pydata.org/) dataframe, and then applies statistical methods to analyze the contributions of different parameters to the regression error.
+
+> This script uses library that are not installed by default with **PERLA**, but see the section [Installation](#installation) for how to install the extra dependencies.
+
+To associate each result with a given type of network it is necessary to report in the [configuration](/examples/evaluate_representations/config/evaluation/dist_multi_regression_evaluation.yaml) file all the map "babbling policy" -> `run_id`s of the networks trained on it.
+
+```yaml
+run_id_dict:
+  Canalizing:
+    <run_id1>
+    <run_id2>
+		...
+	Agnostic:
+		...
+```
+
+The [bambi](https://bambinos.github.io/bambi/) library is used to fit a Hierarchical Bayesian Linear Mixed Model on the regression error, using the *pretraining type* (Canalizing, Agnostic, etc), the *ablation*, and the *foveation* of the object as fixed effects, and the `run_id`s of both the pretraning and probe networks as random intercepts.
+
+
+---
+
+# Multi-running
+
+One of the most interesting features of Hydra is its ability to schedule multiple runs with different values of a parameter.
+As an example, consider running a data collection with two different seeds, `0` and `1`. This can be easily achieved by adding one flag to the command line when running the script:
+
+```bash
+.../perla$ uv run examples/collect_dataset.py -m simulation.seed=0,1
+``` 
+
+This will run two instances of the script, where the only difference will be the seed used for the random operations.
+But this can be used for more involved differences, such as the control strentgth in the policy or MIMo's pose, all at the same time:
+
+```bash
+.../perla$ uv run examples/collect_dataset.py -m policy/module/prereaching/field_params=mature,strong,weak env/env/init_pose=sitting,supine
+``` 
+
+This command will create 6 runs with all the combinations of parameters listed. The same can be achieved by specifying the following entry in the configuration file:
+
+```yaml
+hydra:
+	sweeper:
+		params:
+			simulation.seed: 0,1
+			policy/module/prereaching/field_params: mature,strong,weak
+			env/env/init_pose: sitting
+```
+
+and then the script only requires the `-m` flag from the command line
+
+```bash
+.../perla$ uv run examples/collect_dataset.py -m
+``` 
+
+With the large number of parameters that can be changed, this can lead to the collection of an enormous amount of different trajectories, as the sweeper passes all their combinations.
+Together with **PERLA** is shipped a "non-exhaustive" random sweeper, that instead samples a fixed amount of runs to execute from the full random parameter space. 
+To use this sweeper instead of the default one it is necessary to point to it in the defaults list of the config file
+
+```yaml
+defaults:
+	...
+  - override hydra/sweeper: random
+```
+
+and then the parameters of the sweeper can be defined in the same way, with the sole addition of the `seed` for the sweeper (which is *not* the same as the seed for the environment generation) and the `num_samples` indicating how many runs to execute.
+
+```yaml
+hydra:
+	sweeper:
+		seed: 42
+		num_samples: 2
+		params:
+			simulation.seed: 0,1
+			policy/module/prereaching/field_params: mature,strong,weak
+			env/env/init_pose: sitting
+```
+
+This is particularly useful for collecting a large number of trajectories to form entire datasets with one command line and configuration file alone. Two configuration files are already provided in the [collect_data](/examples/collect_data/) directory of examples as a reference: [multi_collect.yaml](/examples/collect_data/config/multi_collect.yaml) and [multi_collect_probe.yaml](/examples/collect_data/config/multi_collect_probe.yaml).
 
 
 # Useful links while developing

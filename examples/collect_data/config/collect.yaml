@@ -13,6 +13,11 @@ defaults:
   - override policy/module/prereaching/low_pass_target_beta: smooth_arms
   - override policy/module/prereaching/noise_params: consistent
 
+simulation:
+  n_pre_steps: 0
+  seed: 0
+  dominant_eye: left
+
 policy:
   module:
     prereaching:

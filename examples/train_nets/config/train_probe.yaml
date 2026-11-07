@@ -20,7 +20,7 @@ datamodule:
   shuffle_val_scenes: false
   shuffle_test_scenes: false
 
-  datapath: ${hydra:runtime.cwd}/toyreach_data
+  datapath: ${hydra:runtime.cwd}/data_probe
 
   scene_params:
     prefix: probe_scenelpc

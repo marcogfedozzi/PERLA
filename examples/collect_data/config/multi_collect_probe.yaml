@@ -1,8 +1,7 @@
 
 defaults:
-  - collect_oracle
-  - _self_
-  - override env/env/toy_controller/toys_path: random_head
+  - collect_probe
+  - _self
   - override hydra/sweeper: random
 
 
@@ -16,7 +15,7 @@ collector:
 
 
 dataset: 
-  path: ${hydra:runtime.cwd}/data
+  path: ${hydra:runtime.cwd}/data_probe
 
 hydra:
   sweeper:
