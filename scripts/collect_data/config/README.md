@@ -17,6 +17,12 @@ These are the files used to collect one (or more) trajectory. These all present 
 - `multi_collect.yaml`: uses a custom Hydra sweeper plugin to run multiple successive instances of randomized environments, sampled from the full parameter space defined in the config. 
 - `multi_collect_probe.yaml`: as `multi_collect.yaml` but using the `collect_oracle` as a base, and with a different toy path. Used to collect the dataset on which to train the linear probes.
 
+## Modifying the Configuration at Runtime
+
+It was already discussed how the Hydra configuration files describe parameters that can be overridden at runtime from the commandline. However the large size of this configuration tree means that some parameters are interconnected and should be changed in unison. To facilitate this, top-level configuration files are provided and should be preferred to accessing low-level paremeters whenever possible.
+
+Let's take vision as an example. Images can be encoded in either *Logpolar* or *Cartesian* mapping. This impacts many parameters, from the vision class used by the environment (defined in the top-level [env/default.yaml](env/default.yaml)), to the
+
 ## Config Instances
 
 These files, in the lower layer of the config tree, represent classes to instantiate (see `hydra.utils.instantiate` in the python scripts).
@@ -88,3 +94,36 @@ prereaching:
 ```
 
 The chain of definition and dependencies runs quite deep, but since it follows exactly the source code, knowing that it is easy to understand what to modify and how.
+
+# Env
+
+The environment configs are nested within the [env](env) branch, but note that the [Gymnasium](https://gymnasium.farama.org/index.html) environment is nested within a [TorchRL](https://docs.pytorch.org/rl/stable/index.html) environment, used to rename some keys and to wrap it in a container that is able to operate on tensordicts and in general with TorchRL handling of environment stepping.
+
+The environment defines the classes used for processing MIMo's sensory stimuli. While most use the default class, vision can instead be changed to one of the various implementations defined in the [vision](vision) branch. Since the type of vision impacts many parameters beyond the class itself, its suggested to change the type of vision (*Logpolar* or *Cartesian*, *high-* or *low-res*) acting directly on the top-level vision branch.
+
+# The Environment Definition
+
+As already mentioned, the environment XML is generated at runtime from MIMo's [scene_composer.py](/MIMo/mimoEnv/scene_composition/scene_composer.py). The many parameters defining the boundaries of the generative process are presented in the [scene_composer](env/env/scene_composer/default.yaml) branch of the config tree, where only one configuration file is present.  
+This defines the location of template files  
+```yaml
+template_scene_file: template_scene.xml
+```
+the minimum and maximum values that random uniform distributions sampled by the scene generator can take  
+```yaml
+toy_distance_range: [0.5, 1.5]
+...
+
+wallparams:
+  floor:
+    material:
+      specular:
+        min: 0.0
+        max: 0.6
+```
+
+as well as setting the location and orientation of MIMo, taking those values from the definition of the init pose taken by MIMo (defined in the [init_pose](env/env/init_pose/) branch).  
+```yaml
+init_mimo_pos: ${env.env.init_pose.init_xpos}
+init_mimo_quat: ${env.env.init_pose.init_xquat}
+locked_position: ${env.env.init_pose.locked}
+```

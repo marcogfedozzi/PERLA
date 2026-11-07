@@ -49,11 +49,7 @@ class MIMoToysEnv(MIMoCustomEnv):
 		self.ver = MIMo_version
 		self.init_pose: BodyPose = init_pose
 
-		self.scene_composer: SceneComposer = scene_composer(
-			mimo_version=self.ver,
-			init_mimo_pos=self.init_pose.init_xpos,
-			init_mimo_quat=self.init_pose.init_xquat,
-			locked_position=self.init_pose.locked)
+		self.scene_composer: SceneComposer = scene_composer
 		
 		self.scene_data = self.scene_composer.make_scene()
 		self.scene_composer.write_scene_file()
