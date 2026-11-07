@@ -138,7 +138,7 @@ In RL the observations would be used to fill a Replay Buffer and train the polic
 The default collection process can be run with
 
 ```bash
-.../perla$ uv run scripts/collect_dataset.py
+.../perla$ uv run scripts/collect_trajectory.py
 ``` 
 
 and this will proceed to generate one trajectory in which MIMo is controlled with the prereaching-inspired policy.
@@ -197,7 +197,7 @@ As we might want to compare backbones trained on different versions of the datas
 The collection reuses the same code that collected the original dataset, with the differences in the environment and policy described in the [collect_oracle.yaml](/scripts/collect_data/config/collect_oracle.yaml) configuration file.
 
 ```bash
-.../perla$ uv run scripts/collect_dataset.py --config-name collect_probe
+.../perla$ uv run scripts/collect_trajectory.py --config-name collect_probe
 ``` 
 
 ### Training Linear Probes on Pretrained Backbones
@@ -277,14 +277,14 @@ One of the most interesting features of Hydra is its ability to schedule multipl
 As an example, consider running a data collection with two different seeds, `0` and `1`. This can be easily achieved by adding one flag to the command line when running the script:
 
 ```bash
-.../perla$ uv run scripts/collect_dataset.py -m simulation.seed=0,1
+.../perla$ uv run scripts/collect_trajectory.py -m simulation.seed=0,1
 ``` 
 
 This will run two instances of the script, where the only difference will be the seed used for the random operations.
 But this can be used for more involved differences, such as the control strentgth in the policy or MIMo's pose, all at the same time:
 
 ```bash
-.../perla$ uv run scripts/collect_dataset.py -m policy/module/prereaching/field_params=mature,strong,weak env/env/init_pose=sitting,supine
+.../perla$ uv run scripts/collect_trajectory.py -m policy/module/prereaching/field_params=mature,strong,weak env/env/init_pose=sitting,supine
 ``` 
 
 This command will create 6 runs with all the combinations of parameters listed. The same can be achieved by specifying the following entry in the configuration file:
@@ -301,7 +301,7 @@ hydra:
 and then the script only requires the `-m` flag from the command line
 
 ```bash
-.../perla$ uv run scripts/collect_dataset.py -m
+.../perla$ uv run scripts/collect_trajectory.py -m
 ``` 
 
 With the large number of parameters that can be changed, this can lead to the collection of an enormous amount of different trajectories, as the sweeper passes all their combinations.

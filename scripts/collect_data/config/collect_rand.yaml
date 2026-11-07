@@ -8,6 +8,6 @@ logging:
   prefix: randscene
 
   name: "${logging.prefix}_s${simulation.seed}\
-    _tp${get_c:${env.env.toy_controller.toys_path.name}}\
+    _tp${get_c:${env.env.toy_controller.toy_path.name}}\
     _fs${env.env.frame_skip}\
     _mc${to_str:${policy.module.max_ctrl}}"

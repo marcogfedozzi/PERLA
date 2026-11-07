@@ -3,7 +3,7 @@
 defaults:
   - collect
   - override vision: lpc_lowres
-  - override env/env/toy_controller/toys_path: moving_head # eye # moving_head none
+  - override env/env/toy_controller/toy_path: moving_head # eye # moving_head none
   - _self_
 
 logging:

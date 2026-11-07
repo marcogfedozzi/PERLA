@@ -1,106 +1,106 @@
-_target_: perla.control.params.toys_path.ToysPath
+_target_: perla.control.params.toy_path.ToysPath
 
 points:
   _convert_: partial
   raise:
-    _target_: perla.control.params.toys_path.MidPointR
+    _target_: perla.control.params.toy_path.MidPointR
     time: [1,1]
     wait: [0,0]
     offset:
-      _target_: perla.control.params.toys_path.MidPointR._Offset
+      _target_: perla.control.params.toy_path.MidPointR._Offset
       min: [0,0,0.3]
       max: [0,0,0.3]
     check_collision: false
 
   approach:
-    _target_: perla.control.params.toys_path.MidPointR
+    _target_: perla.control.params.toy_path.MidPointR
     time: [2,4]
     wait: [0,0]
     offset:
-      _target_: perla.control.params.toys_path.MidPointR._Offset
+      _target_: perla.control.params.toy_path.MidPointR._Offset
       min: [0.5, 0.4,0.1] # far enough to avoid collisions, hopefully
       max: [0.6, 0.5,0.4]
     check_collision: false
 
 
   head:
-    _target_: perla.control.params.toys_path.MidPointR
+    _target_: perla.control.params.toy_path.MidPointR
     time: [3,6]
     wait: [0,4]
     offset:
-      _target_: perla.control.params.toys_path.MidPointR._Offset
+      _target_: perla.control.params.toy_path.MidPointR._Offset
       min: [0.55,-0.2,0.15]
       max: [0.6, 0.2, 0.35]
     check_collision: true
     offset_body: head
 
   point0:
-    _target_: perla.control.params.toys_path.MidPointR
+    _target_: perla.control.params.toy_path.MidPointR
     time: [3,6]
     wait: [0,2]
     offset:
-      _target_: perla.control.params.toys_path.MidPointR._Offset
+      _target_: perla.control.params.toy_path.MidPointR._Offset
       min: [0.4,-0.4,0.1]
       max: [0.6, 0.4,0.3]
     check_collision: true
 
   point1:
-    _target_: perla.control.params.toys_path.MidPointR
+    _target_: perla.control.params.toy_path.MidPointR
     time: [3,6]
     wait: [0,2]
     offset:
-      _target_: perla.control.params.toys_path.MidPointR._Offset
+      _target_: perla.control.params.toy_path.MidPointR._Offset
       min: [0.3,-0.6,0.0]
       max: [0.8, 0.6,0.4]
     check_collision: true
 
   point2:
-    _target_: perla.control.params.toys_path.MidPointR
+    _target_: perla.control.params.toy_path.MidPointR
     time: [3,6]
     wait: [0,2]
     offset:
-      _target_: perla.control.params.toys_path.MidPointR._Offset
+      _target_: perla.control.params.toy_path.MidPointR._Offset
       min: [0.3,-0.6,0.0]
       max: [0.8, 0.6,0.6]
     check_collision: true
 
   point3:
-    _target_: perla.control.params.toys_path.MidPointR
+    _target_: perla.control.params.toy_path.MidPointR
     time: [3,6]
     wait: [0,2]
     offset:
-      _target_: perla.control.params.toys_path.MidPointR._Offset
+      _target_: perla.control.params.toy_path.MidPointR._Offset
       min: [0.3,-0.6,0.0]
       max: [0.8, 0.6,0.6] 
     check_collision: true
   
   point4:
-    _target_: perla.control.params.toys_path.MidPointR
+    _target_: perla.control.params.toy_path.MidPointR
     time: [3,6]
     wait: [0,2]
     offset:
-      _target_: perla.control.params.toys_path.MidPointR._Offset
+      _target_: perla.control.params.toy_path.MidPointR._Offset
       min: [0.3,-0.6,0.0] 
       max: [0.8, 0.6,0.6] 
     check_collision: true
   
   head2:
-    _target_: perla.control.params.toys_path.MidPointR
+    _target_: perla.control.params.toy_path.MidPointR
     time: [3,6]
     wait: [0,4]
     offset:
-      _target_: perla.control.params.toys_path.MidPointR._Offset
+      _target_: perla.control.params.toy_path.MidPointR._Offset
       min: [0.4,-0.2,0.15]
       max: [0.45, 0.2, 0.35]
     check_collision: true
     offset_body: head
   
   depart:
-    _target_: perla.control.params.toys_path.MidPointR
+    _target_: perla.control.params.toy_path.MidPointR
     time: [3,6]
     wait: [0,0]
     offset:
-      _target_: perla.control.params.toys_path.MidPointR._Offset
+      _target_: perla.control.params.toy_path.MidPointR._Offset
       min: [0.5, 0.4,0.1] # far enough to avoid collisions, hopefully
       max: [0.6, 0.5,0.4]
     check_collision: false

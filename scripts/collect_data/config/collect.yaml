@@ -2,7 +2,7 @@ defaults:
   - default
   - _self_
   - override env/env/proprio_params: all
-  - override env/env/toy_controller/toys_path: head
+  - override env/env/toy_controller/toy_path: head
   - override env/env/init_pose: sitting # which pose MIMo should assume (sitting, supine, ...)
   - override vision: logpolar
   - override policy/module/prereaching/target_scheduler/agnostic: wide
@@ -42,7 +42,7 @@ logging:
     _fp${get_c:${policy.module.prereaching.field_params.name}}\
     _jp${get_c:${policy.module.prereaching.joint_ctrl_params.name}}\
     _np${get_c:${policy.module.prereaching.noise_params.name}}\
-    _tp${get_c:${env.env.toy_controller.toys_path.name}}\
+    _tp${get_c:${env.env.toy_controller.toy_path.name}}\
     _sp${to_str:${policy.module.prereaching.target_scheduler.period}}\
     _fs${env.env.frame_skip}\
     _mp${get_c:${env.env.init_pose.name},3}\

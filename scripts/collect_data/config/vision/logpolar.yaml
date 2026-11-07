@@ -1,7 +1,7 @@
 eye_ver:  ""
 map:           logpolar
 resolution:    highres
-dominant_map:  ${vision_map}
+dominant_map:  ${map}
 class:         ${cls:mimoVision.vision.LogPolarVision}
 params:
   eye_left:

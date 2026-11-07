@@ -1,7 +1,7 @@
 defaults:
   - _self_
   - init_pose@env/init_pose:           supine
-  - proprio_params@env/proprio_params: torque
+  - proprio_params@env/proprio_params: all
   - scene_composer@env/scene_composer: default
   - toy_controller@env/toy_controller: default
 
@@ -23,7 +23,7 @@ env:
 
   MIMo_version: v1
   env_name: MIMoToysEnv-v0
-  render_mode: rgb_array
+  render_mode: rgb_array # human: opens a separate window for visualization; rgb_array: renders in the background
   frame_skip: null
 
   init_pose: null

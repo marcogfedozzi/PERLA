@@ -33,7 +33,7 @@ hydra:
       policy/module/prereaching/noise_params: consistent,default,spike
       policy/module/prereaching/field_params: weak,strong
       policy/module/prereaching/joint_ctrl_params: default,weak
-      env/env/toy_controller/toys_path: moving_head,moving_eye
+      env/env/toy_controller/toy_path: moving_head,moving_eye
   launcher:
     n_jobs: 1
     max_nbytes: 1M

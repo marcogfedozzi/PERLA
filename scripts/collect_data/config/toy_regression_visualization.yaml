@@ -2,8 +2,8 @@ defaults:
  - collect_oracle
  - override env/env/proprio_params: all
  - override env/env/init_pose: sitting
- - override env/env/toy_controller/toys_path: random_head
- - override ds_variants/collection: frame_skip
+ - override env/env/toy_controller/toy_path: random_head
+ - override collection: frame_skip
  - override policy/module/prereaching/field_params: mature
  - override policy: default
 
@@ -47,14 +47,14 @@ module:
 collect:
   #datapath: ${hydra:runtime.cwd}/trajectories/open_loop.csv
   datadir: trajectories_toypos_nrmlz
-  datapath: ${hydra:runtime.cwd}/${collect.datadir}/ol_${oc.select:module.run_id, ${scripted_run_id}}_${simulation.seed}_tp${get_c:${env.env.toy_controller.toys_path.name}}_mp${get_c:${env.env.init_pose.name},3}.csv #parquet
+  datapath: ${hydra:runtime.cwd}/${collect.datadir}/ol_${oc.select:module.run_id, ${scripted_run_id}}_${simulation.seed}_tp${get_c:${env.env.toy_controller.toy_path.name}}_mp${get_c:${env.env.init_pose.name},3}.csv #parquet
   ablation: true
   regression_target: dist
 
 logging:
   prefix: toypos
   name: "${logging.prefix}_${oc.select:module.run_id, ${scripted_run_id}}_s${simulation.seed}\
-    _tp${get_c:${env.env.toy_controller.toys_path.name}}\
+    _tp${get_c:${env.env.toy_controller.toy_path.name}}\
     _fs${env.env.frame_skip}\
     _mp${get_c:${env.env.init_pose.name},3}"
 

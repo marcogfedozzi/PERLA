@@ -2,7 +2,7 @@
 defaults:
   - collect_oracle
   - _self_
-  - override env/env/toy_controller/toys_path: random_head
+  - override env/env/toy_controller/toy_path: random_head
 
 
 dataset: 

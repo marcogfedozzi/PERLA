@@ -1,4 +1,4 @@
-_target_: perla.control.params.toys_path.ToysPath
+_target_: perla.control.params.toy_path.ToysPath
 
 points: {}
 

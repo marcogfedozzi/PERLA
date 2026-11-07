@@ -1,7 +1,7 @@
 # This is a minimal working example to collect a trajectory with a given policy
 # This script is stripped of many utilities that are actually suggested to be used to have
 # cleaner saved files.
-# Check `collect_dataset.py` once you got familiar with the barebone collection pipeline provided here
+# Check `collect_trajectory.py` once you got familiar with the barebone collection pipeline provided here
 
 # Few components are needed to collect the data, and the whole process is actually
 # identical to running a Reinforcement Learning policy

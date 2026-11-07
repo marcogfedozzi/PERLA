@@ -1,4 +1,4 @@
-# If you haven't done so yet, go check the `collect_dataset_minimal.py` file in this folder
+# If you haven't done so yet, go check the `collect_trajectory_minimal.py` file in this folder
 # for a more streamlined data collection process.
 # Here we add a couple of utility functions and checks that make the collection more
 # efficient or do some cleanup for us.

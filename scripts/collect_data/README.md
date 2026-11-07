@@ -1,8 +1,10 @@
 
 # Collect Data
 
-The collection of multiple visually distinct scenes happens with a single script: `collect_dataset.py`.
+The collection of multiple visually distinct scenes happens with a single script: `collect_trajectory.py`.
 The [main README](/README.md) has already explained the role of Hydra configuration files in setting the parameters for the generated environment and collection procedure, and has shown how to override these parameters from command line.
+
+A minimal implementation of the collection loop is presented in `collect_trajectory_minimal.py`: this has educational value in that it allows to focus on the most important pieces, but lacks some of corollary features that are instead present in the complete script `collect_trajectory.py`.
 
 
 ## Environment

@@ -2,7 +2,7 @@ eye_ver:  ""
 
 map:           cartesian
 resolution:    highres
-dominant_map:  ${vision_map}
+dominant_map:  ${map}
 class:         ${cls:mimoVision.vision.SimpleVision}
 
 params:

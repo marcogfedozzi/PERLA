@@ -1,33 +1,33 @@
-_target_: perla.control.params.toys_path.ToysPath
+_target_: perla.control.params.toy_path.ToysPath
 
 points:
   _convert_: partial
   p0:
-    _target_: perla.control.params.toys_path.MidPointR
+    _target_: perla.control.params.toy_path.MidPointR
     time: [0.1, 0.1]
     wait: [0,0]
     offset:
-      _target_: perla.control.params.toys_path.MidPointR._Offset
+      _target_: perla.control.params.toy_path.MidPointR._Offset
       min: [0,0,0]
       max: [0,0,0]
     check_collision: false
 
   p1:
-    _target_: perla.control.params.toys_path.MidPointR
+    _target_: perla.control.params.toy_path.MidPointR
     time: [2,2]
     wait: [30,30]
     offset:
-      _target_: perla.control.params.toys_path.MidPointR._Offset
+      _target_: perla.control.params.toy_path.MidPointR._Offset
       min: ${policy.module.prereaching.target_scheduler.fixed_tgt}
       max: ${policy.module.prereaching.target_scheduler.fixed_tgt}
     check_collision: false
 
   p2:
-    _target_: perla.control.params.toys_path.MidPointR
+    _target_: perla.control.params.toy_path.MidPointR
     time: [0.1, 0.1]
     wait: [0,0]
     offset:
-      _target_: perla.control.params.toys_path.MidPointR._Offset
+      _target_: perla.control.params.toy_path.MidPointR._Offset
       min: [0,0,0]
       max: [0,0,0]
     check_collision: false

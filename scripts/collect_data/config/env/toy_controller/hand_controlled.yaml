@@ -1,6 +1,6 @@
 defaults:
   - _self_
-  - toys_path: eye
+  - toy_path: eye
 
 _target_: perla.control.mocap_traj_ctrl.MocapControl
 _partial_: true
@@ -10,7 +10,7 @@ num_toys: null
 
 mocap_name: toy_mocap
 equality_name: toy_ctrl
-toys_path: null
+toy_path: null
 
 wait_on_contact: 2
 

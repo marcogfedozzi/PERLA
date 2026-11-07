@@ -1,6 +1,6 @@
 defaults:
   - default
-  - override toy_controller/toys_path@env.toy_controller/toys_path: none
+  - override toy_controller/toy_path@env.toy_controller/toy_path: none
   - override toy_controller@env.toy_controller: default
   - _self_
 
