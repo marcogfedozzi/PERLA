@@ -12,6 +12,8 @@ from torch import nn, Tensor
 from torchrl.envs.utils import RandomPolicy
 
 class RandomActor(nn.Module):
+    """An actor returning a random control signal"""
+    
     def __init__(self, env, max_ctrl: float = np.inf, *args, **kwargs):
         super().__init__()
         self.action_spec = env.action_spec

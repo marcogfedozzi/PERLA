@@ -73,7 +73,6 @@ def make_env(cfg: omegaconf.DictConfig, **kwargs) -> MIMoToysEnv:
 	"""Create the environment using hydra utils."""
 	
 	env: GymEnv = hydra.utils.instantiate(cfg.env, **kwargs)
-	print(env)
 
 	env.set_seed(cfg.simulation.seed)
 	env.auto_register_info_dict()

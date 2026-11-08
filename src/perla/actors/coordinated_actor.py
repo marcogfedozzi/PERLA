@@ -8,6 +8,8 @@ import mimoEnv.utils as me_utils
 from torch import nn, Tensor
 
 class CoordinatedPolicy(nn.Module):
+	"""The default actor that generates a control signal to an observations using the Prereaching and Grasp behavior.
+	"""
 
 	def __init__(self, 
 			  env,
@@ -52,6 +54,12 @@ class CoordinatedPolicy(nn.Module):
 	
 	@property
 	def relative_target_pose(self):
+		"""The pose of the attention target with respect to the reference body.
+		
+		Returns:
+			r (dict[str, dict[str, np.NDArray]]): the relative pose
+		"""
+
 		r = self.prereach.targets_pose.copy()
 		for k, v in r.items():
 			v["xpos"] = self._rel_xpos(v["xpos"])

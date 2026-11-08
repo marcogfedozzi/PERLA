@@ -51,8 +51,6 @@ class PrereachingBehavior:
         self.jnt_ctrl_params = joint_ctrl_params
         
         self.HEAD_SUBSET = ['head', 'left_eye', 'right_eye']
-        #self.HEAD_SUBSET = ['left_eye', 'right_eye', 'head']
-        #self.HEAD_SUBSET = ['head', 'right_eye', 'left_eye']
         
         self.HAND_SUBSET = []
 

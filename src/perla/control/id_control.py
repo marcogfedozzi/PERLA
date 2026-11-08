@@ -27,7 +27,14 @@ def operational_inertiaMatrix_from_configurational(Omega, A):
 	"""
 	Returns the pseudo-inertia matrix of the robot in task space, 
 	given the **inverse** inertia matrix in configuration space and the task jacobian.
+
+	Args:
+		Omega (np.NDArray): the **inverse** inertia matrix in joint space
+		A (np.NDArray): the Jacobian (or analogous) matrix
+	Returns:
+		Lambd (np.NDArray): the pseudo-inertia in task space
 	"""
+
 	return Inv(A @ Omega @ A.T )
 
 	
@@ -40,13 +47,6 @@ def regularized_operational_inertiaMatrix_from_configurational(Omega, A, lam_max
 	lam = adaptive_lam(L_inv, lam_max, sigma_thresh)
 
 	return RegInv(L_inv, lam**2)
-
-def adaptive_lam(A, lam_max=0.05, sigma_thresh=0.05):
-	sigma_min = np.linalg.eigvalsh(A)[0]
-	if sigma_min >= sigma_thresh:
-		return 0.0
-
-	return lam_max * (1 - sigma_min/sigma_thresh)**2
 
 Lambd = operational_inertiaMatrix_from_configurational
 RegLambd = 	regularized_operational_inertiaMatrix_from_configurational
@@ -91,6 +91,13 @@ class Task:
 		self.fields = fields if isinstance(fields, list) else list(fields)
 
 	def __call__(self, eef: EEFPoint, qvel: Optional[NDArray] = None):
+		"""Returns the total force desired at an EEF under the effect of all the
+		fields of this task.
+
+		Args:
+			eef (EEFPoint): the frame of the End Effector
+			qvel (np.NDArray): the joint velocity of the whole body
+		"""
 		
 		effect = np.zeros(6)
 
@@ -100,6 +107,8 @@ class Task:
 
 
 class _Controller:
+	"""The generic class implementing the Task Priority control paradigm.
+	"""
 	
 	def __init__(self, env: me.MIMoEnv, *args, **kwargs):
 
@@ -123,13 +132,25 @@ class _Controller:
 		return ctrl
 
 	def step(self, qact = None):
+		"""Generates the control signal given an external torque applied to the actuators.
+
+		Calls an internal, implementation-dependent, `_step` function for the actual computation.
+		Args:
+			qact (np.NDArray | None): an external force to consider during control (e.g. gravity, torque from other controllers)
+		Returns:
+			ctrl (np.NDArray): the control signal, with the same dimensionality as the number of actuators
+		"""
+
+		# Null Space
 		Q = np.eye(self.model.nv)
 
+		# Inertia matrix
 		M = np.zeros((self.model.nv, self.model.nv))
 		mujoco.mj_fullM(self.model, M, self.data.qM)
 
 		y, Q = self._step(qact, Q, M)
-		
+
+		# Control
 		ctrl = np.zeros((self.model.nu), dtype=np.float64) # control signal without uncontrolled joints
 		ctrl[self._indexes['actuator_ids']] = y[self._indexes['dof_ids']] # control signal
 		ctrl = self._clip_ctrl(ctrl)
@@ -138,6 +159,7 @@ class _Controller:
 
 	
 class TaskController(_Controller):
+	"""A general class that is meant to represents all the controllers acting on a smaller group of all available actuators."""
 	
 	def __init__(self, env: me.MIMoEnv, subtree_type: str, check_constraints: bool = True, *args, **kwargs):
 
@@ -147,12 +169,30 @@ class TaskController(_Controller):
 		super().__init__(env, *args, **kwargs)
 
 	def _set_indexes(self):
+		"""Return only the actuator (and joint) indexes belonging to the subtree specified in the init.
+		"""
+		
 		return IndexGetter(self.model)(subtree_type=self.subtree_type, check_constraints=self.check_constraints)
 		
 
 class IDController(TaskController):
+	"""The controller generating the driving signal using the Jacobian linearization for Inverse Dynamics. 
+
+	Each IDController instance is designed to satisfy only one Task.
+	"""
 
 	def __init__(self, env: me.MIMoEnv, task: Task, eef: EEFPoint, subtree_type: str, use_underactuation = False, *args, **kwargs):
+		"""
+		Args:
+			env (MujocoEnv): the environment
+			task (Task): the task to satisfy
+			eef (EEFPoint): the End Effector the task applies to
+			substree_type (str): a group of joints to control. See the `IndexGetter` definition for available groups.
+			use_underactuation (bool): whether to control **only** the joints specified by the `subtree_type`, 
+				shrinking all matrices to only represent those. Avoids using information from the whole body for control and
+				effectively moves each group/limb independently. Reducing the matrices size however helps with the stability
+				of the solutions. 
+		"""
 
 		super().__init__(env, subtree_type)
 		
@@ -170,8 +210,11 @@ class IDController(TaskController):
 		self.gears[self._indexes['dof_ids']] = self.model.actuator_gear[self._indexes["actuator_ids"], 0]
 
 		self.use_UA = use_underactuation
+
+		# the matrix of the controlled joints
 		self.U = np.eye(self.model.nv) - self.UA if self.use_UA else np.eye(self.model.nv)
 
+		# define the indexes used to access the reduced matrices from the whole-body ones, and vice-versa
 		if self.use_UA:
 			self.red_rc = np.s_[np.ix_(self._indexes['dof_ids'], self._indexes['dof_ids'])]
 			self.red_c 	= np.s_[:, self._indexes['dof_ids']]
@@ -183,21 +226,49 @@ class IDController(TaskController):
 			self.red_r 	= np.s_[:]
 
 
-	def _step(self, qact = None, Q = None, M = None):	
+	def _step(self, qact = None, Q = None, M = None):
+		"""Computes the control and updates Null Space.
+
+		Args:
+			qact (np.NDArray): external torques (e.g. from previous tasks)
+			Q (np.NDArray): existing Null Space (e.g. from previous tasks)
+			M (np.NDArray): current inertia matrix in joint space
+
+		Returns:
+			y (np.NDArray): the control signal satisfying this task in the existing Null Space
+			Q (np.NDArray): the new Null Space of this task combined with the existing one
+		"""
+		
 		y = qact # control signal
 
 		## ---- Field effects ---- ##
-		out_y, out_Q = self.field_effects(y, Q, M)
+		out_y, out_Q = self.solve_task(y, Q, M)
 
 		y[self.red_r] 	= out_y
 		Q[self.red_rc] 	= out_Q
 
 		return y, Q
 	
-	def field_effects(self, y, Q, M):
+	def solve_task(self, y, Q, M):
+		"""Computes the torques necessary to generate the desired forces at the EEF.
+
+		The desired force is obtained by finding the effect of the Task on the controlled EEF.
+		The formulation by Khatib, defining the pseudo-inverse minimizing the kinetic energy of the system,
+		is used here (see the `crux` method definition for more). 
+		
+		Args:
+			qact (np.NDArray): external torques (e.g. from previous tasks)
+			Q (np.NDArray): existing Null Space (e.g. from previous tasks)
+			M (np.NDArray): current inertia matrix in joint space
+		Returns:
+			y (np.NDArray): the control signal satisfying this task in the existing Null Space
+			Q (np.NDArray): the new Null Space of this task combined with the existing one
+		"""
+		
 		F = self.task(self.eef, self.data.qvel) # get force in SE(3) space
 		J = self.eef.point.jac
 
+		# reduce the matrices to controlled joints only if `use_underactuation`
 		M = M[self.red_rc]
 		Q = Q[self.red_rc]
 		J = J[self.red_c]
@@ -211,8 +282,7 @@ class IDController(TaskController):
 		# problem of the one solved by the original Khatib formulation
 		J_s 	= crux(J_s_inv, M) 	# (J^{T#}_k Q_{k-1})^{#} 
 
-		#F = Inv(Lambd(self.M, J_s_inv)) @ F # desired force, unneeded, fields are already expressing a force
-
+		# Math formulation:
 		# rho_k = rho_{k-1} + Q_{k-1}(J^{T#}_k Q)^{#} (F_k - J^{T#}rho_{k-1})
 		y = y + Q @ J_s @ (F - J_invT @ y)
 		Q = Q @ (np.eye(Q.shape[0]) - J_s @ J_s_inv)
@@ -424,6 +494,11 @@ class JointController(_Controller):
 		return f"JointController || subtree: {self._indexes['joint_names']})"
 	
 class MultiController(TaskController):
+	"""A single controller orchestrating multiple controllers, each operating on an EEF.
+	
+	The control signal is obtained by running each controller as a separate task priority level,
+	with the order of insertion in this MultiController dictating the hierarchy.
+	"""
 	
 	def __init__(self, env: me.MIMoEnv, gravity_compensation_on: bool = True):
 		super().__init__(env, 'anything', False)
@@ -443,6 +518,10 @@ class MultiController(TaskController):
 		self._default_Q[self._indexes['dof_ids'],self._indexes['dof_ids']] = 1
 
 	def add_controller(self, subtree_type, eef: Optional[EEFPoint]=None, fields=None, controller_kwargs: Dict = {}):
+		"""Add a new IDController (or subclass of) to the queue.
+		
+		The correct controller and the relative Task are generated from the function parameters.
+		"""
 
 		_is_gaussian_noise 	= controller_kwargs.get('noise_var', 0) 	> 0
 		_is_spike_noise 	= controller_kwargs.get('spike_chance', 0) 	> 0
@@ -470,6 +549,8 @@ class MultiController(TaskController):
 		self.controllers.append(controller)
 
 	def add_joint_controller(self, target_posture: Dict[str, float], control_params: Dict = {}):
+		"""Add a JointController to the queue."""
+
 		controller = JointController(self.env, target_posture=target_posture, control_params=control_params)
 		self.controllers.append(controller)
 
@@ -480,18 +561,10 @@ class MultiController(TaskController):
 		M = np.zeros((self.model.nv, self.model.nv))
 		mujoco.mj_fullM(self.model, M, self.data.qM)
 
-		#print(f"Cond M: {np.linalg.cond(M)}")
-		#eigvalsh = np.linalg.eigvalsh(M)
-		#diag_M  = np.diag(M)
-		#print({str(self._indexes['actuator_names'][idx]): float(diag_M[self._indexes['dof_ids'][idx]]) for idx in range(len(self._indexes['actuator_ids']))})
-		#print(eigvalsh)
-
 		y, Q = self._step(qact, Q, M)
 		
 		ctrl = np.zeros((self.model.nu), dtype=np.float64) # control signal without uncontrolled joints
 		ctrl[self._indexes['actuator_ids']] = y[self._indexes['dof_ids']] # control signal
-
-		#print({self.model.actuator(act_id).name: val for act_id, val in zip(self.env.mimo_actuators, ctrl)})
 
 		ctrl = self._clip_ctrl(ctrl)
 
@@ -544,8 +617,14 @@ class MultiController(TaskController):
 
 		return tot_jgroup
 
-	def get_total_field_at_eff(self, eef):
-		"""return the total field an EEF is subject to across tasks"""
+	def get_total_field_at_eff(self, eef: EEFPoint):
+		"""Return the total field an EEF is subject to across tasks.
+		
+		Args:
+			eef (EEFPoint): the desired EEF to compute the total desired force at
+		Returns:
+			effect (np.NDArray): the 6D (translation, rotation) desired force summed across all tasks operating on `eef`
+		"""
 
 		effect = np.zeros(6)
 
