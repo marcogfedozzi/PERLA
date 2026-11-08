@@ -15,7 +15,7 @@ from numpy.typing import NDArray
 
 from functools import partial, cached_property
 
-class PrereachingReflex:
+class PrereachingBehavior:
 
     HANDEDNESS      = ['left', 'right', 'both', 'none']
     EYE_DOMINANCE   = ['left', 'right']
@@ -73,13 +73,6 @@ class PrereachingReflex:
         self.eyes_target_name = eyes_target_name
         self.num_controllers = 2
 
-
-        #if self._scheduler.is_attn() or self._scheduler.is_rand():
-        #    self.left_hand_target_name = head_target_name   if handedness != 'right' else None
-        #    self.right_hand_target_name = head_target_name  if handedness != 'left'  else None
-        #    logging.debug(f"Using the same target for {handedness} hand{'s' if handedness == 'both' else ''} and head")
-        
-        #el
         if handedness in ['left', 'right', 'both']:
             assert handedness != 'left' or left_hand_target_name is not None, "Left hand target name must be provided"
             assert handedness != 'right' or right_hand_target_name is not None, "Right hand target name must be provided"

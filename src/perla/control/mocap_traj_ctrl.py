@@ -4,8 +4,8 @@ import numpy as np
 from perla.control.frames import iFrame, ControllableFrame, StaticFrame
 from perla.control.timers import GeneratorTimer, DeltaTimer, cTimer, flagTimer
 import perla.control.frames as bf
-from perla.control.params.toys_path import MidPoint, Oscillation
-from perla.control.params import ToysPath
+from perla.control.params.toy_path import MidPoint, Oscillation
+from perla.control.params import ToyPath
 
 import mimoEnv.envs.mimo_env as me
 import mimoEnv.utils as me_utils
@@ -375,7 +375,7 @@ class AutonomousMocapControl(MocapControl):
 
     def __init__(self, env: me.MIMoEnv, mocap_name: str, equality_name: str, 
                 num_toys: int,
-                toys_path: ToysPath,
+                toy_path: ToyPath,
                 sample_toys_randomly = True, toys_sample_limit = None, return_to_init_time: float = -1,
                 wait_on_contact: float = 5.0
                 ):
@@ -383,11 +383,11 @@ class AutonomousMocapControl(MocapControl):
 
         self.stack: deque
 
-        self.sched_timer = flagTimer(env.data, toys_path.time_between_motions*0.9)
-        self.wait_before_eq_toggle = toys_path.time_between_motions*0.1
+        self.sched_timer = flagTimer(env.data, toy_path.time_between_motions*0.9)
+        self.wait_before_eq_toggle = toy_path.time_between_motions*0.1
         self.num_toys = num_toys
-        self.offset_body = toys_path.offset_body
-        self.points = toys_path.points
+        self.offset_body = toy_path.offset_body
+        self.points = toy_path.points
         self.current_toy_num  = -1
 
         self._sample_toy_num: Callable[[], int]
@@ -402,7 +402,6 @@ class AutonomousMocapControl(MocapControl):
 
 
         self._is_done = False
-        #self._should_reset = False
 
     def  _sample_random_toy_num(self):
         return np.random.randint(0, self.num_toys)

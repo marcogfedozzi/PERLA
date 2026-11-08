@@ -8,14 +8,12 @@ Most of the lower level configs are description of particular instantiations of 
 
 These are the files used to collect one (or more) trajectory. These all present premade combination of parameters for convenience, but their default values can be modified entirely, either directly on the file (recommended for long-lasting change) or on the command line (recommended for one-off variations).
 
-- `default.yaml`: is the base file from which all others depend. Defines basic parameters such as the **Buffer** and **Collector**
-- `collect.yaml`: defines all the parameters of a single collection run, concerning both the **Environment** and the **Policy** 
-- `collect_cartesian.yaml`: specifies that the images should be represented in **Cartesian** space
-- `collect_lpc.yaml`: specifies that the images should be represented in both **Cartesian** and **Logpolar** space
-- `collect_rand.yaml`: uses a random actor instead of the coordinated one
-- `collect_oracle.yaml`: used to collect trajectories in which the target scheduler is not sampling points but simply returns the position of the moving toy. Used for the **Oracle** movement policy.
-- `multi_collect.yaml`: uses a custom Hydra sweeper plugin to run multiple successive instances of randomized environments, sampled from the full parameter space defined in the config. 
-- `multi_collect_probe.yaml`: as `multi_collect.yaml` but using the `collect_oracle` as a base, and with a different toy path. Used to collect the dataset on which to train the linear probes.
+- `default.yaml`: defines all the parameters of a single collection run, concerning both the **Environment** and the **Policy**, as well as those used to store data **Buffer** and **Collector**
+- `logpolar_cartesian.yaml`: specifies that the images should be represented in both **Cartesian** and **Logpolar** space
+- `random_policy.yaml`: uses a random actor instead of the coordinated one
+- `oracle.yaml`: used to collect trajectories in which the target scheduler is not sampling points but simply returns the position of the moving toy. Used for the **Oracle** movement policy.
+- `multiple_trajectories.yaml`: uses a custom Hydra sweeper plugin to run multiple successive instances of randomized environments, sampled from the full parameter space defined in the config. 
+- `multiple_probe_trajectories.yaml`: as `multi_collect.yaml` but using the `collect_oracle` as a base, and with a different toy path. Used to collect the dataset on which to train the linear probes.
 
 
 ## Config Instances
@@ -32,7 +30,7 @@ defaults:
   - prereaching: default
   - grasping: default
 
-_target_: perla.actors.coordinated_actor.ReflexivePolicy
+_target_: perla.actors.coordinated_actor.CoordinatedPolicy
 
 env: null # add at init time
 prereaching:  null
@@ -109,7 +107,7 @@ A similar role is taken by the [collection](collection) configuration files, tha
 
 # Env
 
-The environment configs are nested within the [env](env) branch, but note that the [Gymnasium](https://gymnasium.farama.org/index.html) environment is nested within a [TorchRL](https://docs.pytorch.org/rl/stable/index.html) environment, used to rename some keys and to wrap it in a container that is able to operate on tensordicts and in general with TorchRL handling of environment stepping.
+The environment configs are described in the [env](env) branch, but note that the [Gymnasium](https://gymnasium.farama.org/index.html) environment is nested within a [TorchRL](https://docs.pytorch.org/rl/stable/index.html) environment, used to rename some keys and to wrap it in a container that is able to operate on tensordicts and in general with TorchRL handling of environment stepping.
 
 The environment defines the classes used for processing MIMo's sensory stimuli. While most use the default class, vision can instead be changed to one of the various implementations defined in the [vision](vision) branch. Since the type of vision impacts many parameters beyond the class itself, its suggested to change the type of vision (*Logpolar* or *Cartesian*, *high-* or *low-res*) acting directly on the top-level vision branch.
 
@@ -164,3 +162,27 @@ uv run scripts/collect_trajectory.py env/toy_controller/toy_path=eye
 ```
 
 # Policy
+
+All the parameters of the explorative policy are contained under the [policy](policy) config branch.
+Within the outer layer of the actor is the definition of the policy [module](policy/module) proper, composed of a [grasping](policy/module/grasping/default.yaml) and [prereaching](policy/module/prereaching/default.yaml) behavior. 
+The former simply contains the joint angles that define a closed or open hand, depending on the MIMo version.
+The latter is instead more involved: the full definition for the prereaching behavior was provided in the [collect_data/README](/scripts/collect_data/README.md), while here we will discuss where the parameters are located and what they impact in the control.
+
+Under `policy/module` we find the following parameter groups:
+- `controller`: simply refers to which whole body controller to use
+- `field_params`: these parameters define the "force field" that each target will generate, and that will result in
+
+
+## Field Params
+
+One or more "fields" can be expressed for each EEF, where the name of the field defines its type (see the relative section in the [collect_data/README](/scripts/collect_data/README.md#whole-body-controller)).
+Each field is proportional to a distance metric $d$ between the target (the center of the field) and the EEF itself.
+The group of fields for an EEF in a config file follows this structure  
+```yaml
+EEF_name:
+	field_type:
+		k: ... # the term proportional to the type of metric $d$ used
+		s: ... # a scaling value that will divide $d$
+		pow: ... # an exponent to which (d/s) will be raised
+		is_repulsive: ... # whether the field should repel instead of attracting (e.g. obstacle avoidance)
+```

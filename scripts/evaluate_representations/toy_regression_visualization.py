@@ -16,7 +16,7 @@ import numpy as np
 from tensordict import TensorDict
 
 import perla
-from perla.actors import ReflexivePolicy
+from perla.actors import CoordinatedPolicy
 from perla.envs import MIMoToysEnv
 
 from perla.visualizers import EnvRenderer
@@ -47,7 +47,7 @@ def main(cfg: DictConfig):
 
 	# -- Scripted Policy -- #
 
-	policy: ReflexivePolicy = perla.utils.make_policy(cfg, env)
+	policy: CoordinatedPolicy = perla.utils.make_policy(cfg, env)
 
 	# -- Pretrained Net -- #
 

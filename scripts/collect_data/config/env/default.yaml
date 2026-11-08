@@ -1,11 +1,10 @@
 defaults:
   - _self_
-  - init_pose@env/init_pose:           supine
-  - proprio_params@env/proprio_params: all
-  - scene_composer@env/scene_composer: default
-  - toy_controller@env/toy_controller: default
+  - env: default
 
 _target_: torchrl.envs.transforms.TransformedEnv
+
+env: null
 
 transform:
   _target_: torchrl.envs.ToTensorImage
@@ -17,33 +16,3 @@ transform:
     - eye_left_trsf
     - eye_right_trsf
   dtype: ${type:torch.float32}
-
-env:
-  _target_: torchrl.envs.libs.gym.GymEnv
-
-  MIMo_version: v1
-  env_name: MIMoToysEnv-v0
-  render_mode: rgb_array # human: opens a separate window for visualization; rgb_array: renders in the background
-  frame_skip: null
-
-  init_pose: null
-  vision_params: ${vision.params}
-  touch_params: null
-  proprio_params: null
-  vestibular_params: null
-
-  scene_composer: null
-  toy_controller: null
-
-  vision_class:     ${vision.class}
-  actuation_model:  ${cls:mimoActuation.actuation.SpringDamperModel}
-  proprio_class:    ${cls:mimoProprioception.proprio.SimpleProprioception}
-  touch_class:      ${cls:mimoTouch.touch.TrimeshTouch}
-  vestibular_class: ${cls:mimoVestibular.vestibular.SimpleVestibular}
-
-  goals_in_observation: false
-  done_active: true
-  reset_after_every_object: false
-  is_toy_control_active: true
-
-  reference_body_name: mimo_location

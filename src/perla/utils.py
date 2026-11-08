@@ -17,7 +17,7 @@ from omegaconf import OmegaConf, DictConfig
 import hydra
 
 from perla.envs import MIMoToysEnv
-from perla.actors import ReflexivePolicy
+from perla.actors import CoordinatedPolicy
 from torchrl.envs import RenameTransform, GymEnv
 
 from typing import List, Tuple, Union, Dict, Any
@@ -73,6 +73,7 @@ def make_env(cfg: omegaconf.DictConfig, **kwargs) -> MIMoToysEnv:
 	"""Create the environment using hydra utils."""
 	
 	env: GymEnv = hydra.utils.instantiate(cfg.env, **kwargs)
+	print(env)
 
 	env.set_seed(cfg.simulation.seed)
 	env.auto_register_info_dict()
@@ -81,7 +82,7 @@ def make_env(cfg: omegaconf.DictConfig, **kwargs) -> MIMoToysEnv:
 
 	return env
 
-def make_policy(cfg: omegaconf.DictConfig, env: MIMoToysEnv, policy_key="policy", **kwargs) -> ReflexivePolicy:
+def make_policy(cfg: omegaconf.DictConfig, env: MIMoToysEnv, policy_key="policy", **kwargs) -> CoordinatedPolicy:
 
 	policy = hydra.utils.instantiate(cfg.get(policy_key), module=dict(env=env, **kwargs))
 
@@ -171,7 +172,7 @@ def get_scene_name(is_rand: bool = False,
 				   fp: str | List[str] | None = None, field_params: str | None = None,
 				   jp: str | List[str] | None = None, joint_params: str | None = None,
 				   np: str | List[str] | None = None, noise_params: str | None = None,
-				   tp: str | List[str] | None = None, toys_path: str | None = None,
+				   tp: str | List[str] | None = None, toy_path: str | None = None,
 				   fs: float | List[float] | None = None, frame_skip: float | None = None,
 				   sp: float | List[float] | None = None, scheduler_period: float | None = None,
 				   mc: float | List[float] | None = None, max_ctrl: float | None = None,
@@ -188,7 +189,7 @@ def get_scene_name(is_rand: bool = False,
 	if np is None:
 		np = noise_params
 	if tp is None:
-		tp = toys_path
+		tp = toy_path
 	if sp is None:
 		sp = scheduler_period
 	if fs is None:

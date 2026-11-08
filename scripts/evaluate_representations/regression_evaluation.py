@@ -864,7 +864,7 @@ def main(cfg: DictConfig):
 	df = pd.read_parquet(eval_ctx["traj_path"]).rename(
 		columns={
 			's': "Seed", 'w': "Weights", 'fp': "FieldParams", 'jp': "JointParams", 
-			'np': "NoiseParam", 'tp': "ToysPath", 'sp': 'SamplePeriod', 'fs': "FrameSkip", 
+			'np': "NoiseParam", 'tp': "ToyPath", 'sp': 'SamplePeriod', 'fs': "FrameSkip", 
 			'mp': "Pose", 'h': "Handedness"
 		}
 	)

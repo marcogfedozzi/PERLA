@@ -1,8 +1,0 @@
-defaults:
-  - default
-  - override toy_controller/toy_path@env.toy_controller/toy_path: none
-  - override toy_controller@env.toy_controller: default
-  - _self_
-
-env:
-  is_toy_control_active: false

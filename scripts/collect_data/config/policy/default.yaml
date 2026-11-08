@@ -1,6 +1,6 @@
 defaults:
   - _self_
-  - module: reflexes
+  - module: default
 
 _target_: tensordict.nn.TensorDictModule
 module: null

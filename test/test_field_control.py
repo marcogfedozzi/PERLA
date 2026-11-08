@@ -9,7 +9,7 @@ import os
 from perla.control.id_control import MultiController
 from perla.control.frames import Frame, ControllableFrame
 from perla.control.forcefield import TMField, TranslationalField, MisalignmentField, get_linear_func, get_quadratic_func, get_cubic_func, get_inverse_func, get_proportional_func
-from perla.behaviors import GraspReflex
+from perla.behaviors import GraspBehavior
 
 import perla
 from math import ceil
@@ -155,7 +155,7 @@ def main():
 	# finger range = -160 -> +8
 
 	## Grasp Reflex ##
-	grasp_reflex = GraspReflex(env, "left_hand", 
+	grasp_reflex = GraspBehavior(env, "left_hand", 
 					contact_force_threshold=0.1, contact_disp_threshold=0.003,
 					palm_contact_time_threshold=0.1, finger_contact_time_threshold=1.0,
 					close_velocity=5, open_velocity=5, rest_velocity_coef=5, 

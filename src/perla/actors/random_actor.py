@@ -3,8 +3,8 @@ from tensordict import TensorDict
 from typing import Dict, Tuple
 
 import perla
-from perla.behaviors.prereaching import PrereachingReflex
-from perla.behaviors.grasp import GraspReflex
+from perla.behaviors.prereaching import PrereachingBehavior
+from perla.behaviors.grasp import GraspBehavior
 from perla.control.utils import JointGroup
 
 from torch import nn, Tensor

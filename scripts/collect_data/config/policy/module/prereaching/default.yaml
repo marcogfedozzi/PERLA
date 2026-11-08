@@ -7,7 +7,7 @@ defaults:
   - controller: multi
   - low_pass_target_beta: smooth_arms
 
-_target_: perla.reflexes.prereaching.PrereachingReflex
+_target_: perla.behaviors.prereaching.PrereachingBehavior
 _partial_: true
 
 target_scheduler: null

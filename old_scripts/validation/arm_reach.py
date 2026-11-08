@@ -3,7 +3,7 @@ import numpy as np
 import torchrl.envs
 
 from perla.envs import MIMoToysEnv
-from perla.actors import ReflexivePolicy
+from perla.actors import CoordinatedPolicy
 
 
 import perla
@@ -151,7 +151,7 @@ def main(cfg: DictConfig):
 
 	# -- Policy -- #
 
-	policy: ReflexivePolicy = perla.utils.make_policy(cfg, env)
+	policy: CoordinatedPolicy = perla.utils.make_policy(cfg, env)
 
 	controllers = policy.prereach_reflex.controller.controllers
 	EEFs = set()

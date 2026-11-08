@@ -2,6 +2,18 @@
 # for a more streamlined data collection process.
 # Here we add a couple of utility functions and checks that make the collection more
 # efficient or do some cleanup for us.
+#
+# Instead of individual steps (as done in the minimal example), we use a Collector to execute fast environment updates in batches
+# 
+# Collector: what will actually apply the policy to the environment. 
+#		 Differently from running the control inside a python loop, e.g.
+#		 ```
+#		 x = env.reset()
+#		 while ...:
+#				action = policy(x)
+#				x = env.step(action)
+#		 ```
+#		 The Collector allows parallel execution of multiple environments, among other things
 
 import errno
 import gc
@@ -12,6 +24,7 @@ import shutil
 import tempfile
 import time
 from contextlib import nullcontext
+from functools import partial
 
 import hydra
 import mujoco
@@ -30,7 +43,7 @@ from torchrl.data import (
 from torchrl.envs import ExcludeTransform
 
 import perla
-from perla.actors import ReflexivePolicy
+from perla.actors import CoordinatedPolicy
 from perla.envs import MIMoToysEnv
 
 # We might specify to transform the data collected in order to remove the redundant 
@@ -75,7 +88,7 @@ def retrying_rmtree(d):
 	return shutil.rmtree(d, ignore_errors=True)
 # ----- ///////////////// ----- #
 
-@hydra.main(version_base="1.3.2", config_path="config", config_name="dataset")
+@hydra.main(version_base="1.3.2", config_path="config", config_name="default")
 def main(cfg: DictConfig):
 	# -- Prep work -- #
 	# Logging level for messages to be displayed on the command line
@@ -93,9 +106,12 @@ def main(cfg: DictConfig):
 
 	# -- Policy -- #
 
-	policy: ReflexivePolicy = perla.utils.make_policy(cfg, env)
+	policy: CoordinatedPolicy = perla.utils.make_policy(cfg, env)
 
 	# -- Preparation -- #
+
+	logging.info("Made Policy")
+
 
 	run_dir_name =  cfg.logging.name
 	dirpath = os.path.join(cfg.dataset.path, run_dir_name)
@@ -124,17 +140,22 @@ def main(cfg: DictConfig):
 	aux_data.update(env.scene_data)
 
 	# -- Collector -- #
+	logging.info("Making the Collector")
 
-	collector: SyncDataCollector = hydra.utils.instantiate(cfg.collector, create_env_fn=env, policy=policy,
-				postproc=ExcludeTransform(
-					"eye_left_trsf", "eye_right_trsf", 
-					("next", "eye_left_trsf"),
-					("next", "eye_right_trsf"), 
-					"achieved_goal", "desired_goal",
-					("next", "achieved_goal"),
-					("next", "desired_goal"),
-					"collector")
+	collector: SyncDataCollector = hydra.utils.instantiate(
+		cfg.collector, 
+		create_env_fn=env, 
+		policy=policy,
+		postproc=ExcludeTransform(
+			"eye_left_trsf", "eye_right_trsf", 
+			("next", "eye_left_trsf"),
+			("next", "eye_right_trsf"), 
+			"achieved_goal", "desired_goal",
+			("next", "achieved_goal"),
+			("next", "desired_goal"),
+			"collector")
 	)
+	logging.info("Made the Collector")
 
 	# -- Collection -- #
 

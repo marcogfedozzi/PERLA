@@ -37,14 +37,10 @@ class V1SH(nn.Module):
                 dtype: torch.dtype = torch.float32
                 ) -> None:
         """
-        
         NOTE: this class holds a representation of the previous image in order to simplify
         motion computation. Beware of this behavior if non-sequential utilization is required.
         (aka, if using this on a binocular system, a copy of this class should be instantiated for each eye)
         """
-
-        # TODO: cleanup V1SH to be a nn.Module, removing self.device explicit passing and saving kernels as torch Buffers
-
         # TODO: Apply periphery mask differently for chroma and motion:
         # chroma: mask *out* the periphery
         # motion: mask *out* the fovea
@@ -224,12 +220,6 @@ class V1SH(nn.Module):
         # Sum of orientation and motion
         #...
         #orientation_motion_img = ... # [h, w, 8*1]
-
-        # DoG all images
-        # img_stack = np.concatenate([
-        #     chroma_img, orientation_img, motion_img,
-        #     chroma_orientation_img, orientation_motion_img
-        # ], axis=-1) # [h, w, 44]
 
         # NOTE: is the concat final image too big? Would it be better to
         # compute the maxima of each map keeping only the best one at each

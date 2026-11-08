@@ -47,7 +47,7 @@ class SceneParams:
 	field_params: Optional[str] = None
 	noise_params: Optional[str] = None
 	scheduler_period: Optional[float] = None
-	toys_path: Optional[str] = None
+	toy_path: Optional[str] = None
 	frame_skip: Optional[int] = None
 	max_ctrl: Optional[float] = None
 
@@ -206,7 +206,7 @@ def main():
 			scene_params.field_params = _fp
 			scene_params.noise_params = _np
 			scene_params.scheduler_period = _sp
-			scene_params.toys_path = _tp
+			scene_params.toy_path = _tp
 			scene_params.frame_skip = _fs
 			scene_params.max_ctrl = _mc
 			

@@ -60,9 +60,9 @@ collect:
 logging:
   prefix: toypos
   name: "${logging.prefix}_${module.run_id}_s${simulation.seed}\  
-    _tp${get_c:${env.env.toy_controller.toy_path.name}}\
-    _fs${env.env.frame_skip}\
-    _mp${get_c:${env.env.init_pose.name},3}"
+    _tp${get_c:${env.toy_controller.toy_path.name}}\
+    _fs${env.frame_skip}\
+    _mp${get_c:${env.init_pose.name},3}"
 
 hydra:
   sweeper:

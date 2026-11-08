@@ -1,6 +1,5 @@
-__all__ = ["autoencoder", "nets", "datamodule", "callbacks", "utils", "transforms"]
+__all__ = ["nets", "datamodule", "callbacks", "utils", "transforms"]
 
-from .autoencoder import *
 from .nets import *
 from .datamodule import *
 from .callbacks import *

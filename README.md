@@ -150,6 +150,13 @@ Each trajectory stored is given an identifier, composing the random seed used to
 
 A more in-depth explanation of the collection process and the parameters of the run can be found in that example directory [README](/scripts/collect_data/README.md) file.
 
+
+> [!TIP]
+> There are three main options for MuJoCo renderingL "glfw", "egl", and "mesa". An environment file is provided for each on, so that it the desired one can be toggled at run time from uv run, like so:
+> ```bash
+> .../perla$ uv run --env-file .mujoco_env/egl <scriptname> 
+> ```
+
 ## Self-Supervised Pretraining
 
 Deep Neural Network are trained on the data collected in the previous step to form encoded representations of each observed state. The code for this can be found in the [train_nets](/scripts/train_nets/) subdirectory within the example one.

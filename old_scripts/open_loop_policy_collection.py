@@ -12,7 +12,7 @@ import torchrl
 import numpy as np
 
 import perla
-from perla.actors import ReflexivePolicy
+from perla.actors import CoordinatedPolicy
 from perla.actors.trained_actor import TrainedPolicy
 from perla.envs import MIMoToysEnv
 from tensordict import TensorDict
@@ -81,7 +81,7 @@ class OpenLoopActionAnalyzer():
 		self.dof_indexes = dof_indexes
 
 		self.act_names = [f"act_{i:02d}_{act}" for i, act in enumerate(actuator_names)]
-		self.init_pose = env.env.init_pose.name
+		self.init_pose = env.init_pose.name
 
 	def update(self, step: int):
 		# Code from ik_control: IKController
@@ -150,7 +150,7 @@ def main(cfg: DictConfig):
 
 	# -- Scripted Policy -- #
 
-	scripted_policy: ReflexivePolicy = perla.utils.make_policy(cfg, env)
+	scripted_policy: CoordinatedPolicy = perla.utils.make_policy(cfg, env)
 
 
 	run_id = OmegaConf.select(cfg, "trained_policy.run_id")

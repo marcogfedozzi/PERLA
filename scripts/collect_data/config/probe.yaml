@@ -1,6 +1,6 @@
 
 defaults:
-  - collect_oracle
+  - oracle
   - _self_
   - override env/env/toy_controller/toy_path: random_head
 

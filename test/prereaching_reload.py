@@ -21,7 +21,7 @@ from tensordict import TensorDict
 import torchrl
 
 import perla
-from perla.actors import ReflexivePolicy
+from perla.actors import CoordinatedPolicy
 
 from perla.envs import MIMoToysEnv
 from collections.abc import Mapping
@@ -78,7 +78,7 @@ def main(cfg: DictConfig):
 
 	# -- Policy -- #
 
-	policy: ReflexivePolicy = perla.utils.make_policy(scene_cfg, env)
+	policy: CoordinatedPolicy = perla.utils.make_policy(scene_cfg, env)
 	logging.info("Policy created")
 
 	# -- Init Env -- #
@@ -171,7 +171,7 @@ def main(cfg: DictConfig):
 				with env.set_toy_control(False):
 					td = env.rollout(scene_cfg.simulation.n_pre_steps)[-1]
 				
-				policy.prereach_reflex._scheduler.reset()
+				policy.prereach._scheduler.reset()
 			else:
 				td = torchrl.envs.step_mdp(stepped_td)
 			

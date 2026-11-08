@@ -511,21 +511,9 @@ class MultiController(TaskController):
 		y = qact
 
 		for i, cntrlr in enumerate(self.controllers):
-			#if isinstance(cntrlr, IDController):
-			#	print(f"{i} - [{cntrlr.eef.name}]")
-			#else:
-			#	print(f"{i} - {cntrlr.__class__.__name__}")
 
-			#print({self.model.joint(joint_id).name: val for joint_id, val in zip(self.env.mimo_joints, qact)})
-			#print({str(self._indexes["actuator_names"][idx]): y[self._indexes['dof_ids']][idx] for idx in range(len(self._indexes['actuator_ids']))})
-			#print('*'*10)
-			y, Q = cntrlr._step(y, Q, M) # NOTE: already clipped. Good?
-			#print({str(self._indexes["actuator_names"][idx]): y[self._indexes['dof_ids']][idx] for idx in range(len(self._indexes['actuator_ids']))})
-			#print(Q)
-			#print()
-			#print('-'*10)
+			y, Q = cntrlr._step(y, Q, M)
 
-		#print('='*10)
 		return y, Q
 
 	@cached_property

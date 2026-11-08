@@ -8,7 +8,7 @@ from mimoEnv import utils as me_utils
 import os
 
 import perla
-from perla.behaviors import GraspReflex
+from perla.behaviors import GraspBehavior
 
 from matplotlib import pyplot as plt
 
@@ -64,7 +64,7 @@ def main():
 	
 	N_STEPS = 10000
 
-	grasp_reflex_l = GraspReflex(env, "left_hand", 
+	grasp_reflex_l = GraspBehavior(env, "left_hand", 
 					contact_force_threshold=0.1, contact_disp_threshold=0.003,
 					palm_contact_time_threshold=0.1, finger_contact_time_threshold=1.0,
 					close_velocity=1, open_velocity=1, rest_velocity_coef=1.0)

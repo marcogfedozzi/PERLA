@@ -49,6 +49,8 @@ class MIMoToysEnv(MIMoCustomEnv):
 		self.ver = MIMo_version
 		self.init_pose: BodyPose = init_pose
 
+		print(f"----- MAKING ENV [{hex(id(self))}] -------")
+
 		self.scene_composer: SceneComposer = scene_composer
 		
 		self.scene_data = self.scene_composer.make_scene()

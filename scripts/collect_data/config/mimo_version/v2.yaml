@@ -1,3 +1,5 @@
+# @package _global_
+
 defaults:
   - _self_
   - /policy/module/grasping/left_hand/close_pose: v2

@@ -1,4 +1,4 @@
-__all__ = ["ToysPath"]
+__all__ = ["ToyPath"]
 
 import numpy as np
 from typing import Dict, Tuple, List
@@ -66,7 +66,7 @@ class Oscillation:
     linear: _Linear
     check_collision: bool
 
-class ToysPath:
+class ToyPath:
     def __init__(self, points: Dict[str, MidPointR | OscillationR], time_between_motions: float, offset_body: str, name: str = ""):
         self.name = name
         self._time_between_motions = time_between_motions

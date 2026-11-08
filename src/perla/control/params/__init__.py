@@ -1,2 +1,2 @@
 from .body_poses import BodyPose
-from .toys_path import ToysPath
+from .toy_path import ToyPath

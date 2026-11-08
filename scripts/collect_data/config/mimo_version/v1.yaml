@@ -1,3 +1,5 @@
+# @package _global_
+
 defaults:
   - _self_
   - /policy/module/grasping/left_hand/close_pose: v1
@@ -7,6 +9,7 @@ defaults:
   - /policy/module/grasping/right_hand/open_pose:  v1
   - /policy/module/grasping/right_hand/rest_pose:  v1
   - /env/env/touch_params: v1
+
 env:
   env:
     MIMo_version: v1

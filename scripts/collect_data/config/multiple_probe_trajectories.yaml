@@ -1,6 +1,6 @@
 
 defaults:
-  - collect_probe
+  - probe
   - _self
   - override hydra/sweeper: random
 

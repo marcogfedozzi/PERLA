@@ -13,7 +13,7 @@ import torchrl
 import numpy as np
 
 import perla
-from perla.actors import ReflexivePolicy
+from perla.actors import CoordinatedPolicy
 from perla.envs import MIMoToysEnv
 import cv2 as cv
 from tensordict import TensorDict
@@ -97,7 +97,7 @@ def main(cfg: DictConfig):
 
 	# -- Policy -- #
 
-	policy: ReflexivePolicy = perla.utils.make_policy(cfg, env)
+	policy: CoordinatedPolicy = perla.utils.make_policy(cfg, env)
 
 	# -- Data Collection (optional) -- #
 

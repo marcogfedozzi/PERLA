@@ -17,7 +17,7 @@ import torchrl
 from mimoEnv.envs.custom import MIMoCustomEnv
 
 import perla
-from perla.actors import ReflexivePolicy
+from perla.actors import CoordinatedPolicy
 
 from perla.envs import MIMoToysEnv
 from perla.visualizers import AttentionVisualizer
@@ -54,7 +54,7 @@ def main(cfg: DictConfig):
 
 	# -- Policy -- #
 
-	policy: ReflexivePolicy = perla.utils.make_policy(cfg, env)
+	policy: CoordinatedPolicy = perla.utils.make_policy(cfg, env)
 
 	# -- Init Env -- #
 
@@ -84,7 +84,7 @@ def main(cfg: DictConfig):
 			cfg.plot_joints = None
 
 	if cfg.show_attention:
-		visualizer = AttentionVisualizer(env.vision, policy.prereach_reflex._scheduler.saliency.v1hs, 
+		visualizer = AttentionVisualizer(env.vision, policy.prereach._scheduler.saliency.v1hs, 
 								  normalization_thresh=0, vis_type=cfg.show_attention_type)
 		plt.show(block=False)
 
@@ -138,7 +138,7 @@ def main(cfg: DictConfig):
 			with env.set_toy_control(False):
 				td = env.rollout(cfg.simulation.n_pre_steps)[-1]
 			
-			policy.prereach_reflex._scheduler.reset()
+			policy.prereach._scheduler.reset()
 		else:
 			td = torchrl.envs.step_mdp(stepped_td)
 
@@ -146,12 +146,12 @@ def main(cfg: DictConfig):
 			jnt_plotter.plot()
 			plt.show(block=False)
 
-		if cfg.show_attention and len(policy.prereach_reflex._scheduler.saliency.attn_win) > 0 and i % cfg.show_every == 0:
+		if cfg.show_attention and len(policy.prereach._scheduler.saliency.attn_win) > 0 and i % cfg.show_every == 0:
 			#point = np.median(policy.prereach_reflex._scheduler.saliency.attn_win, axis=0)
-			point = policy.prereach_reflex.targets["head"].xpos
+			point = policy.prereach.targets["head"].xpos
 			indexes = env.vision.get_2D_from_3D(point, 'eye_left')
 
-			superimg = policy.prereach_reflex._scheduler.saliency.superimg
+			superimg = policy.prereach._scheduler.saliency.superimg
 
 			visualizer.show(td["eye_left_trsf"], superimg, "eye_left", indexes)
 			plt.show(block=False)
