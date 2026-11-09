@@ -18,7 +18,6 @@ eyes_target_name: eyes_target
 left_hand_target_name: hand_target
 right_hand_target_name: hand_target_1
 handedness: both
-dominant_eye: ${simulation.dominant_eye}
 hand_obstacle_names: []
 head_obstacle_names: []
 reference_qpos: ${env.env.init_pose.target_joint_posture}

@@ -26,8 +26,11 @@ from perla.utils import convert_key_tuple, convert_keylist_tuple, convert_all_ke
 def instantiate_transforms(transform_cfg: DictConfig, input_td: Optional[TensorDict] = None) -> T.Compose:
 	"""Instantiates transforms from config.
 
-	:param transform_cfg: A DictConfig object containing transform configurations.
-	:return: A list of instantiated transforms.
+	Args:
+		transform_cfg (DictConfig): A DictConfig object containing transform configurations.
+		input_td (TensorDict | None): an optional reference tensordict to compute normalization factors on
+	Returns:
+		transforms (torchrl.envs.transforms): a list of instantiated transforms.
 	"""
 	transforms: List[T.Transform] = []
 
@@ -59,8 +62,9 @@ def instantiate_transforms(transform_cfg: DictConfig, input_td: Optional[TensorD
 def init_transforms(transforms: T.Compose, input_td: TensorDict) -> None:
 	"""Initializes transforms with the given input tensor dictionary, if needed.
 
-	:param transforms: A Compose object containing the transforms to be initialized.
-	:param input_td: A TensorDict object containing the input data.
+	Args:
+	transforms: A Compose object containing the transforms to be initialized.
+	input_td: A TensorDict object containing the input data.
 	"""
 	
 	for trsf in transforms.transforms:
@@ -81,9 +85,10 @@ def init_transforms(transforms: T.Compose, input_td: TensorDict) -> None:
 
 def instantiate_callbacks(callbacks_cfg: DictConfig) -> List[pl.Callback]:
 	"""Instantiates callbacks from config.
-
-	:param callbacks_cfg: A DictConfig object containing callback configurations.
-	:return: A list of instantiated callbacks.
+	Args:
+		callbacks_cfg (DictConfig): A DictConfig object containing callback configurations.
+	Returns:
+		callbacks (List[pl.Callback]): A list of instantiated callbacks.
 	"""
 	callbacks: List[pl.Callback] = []
 
@@ -124,12 +129,19 @@ def instantiate_logger(cfg: DictConfig, module: pl.LightningModule = None):
 	return logger
 
 def cfg_fingerprint(cfg: DictConfig, length: int = 8) -> str:
-	import hashlib
-	import json
-	from omegaconf import OmegaConf
 	"""Return a deterministic short hex fingerprint for an OmegaConf DictConfig.
 	Canonicalizes the config (resolve=True, sorted keys) and truncates a blake2b hex digest.
-	Length is number of hex chars (default 8)."""
+	Length is number of hex chars (default 8).
+
+	Args:
+		cfg (DictConfig): the config to get the hash of
+		length (int): the number of char the hash should be made of
+	Returns:
+		hash (str): the hex hash of the config 
+	"""
+
+	import hashlib
+	import json
 
 	cont = OmegaConf.to_container(cfg, resolve=True)
 
@@ -144,12 +156,14 @@ def cfg_fingerprint(cfg: DictConfig, length: int = 8) -> str:
 	return h.hexdigest()[:length]
 
 def get_wandb_config(project_name: str, entity_name: str, run_id: str) -> DictConfig:
-	"""Get the wandb config from a run.
+	"""Get the wandb config used in a past training run.
 
-	:param project_name: The name of the project.
-	:param entity_name: The name of the entity.
-	:param run_id: The id of the run.
-	:return: A DictConfig object containing the config.
+	Args:
+		project_name: The name of the project.
+		entity_name: The name of the entity.
+		run_id: The id of the run.
+	Returns:
+		cfg (DictConfig): the config.
 	"""
 	import wandb
 	api = wandb.Api()
@@ -400,7 +414,8 @@ class ObjectVisibleChecker():
 		self._tgt_pos_2d = torch.round(torch.stack([x_tgt, y_tgt], dim=-1)) # [B, 2]
 
 	def compute_mask(self):
-		"""
+		"""Compute the visibility mask of the points currently held.
+		
 		Get the current batched observations and generate a mask, masking out
 		the elements in which the toy object is not visible.
 		Resort to using angle projection if possible, when both information are computed.
@@ -573,8 +588,7 @@ class _LightningModule(pl.LightningModule):
 		logging.debug(f"### Module setup for stage {stage} ###")
 
 		dl: perla.training.datamodule.WrapperReplayBufferEnsemble # pl.LightningDataModule
-		#if stage == "fit":
-		#	dl = self.trainer.datamodule.train_dataloader()
+
 		if stage in ["fit", "validate"]:
 			dl = self.trainer.datamodule.val_dataloader()
 		elif stage == "test":
@@ -622,8 +636,6 @@ class _LightningModule(pl.LightningModule):
 		sync_dist = True
 		
 		self.log(f'{stage}_loss/loss', loss, sync_dist=sync_dist)
-		#for out_k, l in loss_dict.items():
-		#	self.log(f'{stage}_loss/{out_k if isinstance(out_k, str) else "/".join(out_k)}', l, sync_dist=sync_dist)
 
 
 	def configure_optimizers(self):
@@ -682,6 +694,8 @@ def get_trained_module(
 		transforms_name: List[str] = [],
 		freeze_module: bool = True
 	) -> Tuple[pl.LightningModule, T.Transform]:
+	"""Return a past trained model from its checkpoint and the transforms used to train it.
+	"""
 
 	def _init_transforms(cfg_transforms: Dict, ordered_trsf_list: List):
 		
