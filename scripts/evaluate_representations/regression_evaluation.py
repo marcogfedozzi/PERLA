@@ -51,8 +51,11 @@ COLUMN_RENAMES = {
 # Raw ablation names in the data -> display names
 ABLATION_RENAMES = {"full": "Full", "novis": "No-Vis", "noppc": "No-PPC"}
 
+# Column holding the run id of the backbone each probe run was trained on.
+BACKBONE_COL = "Backbone_Run_ID"
+
 IMG_MAX = 63.0  # largest valid pixel coordinate of a frame
-FRAME_CENTER = 31.5  # pixel coordinate used as the centre of the frame
+FRAME_CENTER = 31.5  # pixel coordinate used as the center of the frame
 VISIBILITY_TOLERANCE = 5.0  # px margin allowed outside the frame
 FOVEA_RADIUS = 4.0  # px, boundary fovea / parafovea
 PARAFOVEA_RADIUS = 8.0  # px, boundary parafovea / periphery
@@ -64,32 +67,28 @@ EPS = 1e-12  # numerical safety for determinants / variance ratios
 # ----------------------------------------------------------------------------
 # Config helpers
 # ----------------------------------------------------------------------------
-def build_run_mappings(
-    run_id_dict: dict[str, dict[str, list[str]]],
-) -> tuple[dict[str, str], dict[str, str]]:
-    """Invert ``{pretrain: {backbone: [run_ids]}}`` into run_id -> pretrain / backbone lookups."""
-    run_to_pretrain: dict[str, str] = {}
-    run_to_backbone: dict[str, str] = {}
+def build_backbone_to_pretrain(
+    backbones_by_pretrain: dict[str, list[str]],
+) -> dict[str, str]:
+    """Invert ``{pretrain_type: [backbone_ids]}`` into a backbone_id -> pretrain_type lookup."""
+    backbone_to_pretrain: dict[str, str] = {}
 
-    for pretrain_type, backbone_dict in run_id_dict.items():
-        if not isinstance(backbone_dict, dict):
+    for pretrain_type, backbone_ids in backbones_by_pretrain.items():
+        if not isinstance(backbone_ids, list):
             raise TypeError(
-                f"run_id_dict['{pretrain_type}'] must be a dict of backbone_id -> [run_ids], "
-                f"got {type(backbone_dict)}"
+                f"backbones_by_pretrain['{pretrain_type}'] must be a list of backbone ids, "
+                f"got {type(backbone_ids)}"
             )
 
-        for backbone_id, run_ids in backbone_dict.items():
-            if not isinstance(run_ids, list):
-                raise TypeError(
-                    f"run_id_dict['{pretrain_type}']['{backbone_id}'] must be a list of run ids, "
-                    f"got {type(run_ids)}"
+        for backbone_id in map(str, backbone_ids):
+            if backbone_id in backbone_to_pretrain:
+                raise ValueError(
+                    f"Backbone '{backbone_id}' is listed under both "
+                    f"'{backbone_to_pretrain[backbone_id]}' and '{pretrain_type}'."
                 )
+            backbone_to_pretrain[backbone_id] = pretrain_type
 
-            for run_id in run_ids:
-                run_to_pretrain[run_id] = pretrain_type
-                run_to_backbone[run_id] = str(backbone_id)
-
-    return run_to_pretrain, run_to_backbone
+    return backbone_to_pretrain
 
 
 def build_palette(cfg: DictConfig, pretrain_types: list[str]) -> dict[str, str]:
@@ -110,7 +109,7 @@ def build_palette(cfg: DictConfig, pretrain_types: list[str]) -> dict[str, str]:
 
 def build_eval_context(cfg: DictConfig) -> dict[str, Any]:
     """Collect everything the evaluation needs from the Hydra config into a plain dict."""
-    run_id_dict = OmegaConf.to_container(cfg.run_id_dict, resolve=True)
+    backbones_by_pretrain = OmegaConf.to_container(cfg.backbones_by_pretrain, resolve=True)
 
     return {
         "pose": cfg.pose,
@@ -121,8 +120,8 @@ def build_eval_context(cfg: DictConfig) -> dict[str, Any]:
         "regr3d_label": cfg.regr3d_label,
         "real2d_label": cfg.real2d_label,
         "regr2d_label": cfg.regr2d_label,
-        "run_id_dict": run_id_dict,
-        "palette": build_palette(cfg, list(run_id_dict.keys())),
+        "backbones_by_pretrain": backbones_by_pretrain,
+        "palette": build_palette(cfg, list(backbones_by_pretrain.keys())),
     }
 
 
@@ -197,7 +196,6 @@ def compute_visibility_mask(
 
 def preprocess_dataframe(
     df: pd.DataFrame,
-    run_to_pretrain: dict,
     real3d_label: str,
     regr3d_label: str,
     real2d_label: str,
@@ -211,11 +209,10 @@ def preprocess_dataframe(
     """
     Compute visibility filter, 2D/3D errors, distance from frame centre and
     eccentricity region once for the whole DataFrame.
+
+    Expects a ``Pretraining_Type`` column (added by ``load_trajectories``).
     """
     df = df.copy()
-
-    if "Pretraining_Type" not in df.columns:
-        df["Pretraining_Type"] = df["Run_ID"].map(run_to_pretrain)
 
     if "Step" not in df.columns:
         df["Step"] = df.groupby(["Run_ID", "Traj_ID", "Ablation"]).cumcount()
@@ -364,7 +361,7 @@ def plot_error_by_eccentricity(
     g.figure.supylabel(f"{estimator.capitalize()} 3D Error (m)", x=0.005)
 
     filename = (
-        f"{estimator}_distance_ablation_{eval_ctx['pose']}_{eval_ctx['real2d_label']}.pdf"
+        f"{estimator}_distance_ablation_{eval_ctx['pose']}_{len(eval_ctx['real2d_label'])}.pdf"
     )
     save_figure(plt.gcf(), eval_ctx, filename)
     plt.close()
@@ -443,6 +440,79 @@ def _add_significance_brackets(
 
     ax.set_ylim(top=current_y + y_span * 0.02)
 
+
+def plot_single_ablation_3d_error(
+    df_ablation: pd.DataFrame,
+    eval_ctx: dict[str, Any],
+    palette: dict | None = None,
+    ablation: str = "Full",
+    dunn_matrix: pd.DataFrame | None = None,
+    alpha: float = 0.05,
+    max_strip_points: int = 150,
+) -> plt.Figure:
+    """Violin plot of frame-level 3D error with trajectory-median points overlaid."""
+    present = df_ablation["Pretraining_Type"].unique()
+    if palette is not None:
+        policy_order = [p for p in palette if p in present]
+    else:
+        policy_order = list(present)
+        palette = sns.color_palette()
+
+    # Trajectory-level medians for a clean stripplot
+    traj_summary = (
+        df_ablation.groupby(["Pretraining_Type", "Run_ID", "Traj_ID"])["Error_3D"]
+        .median()
+        .reset_index(name="median_traj_error")
+    )
+    if len(traj_summary) > max_strip_points * len(policy_order):
+        traj_summary = traj_summary.groupby("Pretraining_Type", group_keys=True).apply(
+            lambda x: x.sample(min(len(x), max_strip_points), random_state=42)
+        )
+
+    fig, ax = plt.subplots(figsize=(8, 5))
+
+    sns.violinplot(
+        data=df_ablation,
+        x="Pretraining_Type",
+        y="Error_3D",
+        order=policy_order,
+        palette=palette,
+        ax=ax,
+        cut=0,
+        inner="quartile",
+        alpha=0.6,
+        linewidth=1.2,
+        density_norm="width",
+    )
+    sns.stripplot(
+        data=traj_summary,
+        x="Pretraining_Type",
+        y="median_traj_error",
+        order=policy_order,
+        ax=ax,
+        color="black",
+        alpha=0.5,
+        size=4,
+        jitter=0.2,
+    )
+
+    ax.set_ylabel("Instantaneous 3D Error (m)", fontweight="bold")
+    ax.set_xlabel("Pretraining Type", fontweight="bold")
+    ax.set_title(
+        f"3D Prediction Error Distribution (Ablation: {ablation})", fontweight="bold", pad=12
+    )
+    ax.grid(True, axis="y", linestyle=":", alpha=0.6)
+    ax.set_xticklabels(ax.get_xticklabels(), rotation=0, ha="center")
+
+    if dunn_matrix is not None:
+        _add_significance_brackets(ax, df_ablation, dunn_matrix, policy_order, alpha)
+
+    plt.tight_layout()
+    filename = f"median_overall_{ablation}_{eval_ctx['pose']}_{len(eval_ctx['real2d_label'])}.pdf"
+    save_figure(fig, eval_ctx, filename)
+    plt.close()
+
+    return fig
 
 
 # ----------------------------------------------------------------------------
@@ -564,6 +634,66 @@ def compute_fidelity_metrics(sampled_df: pd.DataFrame) -> pd.DataFrame:
         })
 
     return pd.DataFrame(rows).sort_values("Median_3D_Error")
+
+
+def analyze_spatial_distributions_and_errors(
+    df_ablation: pd.DataFrame,
+    eval_ctx: dict[str, Any],
+    palette: dict,
+    s: int = 1000,
+    random_seed: int = 42,
+    alpha: float = 0.05,
+    ablation: str = "full",
+) -> pd.DataFrame | None:
+    """Sampling, post-hoc tests and fidelity metrics for one ablation condition."""
+    np.random.seed(random_seed)
+
+    sampled_df = sample_matched_steps(df_ablation, eval_ctx, n_samples=s)
+    if sampled_df.empty:
+        print(f"Warning: No records sampled for ablation {ablation}.")
+        return None
+
+    dunn_matrix = run_posthoc_tests(df_ablation, sampled_df, ablation, eval_ctx["pose"], alpha)
+
+    res_df = compute_fidelity_metrics(sampled_df)
+    print(f"\nQUANTITATIVE DISTRIBUTION FIDELITY METRICS ({ablation.upper()})")
+    print(res_df.to_string(index=False, float_format="%.4f"))
+    print("=" * 70)
+
+    return dunn_matrix
+
+
+# ----------------------------------------------------------------------------
+# Intraclass correlation
+# ----------------------------------------------------------------------------
+def icc1(df: pd.DataFrame, group_col: str, value_col: str) -> float:
+    """One-way random-effects ICC(1) for (possibly unbalanced) groups."""
+    groups = df.groupby(group_col)[value_col]
+    avg_group_size = groups.size().mean()
+    grand_mean = df[value_col].mean()
+
+    ms_between = (
+        groups.apply(lambda g: len(g) * (g.mean() - grand_mean) ** 2).sum() / (groups.ngroups - 1)
+    )
+    ms_within = (
+        groups.apply(lambda g: ((g - g.mean()) ** 2).sum()).sum() / (len(df) - groups.ngroups)
+    )
+
+    return (ms_between - ms_within) / (ms_between + (avg_group_size - 1) * ms_within)
+
+
+def per_group_icc(df: pd.DataFrame) -> None:
+    """Print ICC(1) of run-level median errors across backbones, per pretraining type."""
+    df_agg = (
+        df.groupby(["Pretraining_Type", "Backbone_ID", "Run_ID"])["Error_3D"]
+        .median()  # or mean, whichever matches the KW aggregation choice
+        .reset_index()
+    )
+    print("*" * 5, " ICC1 ", "*" * 5)
+    for pretrain, sub in df_agg.groupby("Pretraining_Type"):
+        print(pretrain, icc1(sub, group_col="Backbone_ID", value_col="Error_3D"))
+    print("-" * 20)
+
 
 # ----------------------------------------------------------------------------
 # Bayesian mixed models: plotting
@@ -857,23 +987,31 @@ def run_3d_evaluation_pipeline(df: pd.DataFrame, eval_ctx: dict[str, Any]) -> No
 
 def load_trajectories(
     eval_ctx: dict[str, Any],
-    run_to_pretrain: dict[str, str],
-    run_to_backbone: dict[str, str],
+    backbone_to_pretrain: dict[str, str],
 ) -> pd.DataFrame:
-    """Read the parquet file, keep the configured runs / pose, and normalise names."""
+    """
+    Read the parquet file, keep the rows whose backbone is listed in the config
+    (and the configured pose), and label each row with its pretraining type.
+    """
     df = pd.read_parquet(eval_ctx["traj_path"]).rename(columns=COLUMN_RENAMES)
 
-    df = df[df["Run_ID"].isin(run_to_pretrain.keys())].reset_index(drop=True)
+    if BACKBONE_COL not in df.columns:
+        raise KeyError(f"Expected a '{BACKBONE_COL}' column in {eval_ctx['traj_path']}.")
+    df[BACKBONE_COL] = df[BACKBONE_COL].astype(str)
+
+    missing = set(backbone_to_pretrain) - set(df[BACKBONE_COL].unique())
+    if missing:
+        print(f"Warning: backbones in config but not in data: {sorted(missing)}")
+
+    df = df[df[BACKBONE_COL].isin(backbone_to_pretrain)].reset_index(drop=True)
 
     if "Pose" in df.columns and eval_ctx["pose"] is not None:
         df = df[df["Pose"] == eval_ctx["pose"]].reset_index(drop=True)
 
     df = df.replace(ABLATION_RENAMES)
 
-    if "Pretraining_Type" not in df.columns:
-        df["Pretraining_Type"] = df["Run_ID"].map(run_to_pretrain)
-    if "Backbone_ID" not in df.columns:
-        df["Backbone_ID"] = df["Run_ID"].map(run_to_backbone)
+    # Always derived from the config, so it can't disagree with the backbone list
+    df["Pretraining_Type"] = df[BACKBONE_COL].map(backbone_to_pretrain)
 
     return df
 
@@ -883,16 +1021,15 @@ def load_trajectories(
 )
 def main(cfg: DictConfig) -> None:
     eval_ctx = build_eval_context(cfg)
-    run_to_pretrain, run_to_backbone = build_run_mappings(eval_ctx["run_id_dict"])
+    backbone_to_pretrain = build_backbone_to_pretrain(eval_ctx["backbones_by_pretrain"])
 
     os.makedirs(eval_ctx["plot_path"], exist_ok=True)
 
-    df = load_trajectories(eval_ctx, run_to_pretrain, run_to_backbone)
+    df = load_trajectories(eval_ctx, backbone_to_pretrain)
 
     print("Preprocessing dataframe...")
     df_vis = preprocess_dataframe(
         df,
-        run_to_pretrain,
         real3d_label=eval_ctx["real3d_label"],
         regr3d_label=eval_ctx["regr3d_label"],
         real2d_label=eval_ctx["real2d_label"],

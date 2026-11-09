@@ -6,7 +6,7 @@ defaults:
 _target_: perla.training.regressor.ToyVisibleClassifier
 
 run_id: null
-entity_name: marco-fedozzi
+entity_name: ???
 embedding_key: ${tuple:embedding,h}
 
 vis_checker_params:

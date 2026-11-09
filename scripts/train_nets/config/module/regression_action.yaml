@@ -9,7 +9,7 @@ _target_: perla.training.regressor.LitMultimodalRegressor
 _convert_: partial
 
 run_id: null
-entity_name: marco-fedozzi
+entity_name: ???
 embedding_key: 
   - ${tuple:embedding,hvq}
   - ${tuple:embedding,hpq}

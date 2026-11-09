@@ -46,6 +46,21 @@ This leads to the following more complete description of the evaluation process:
    1. compute the regression error $\Delta d_{TH}$ for every observation of a test set, for each $M \times N \times D$ trained network;
    2. use a statistical model to relate the effect of *Canalizing Babbling* to $\Delta d_{TH}$, comparing it with the networks trained on *Agnostic* or *Oracle* dataset;
 
+# Contents of this Repo
+
+```text
+media: image files
+MIMo:	a custom fork of the original MIMo repo
+scripts: a collection of example scripts that show how the architecture has been used for testing the hypothesis presented at the beginning
+src: the source files of PERLA
+utils: utility bash scripts
+
+pyproject.toml: the project definition file, presenting the dependencies and building recipe
+README.md: this file right here
+```
+
+A more in-depth explanation of the modules of the library can be found in the PERLA directory [README](/src/perla/README.md).
+
 # Installation
 
 This repository contrains within itself a git submodule, a fork of the [MIMo](https://github.com/trieschlab/MIMo) repository with few added functionalities used in this process and a different project file.

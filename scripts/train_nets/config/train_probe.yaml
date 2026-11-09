@@ -34,11 +34,10 @@ datamodule:
 
 
 module:
-  run_id: 7auk7f28
-  project_name: simclr_tt_mono
+  run_id: ???
+  project_name: ???
   load_path: ${hydra:runtime.cwd}/${model_log_dir}/${module.project_name}/${module.run_id}/checkpoints/ 
   ppc_key: qpos
-  #embedding_sizes: [256, 64]
 
 
 logger:
@@ -47,63 +46,13 @@ logger:
 
 trainer:
   default_root_dir: ${hydra:runtime.cwd}/rgr_models/
-  # fast_dev_run: 100
-  # min_epochs: 100
-  # max_epochs: 300
-  
-# toys
-# saliency: d21aa7fc
-# agnostic: 957a9fb7
-# mocap: 3be45b56
-# untrained: 1711f046
-# e2e: a49e2127
-
-
 
 hydra:
   sweeper:
     params:
       seed: range(0,5)
-      module.run_id: 6265dd63,374ab057,60016d19, 3b08e600,6382cb6e,40595d64, ed5d7663,0d54c27b,5a1cca96, b1da65bf,e43de29b,de9aa573
+      module.run_id: ???
 
   launcher:
     n_jobs: 1
   
-# vvv NEW vvv
-#
-# saliency [ablation] (no multimodal branch)
-# b1da65bf
-# e43de29b
-# de9aa573
-#
-# saliency
-# 6265dd63
-# 374ab057
-# 60016d19
-
-# agnostic
-# 3b08e600
-# 6382cb6e
-# 40595d64
-
-# mocap
-# ed5d7663
-# 0d54c27b
-# 5a1cca96
-
-# vvv OLD vvv
-
-# saliency
-# 950c2e83
-# 73d26898
-# 1ce3b797
-
-# agnostic
-# ee2b99ff
-# df0521bd
-# 09c95eab
-
-# mocap
-# 1b8a6f08
-# be69fb00
-# ea453912

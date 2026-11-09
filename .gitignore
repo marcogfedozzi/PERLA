@@ -97,4 +97,4 @@ mount_data.sh
 
 ## Un-Ignore files even if they match above patterns ##
 
-!hpc/*
+!media/*

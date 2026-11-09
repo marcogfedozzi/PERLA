@@ -4,10 +4,10 @@ defaults:
   - vision: cartesian
   - collection: frame_skip
   - mimo_version: v1                    # use mitten hands
+  - babbling: canalizing
   - override env/env/proprio_params: all
   - override env/env/toy_controller/toy_path: head
   - override env/env/init_pose: sitting # which pose MIMo should assume (sitting, supine, ...)
-  - override policy/module/prereaching/target_scheduler/weights: saliency
   - override policy/module/prereaching/target_scheduler/agnostic: wide
   - override policy/module/prereaching/field_params: mature
   - override policy/module/prereaching/joint_ctrl_params: weak

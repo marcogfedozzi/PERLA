@@ -64,7 +64,7 @@ class RegrStorage():
 	def __init__(self, 
 				run_id: str,
 				backbone_run_id: str,
-				vis_checker:ObjectVisibleChecker,
+				vis_checker: ObjectVisibleChecker,
 				dominant_side: str = "left"
 				):
 		self.run_id = run_id
@@ -223,7 +223,6 @@ def main(cfg: DictConfig):
 	if OmegaConf.select(cfg, "collect.ablation", default=False):
 		# TODO: think about using th keys instead of module names for more robust and clearer operation
 
-		#LABELS += ["Trained-NoVis", "Trained-NoPPC", "Trained-NoVel"]
 		vis_net, ppc_net = None, None
 
 		for mod_name, submodule in regression_module.module.named_modules():
@@ -286,7 +285,6 @@ def main(cfg: DictConfig):
 
 			buffer: ReplayBuffer = hydra.utils.instantiate(cfg_env.buffer, batch_size=BATCH_SIZE)
 
-			#logging.info(f"Loading from {scenepath}")
 			buffer.load(scenepath)
 
 			buffer.set_sampler(SamplerWithoutReplacement(drop_last=True, shuffle=False))
