@@ -1,3 +1,5 @@
+"""This module implements some base block to compose neural networks."""
+
 import torch
 
 from torch import nn
@@ -9,45 +11,53 @@ def _make_conv_blocks(channels: List[int], activation_fn: nn.Module,
                       normalization: Type[nn.Module] = nn.Identity,
                       dropout: Type[nn.Module]  = nn.Identity,
                       skip_last_norm: bool = False):
-        
-        layers = []
+    """Generates a block of sequential convolutions given the intermediate channels.
+    
+    Optionally applies dropout and normalization to each intermediate convolution.
+    """
+    
+    layers = []
 
-        try: 
-            len(conv_block)
-        except:
-            conv_block = [conv_block,]
+    try: 
+        len(conv_block)
+    except:
+        conv_block = [conv_block,]
 
-        for cin, cout in zip(channels[:-1], channels[1:]):
-            c = cin
-            for conv in conv_block:
-                block = []
-                block.append(conv(c, cout))
+    for cin, cout in zip(channels[:-1], channels[1:]):
+        c = cin
+        for conv in conv_block:
+            block = []
+            block.append(conv(c, cout))
 
-                if normalization is not None:
-                    try:
-                        _n = normalization(num_channels=cout)
-                    except ValueError: # Handle the case with channels non divisible by num_groups
-                        _n = normalization(num_groups=cout, num_channels=cout)
+            if normalization is not None:
+                try:
+                    _n = normalization(num_channels=cout)
+                except ValueError: # Handle the case with channels non divisible by num_groups
+                    _n = normalization(num_groups=cout, num_channels=cout)
 
-                    block.append(_n)
-                
-                if dropout is not None:
-                    block.append(dropout())
-                
-                if activation_fn is not None:
-                    block.append(activation_fn())
+                block.append(_n)
+            
+            if dropout is not None:
+                block.append(dropout())
+            
+            if activation_fn is not None:
+                block.append(activation_fn())
 
-                layers += block
+            layers += block
 
-                c = cout # all conv layers except for the first one in this block have cin = cout
-        if skip_last_norm:
-            layers.pop(-2)
+            c = cout # all conv layers except for the first one in this block have cin = cout
+    if skip_last_norm:
+        layers.pop(-2)
 
-        return layers
+    return layers
 
 
 def _make_linear_blocks(channels: List[int], activation_fn: nn.Module,
                           normalization: nn.Module = nn.Identity):
+    """Generates a block of sequentials linear layers given the intermediate channels.
+    
+    Optionally applies Normalization.
+    """
           
     layers = []
 
@@ -65,6 +75,8 @@ def _make_linear_blocks(channels: List[int], activation_fn: nn.Module,
 
 
 class VisionEncoder(nn.Module):
+    """A vision encoder, returning a flattened view of the output of a series of convolutions."""
+    
     def __init__(self, 
                  input_channels: int, embedding_size: int, hidden_channels: List[int], 
                  activation_fn: nn.Module, conv_block: nn.Module | List[nn.Module],
@@ -72,10 +84,8 @@ class VisionEncoder(nn.Module):
         super().__init__()
 
         layers = []
-        # TODO: create custom padding that refelect vertically but extends horizontally
+        # TODO: create custom padding that reflect vertically but extends horizontally
         # See: https://pytorch.org/vision/main/generated/torchvision.transforms.Pad.html
-
-        # TODO: add normalization
 
         channels = [input_channels] + hidden_channels
 
@@ -88,14 +98,15 @@ class VisionEncoder(nn.Module):
         self.layers = nn.Sequential(*layers)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        for layer in self.layers:
-            x = layer(x)
-            
-        return x
-        # return self.layers(x)
+        return self.layers(x)
         
         
 class ResBlock(nn.Module):
+    """Implements a convolution block with residual connections.
+
+    Follows either 'B' or 'D' defintion of the original ResNet.
+    """
+    
     def __init__(self, in_channels, out_channels, stride=1, padding_mode="zeros",
                       normalization: Type[nn.Module] = nn.Identity,
                       activation_fn: nn.Module = nn.ReLU, resnet_version = "old"):
@@ -146,10 +157,7 @@ class ResBlock(nn.Module):
                             stride=1, bias=False, padding_mode=padding_mode),
                     _make_norm()
                 )
-            
-
-            
-
+    
         self.final_act = activation_fn()
 
     def forward(self, x):

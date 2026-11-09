@@ -1,3 +1,5 @@
+"""A collection of custom callbacks to log the data generated during training or the loss values."""
+
 import torch
 from tensordict import TensorDict
 import lightning.pytorch as pl
@@ -21,6 +23,8 @@ from collections import defaultdict
 
 
 class LogGeneratedVideoCallback(pl.Callback):
+	"""Log the images received as input/ to match as target/ generated as output in a video."""
+	
 	def __init__(self, every_n_epochs=1, unwrap_images=True, log_input=True, log_target=False,  log_output=False, 
 							fps=4, max_video_len=500):
 		super().__init__()
@@ -249,20 +253,12 @@ class LogGeneratedVideoCallback(pl.Callback):
 
 	
 class LogStatsCallback(pl.Callback):
-	"""
-	Logs statistics of the input, target and output tensors during training.
-	"""
+	"""Logs statistics of the input, target and output tensors during training."""
+
 	def __init__(self, use_target=False, take_k_per_batch:int = 20):
 		super().__init__()
-		#self.every_n_epochs = every_n_epochs
 
 		self._buffer = TensorDict()
-		#if isinstance(keys, str):
-		#	self._keys = [keys,]	
-		#elif isinstance(keys, tuple):
-		#	self._keys = [keys,] # consider a tuple as a single nested key
-		#else:
-		#	self._keys = keys
 
 		self._val_buffer = []
 		self._use_target = use_target
@@ -273,11 +269,7 @@ class LogStatsCallback(pl.Callback):
 
 	@rank_zero_only
 	def on_validation_batch_end(self, trainer, pl_module: _LightningModule, outputs, batch: TensorDict, batch_idx, dataloader_idx = 0):
-		# if batch_idx == 0: # the first batch has 
-		# 	return
-		#for k in self._keys:
-		#	if k in batch.keys(include_nested=True) and not "output" in k:
-		#		_keys.append(k)
+
 		if len(self._in_keys) == 0:
 			for k in pl_module.module.out_keys:
 				if k[0] == "output":
@@ -290,7 +282,6 @@ class LogStatsCallback(pl.Callback):
 			for k in pl_module.module.in_keys:
 				self._in_keys.append(k)
 
-		#_local_batch = batch.detach().select(*self._in_keys).reshape(-1)
 		_local_batch = batch.detach().cpu().reshape(-1)
 
 		to_take = self._t
@@ -396,7 +387,6 @@ class LogPacMap(pl.Callback):
 		# Sort features by trajectory and index, to correctly color the pacmap
 		# Actually no, simply use the indexes as value for the cmap (WARN: all trajectory will have same color, should I differentiate it somehow?)
 
-
 		repr_q = {}
 		repr_k = {}
 
@@ -444,7 +434,6 @@ class LogPacMap(pl.Callback):
 				self._log_pacmap(trainer, rq, repr_k[k[:-1]+"k"], key=k, indexes=indexes)
 
 	def _draw_pacmap(self, ax, repr_q, repr_k, marker='o', key=None, indexes=None):
-
 		
 		label = key.split('_')[-1] if key else ''
 
@@ -496,8 +485,6 @@ class LogPacMap(pl.Callback):
 
 		plt.close()
 
-
-	
 	@rank_zero_only
 	def on_validation_epoch_start(self, trainer, pl_module):
 
@@ -508,9 +495,7 @@ class LogPacMap(pl.Callback):
 		self.indexes 		= []
 
 class LogSimilarityMatrixCallback(pl.Callback):
-	"""
-	Logs similarity matrices between features of different modalities.
-	"""
+	"""Logs similarity matrices between features of different modalities."""
 
 	TARGET_PREFIX = "target_"
 	
@@ -534,19 +519,6 @@ class LogSimilarityMatrixCallback(pl.Callback):
 
 	@rank_zero_only
 	def on_validation_batch_end(self, trainer, pl_module, outputs, batch: TensorDict, batch_idx, dataloader_idx = 0):
-		#if batch_idx != 1:
-		#	return  # only log from the first batch to avoid OOM
-		#for key in outputs.keys():
-#
-		#	if not key.startswith(self.TARGET_PREFIX):
-		#		continue
-#
-		#	clean_key = key.split(self.TARGET_PREFIX)[1]
-#
-		#	if not clean_key in self._all_keys:
-		#		continue
-#
-		#	self.features[clean_key] = outputs[key].detach().cpu()
 
 		if trainer.current_epoch - self._last_logged_epoch < self.every_n_epochs:
 			return
@@ -572,6 +544,7 @@ class LogSimilarityMatrixCallback(pl.Callback):
 
 
 	def _compute_similarity(self, feat_1, feat_2):
+		"""Compute the cosine similarity between every pair of features."""
 
 		z = F.normalize(torch.cat([feat_1, feat_2], dim=0), dim=1)
 		if self.M is not None and z.shape[0] > 2*self.M:
@@ -915,6 +888,13 @@ class LogModel(pl.Callback):
 			logging.warning(f"Failed to log model with {e}")
 
 class EvalMultiModality(pl.Callback):
+	"""Evaluate the similarity between the projection of a multimodal encoding and the positive targets.
+	
+	This callback is meant ot be used with a LitVisPPC_Cross_SimCLR_TT, as this current implementation is
+	not flexible to other keys representing the projected features.
+	Compares the projections of the multimodal Query branch ('z*sq') with those of the unimodal Key branch ('z*k'),
+	even under ablation of either modality.
+	"""
 
 	def __init__(self, vis_key: str, ppc_key: str):
 
@@ -933,12 +913,6 @@ class EvalMultiModality(pl.Callback):
 	@rank_zero_only
 	def on_validation_epoch_end(self, trainer, pl_module):
 		
-		#if trainer.current_epoch - self._last_logged_epoch < self.every_n_epochs:
-		#	return
-		#
-		#self._last_logged_epoch = trainer.current_epoch
-
-
 		similarities = {}
 
 		with torch.no_grad():
@@ -992,6 +966,7 @@ class EvalMultiModality(pl.Callback):
 
 
 class _LogHeatmap(pl.Callback):
+	"""Parent class for plotting a heatmap given a certain metric."""
 
 	def __init__(self, channel_names: List[str] = [], vmin=None, vmax=None):
 
@@ -1030,8 +1005,6 @@ class _LogHeatmap(pl.Callback):
 		
 		for outkey, out in self.avg_metric.items():
 			self.log_history(trainer, self.history_output[outkey], outkey)
-			
-
 
 	def log_history(self, trainer, history, logname):
 		try:
@@ -1188,6 +1161,7 @@ def running_average_metric(new_metric, avg_metric, idx):
 		return new_metric
 	
 	return (new_metric + avg_metric * idx) / (idx + 1)
+
 class LogR2(pl.Callback):
 	
 	def __init__(self, in_key, out_key):

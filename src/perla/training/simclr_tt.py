@@ -1,3 +1,15 @@
+"""This module presents multiple implementations of Contrastive Learning networks.
+
+Most of them are trained using time and/or modality as an "augmentation".
+The structure is inspired by SimCLR [1], with a Query branch and a copy Key branch
+potentially subjected to stop gradients and EMA to increase stability. 
+
+[1] Chen, Ting, et al. “A Simple Framework for Contrastive Learning of Visual Representations.” 
+	Proceedings of the 37th International Conference on Machine Learning, 2020, pp. 1597–607. 
+	proceedings.mlr.press, https://proceedings.mlr.press/v119/chen20j.html.
+
+"""
+
 import torch
 
 from torch import nn
@@ -14,8 +26,6 @@ from functools import partial
 
 from typing import Dict, Optional, List, Tuple
 
-#from torchrl.envs.transforms import RenameTransform
-
 from typing import Type, OrderedDict
 import copy
 from perla.training.utils import _LightningModule
@@ -29,11 +39,21 @@ Look here https://pytorch.org/docs/stable/optim.html#weight-averaging-swa-and-em
 for a torch lib implementation of EMA
 """
 
-# utils
-
-###################################################################
-
 class _Lit_SimCLR_TT(_LightningModule):
+	"""The base class for a LightingModule implementing Contrastive Learning Through Time.
+	
+	In SimCLR approach each input signal is first encoded into a lower-dimensional hidden representation (h),
+	and then this is projected into a different space (z) where the contrastive loss is applied.
+
+	[obs] 	-> Encoder -> [h] 	-> Projector -> [z]
+																							 | 
+																							 v
+																							 Loss_function -> [loss]
+																							 ^
+																							 |
+	[obs'] 	-> Encoder -> [h'] 	-> Projector -> [z'] 
+	"""
+	
 	FCN_NAME = "projector"
 
 	def __init__(self, 
@@ -137,7 +157,23 @@ class _Lit_SimCLR_TT(_LightningModule):
 		raise NotImplementedError("Using non implemented forward method")
 	
 def get_eye_encoder(vis_encoder: nn.Module, projector: nn.Module, module_wrapper: Optional[nn.Module] = None, 
-						dominant_eye: str = "left", suffix: str = None, h_suffix: str = None, z_suffix: str = None) -> List[TensorDictModule]:
+						dominant_eye: str = "left", suffix: str = None, h_suffix: str = None, z_suffix: str = None) -> Dict[str, TensorDictModule]:
+	"""Function to generate the visual encoding branch of a CL architecture.
+
+	Args:
+		vis_encoder (nn.Module): the module transforming input images into lower-dimensional representations
+		projector (nn.Module): the projector 
+		module_wrapper (nn.Module | None): potentially wrap the `vis_encoder` in another module 
+		dominant_eye (str): defines the input key for the vision encoder ("left", "right", "both"); 
+			if "both", binocular images are concatenated 
+		suffix (str | None): suffix for the name of the embeddings, shared by 'h' and 'z'; exclusive with `h_suffix` and `z_suffix`
+		h_suffix (str | None): suffix for the name of the hidden embedding, the product of the encoder 
+		z_suffix (str | None): suffix for the name of the projected embedding, the product of the projector
+
+	Returns:
+		eyes_encoder (OrderedDict[str, TensorDictModule]): the sequential named list of the Encoder and the Projector.
+	"""
+
 		
 	assert suffix is not None or (h_suffix is not None and z_suffix is not None), \
 		"Either provide suffix or h_suffix and z_suffix separately"
@@ -200,6 +236,12 @@ def set_td_batchsize(td: TensorDict, batch_size: int):
 
 
 class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
+	"""An extension of _Lit_SimCLR_TT that explicitly defines the network as a pair of networks (Query and Key) per input modality.
+
+	This is the generic interface, operating on any number of modalities, potentially weighting them differntly in the loss.
+	Uses teh dictionary `BRANCH_KEYS` to define which modalities a branch operates on which pairs is the loss computed on 
+	(see subclasses implementations).
+	"""
 
 	BRANCH_KEYS = {}
 	
@@ -229,7 +271,6 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
 
 		self.q_net: TensorDictModule = self._make_qnet(**kwargs)
 		self.__dict__["_q_net_ema_ref"] = self.q_net # bypass module registration
-		#self._q_net_ema_ref = self.q_net # Q used as reference for EMA updates of K net
 		# (can differ from q_net when k_net is not an exact copy of q_net)
 
 		self.k_net: TensorDictModule = self._make_knet(self.q_net, k_net_ema_decay, **kwargs)
@@ -238,6 +279,7 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
 
 
 	def _step_return(self, loss: torch.Tensor, loss_dict: TensorDict, batch: TensorDict) -> Dict[str, torch.Tensor]:
+		"""Generates detached copies of the intermediate representations to be used for logging."""
 		# Generic version for any number of modalities
 
 		out = {}
@@ -329,6 +371,19 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
 		return out
 	
 	def forward(self, x: TensorDict):
+		"""Generic loss function for a SimCLR-TT network.
+		
+		The `input` group of the tensordict is processed by the q_net, 
+		while the `target` group by the k_net.
+		In CLTT implementation `input` refers to the observation before the state transition,
+		while `target` is the observation induced by the action, after the state transition.
+
+		Args:
+			x (TensorDict): the tensordict containing both the `input` and `target` observations.
+		Returns:
+			x (TensorDict): the input tensordict, with added the hidden and projected embeddings generated
+				by the q_net and k_net.
+		"""
 
 		x_k = TensorDict(batch_size=x.batch_size, device=x.device)
 		x_k["input"] = x["target"]
@@ -378,6 +433,8 @@ class _Lit_SimCLR_TT_Twin(_Lit_SimCLR_TT):
 
 	
 class LitVis_SimCLR_TT(_Lit_SimCLR_TT_Twin):
+	"""A SimCLR-TT module using only vision information."""
+
 	BRANCH_KEYS = {"vis": ("zq","zk")}
 
 	def __init__(self, 
@@ -401,12 +458,9 @@ class LitVis_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 		return TensorDictSequential(_modules)
 
 class LitPPC_SimCLR_TT(_Lit_SimCLR_TT_Twin):
-	"""
-	SimCLR for proprioception through time.
-	"""
+	"""A SimCLR-TT module using only proprioception information."""
 
 	BRANCH_KEYS = {"ppc": ("zq","zk")}
-
 
 	def __init__(self,
 				 ppc_encoder: nn.Module,
@@ -435,9 +489,15 @@ class LitVisPPC_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 	The loss is computed by aligning the embeddings across both modality and time.
 	[z_vis_t x z_ppc_t, z_vis_t+1 x z_ppc_t+1, z_vis_t x z_vis_t+1, z_ppc_t x z_ppc_t+1]
 
+	```
+	[vision] -> Encoder -> [hvq] -> Projector -> [zvq] 	-> Intra_Loss <- [zvk]  <- ...
+															 └> Projector -> [zvsq] -> Inter_Loss <- [zpsq] <- ...
+	```
+
 	See Yuan, Xin,et al.,  “Multimodal Contrastive Training for Visual Representation Learning,” 6995–7004, 2021
 	for an impementation of a multimodal contrastive loss, using different projection heads for inter and intra
 	modal comparison.
+
 	"""
 
 	
@@ -487,6 +547,10 @@ class LitVisPPC_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 				   ppc_encoder, ppc_projector, ppc_key,
 				   vis2shared_projector, ppc2shared_projector,
 				   module_wrapper=None, **kwargs):
+		"""The q_net is composed of two unimodal encoders and four projectors, two per hiddern embedding.
+
+		The hidden embeddings are projected to be contrasted both with their original modality and with the other one.
+		"""
 		
 		# Since each branch has a different input key, a sequential module will manage routing inputs automatically.
 		_modules = OrderedDict()
@@ -524,16 +588,27 @@ class LitVisPPC_Cross_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 	SimCLR for proprioception + vision through time, across vision and propriocepion.
 
 	The idea is to merge the embeddings of both modalities and align the projected version of this multimodal signal
-	to the projection of the "next" step from the secondary network.
-	"""
+	to the projection of the "next" step from the secondary network, instead of aligning the projected unimodal
+	representations across modality directly.
+	Note that the key representations are not reprojected, and are therefore used as positive/negative element
+	for both unimodal and multimodal branches.
 
-	# TODO: check that the secondary modality in the multimodal branch is actually used, and that the net
-	# does not simply use the same modality as the target one, reverting to the unimodal branch.
+	```
+	[vision] -> Encoder -> [hvq] -> Projector -> [zvq] 	-> Intra_Loss <- [zvk]  <- ...
+															 |
+															(+) -> Nonlinear -> [hsq] -> Projector -> [zvsq] -> Multi_Intra_Loss <- [zvk]
+															 |                        └> Projector -> [zvpq] -> Multi_Intra_Loss <- [zpk]
+															 |
+								  ...	-> [hpq] -> ...	
+	```	
+
+	See an image of the architecture at `/media/simclr-tt-cross.png`.
+	"""
 	
 	BRANCH_KEYS = {
 			"vis": ("zvq","zvk"),
 			"ppc": ("zpq","zpk"),
-			"multi_vis": ("zvsq","zvk"), # TODO: check also performance in which another projection branch is used for "next" unimodal signal
+			"multi_vis": ("zvsq","zvk"),
 			"multi_ppc": ("zpsq","zpk")
 	}
 
@@ -560,6 +635,26 @@ class LitVisPPC_Cross_SimCLR_TT(_Lit_SimCLR_TT_Twin):
 			intermodal_weight: float = 1.0,
 			k_net_ema_decay: Optional[float] = None,
 			**kwargs):
+		"""
+		Args:
+			loss (_Contrastive_Loss): what loss module to utilize
+			lr_scheduler: the *partial* instance of the learning rate scheduler to use (will be initialized here)
+			optimizer (Type[torch.optim.Optimizer]): the *partial* instance of the weights optimizer to use (will be initialized here) 
+			vis_encoder (nn.Module): the encoding block for visual data
+			vis_projector (nn.Module): the projector module for visual data
+			ppc_encoder (nn.Module): the encoding block for proprioceptive data
+			ppc_projector (nn.Module): the projector module for proprioceptive data
+			multi_projector(nn.Module): the projector module from the concatenated unimodal embeddings to a single multimodal representation
+			multi2vis_projector (nn.Module): the projector module from multimodal to visual space
+			multi2ppc_projector (nn.Module): the projector module from multimodal to proprioceptive space
+			projector_optimizer: Type[torch.optim.Optimizer] = None,
+			ppc_key (str): the key in the tensordict where proprioceptive information is stored
+			dominant_eye (str): which eye should images be taken from in the tensordict
+			detach_k_net (bool): whether the k_net should be detached from the backprop graph, i.e. untrained (will be true anyway if EMA is implemented)
+			intramodal_weight (float): the weight for the components of the loss computed across pairs of the same modality
+			intermodal_weight (float): the weight for the components of the loss computed across pairs of different modalities
+			k_net_ema_decay (float | None): the `k` exponent of the Exponential Moving Average to apply to k_net, if any
+		"""
 				  
 		W = {}
 		W.update({b: intramodal_weight for b in self.UNI_KEYS})
