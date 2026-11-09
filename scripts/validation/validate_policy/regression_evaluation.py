@@ -59,66 +59,44 @@ elif "dist" in REGR_TYPE:
 	REGR2D_LBL = "regr_toy2d" # used for masking
 
 	if "multi" in REGR_TYPE:
-
 		RUN_ID_DICT = {
-			"Canalizing":  ["f25337e9","b30fc847","0c8fe240","8c888a51","fac9ca72",
-							"5cd78527","da3cafd0","54abc721","d4c5f55d","99bc43b0",
-							"d3f97286","210a0fcd","2c74d5a6","b913638e","6578424f"],
-			"Agnostic":   [ "62fc2f69","fd539dcb","72270952","53613956","11f74970",
-							"5576b36e","1346b089","3bfac0fc","6235fb74","1042c42d",
-							"53c82f80","8519a12b","dfd22932","6787ffe2","e2dcd6ef"],
-			"Oracle":     [ "840434dd","4211cafa","42eff63b","b644a672","c8315c1d",
-							"941f9c03","0af78153","d67b26a2","87744185","af7fad29",
-							"e66866a2","e68f1cdc","b6c0a324","4167a6f0","ac351b83"],
-
-			"Unimodal":   [ "c29ef055","3672583b","435f961f","1e423e98","23b1a3c3",
-							"45de4372","f4d70f3f","82c22e58","1893909d","037937a2",
-							"8d6ade28","5f9c34af","91d61a03","a7f55d65","8fa15440"],
-			"Untrained":  [ "35d878b5","de35afa2","fda3f1af","caa1854c","d1d92cba",
-							"51e5b8bf","27c6a563","ef47a385","f4e0cfe3","38cd2c10",
-							"8a0ae795","d1eca7e7","1f304457","02266e90","935b0691"],
-			"End2End":    [ "2b17efca","168cd0d1","b417f250","63530bed","4aa748be",
-							"d65bd282","e041004f","dd77e056","c9acaf40","d6ef6f76",
-							"7e95b474","a7147f6a","22ee1e4d","ae297f40","c7ef273b"],
+			'Canalizing': 	
+			{
+				"6265dd63": ["f25337e9","b30fc847","0c8fe240","8c888a51","fac9ca72"],
+				"374ab057": ["5cd78527","da3cafd0","54abc721","d4c5f55d","99bc43b0"],
+				"60016d19": ["d3f97286","210a0fcd","2c74d5a6","b913638e","6578424f"]
+			},
+			#'Oracle': 
+			#{
+			#	"ed5d7663": ["840434dd","4211cafa","42eff63b","b644a672","c8315c1d"],
+			#	"0d54c27b": ["941f9c03","0af78153","d67b26a2","87744185","af7fad29"],
+			#	"5a1cca96":	["e66866a2","e68f1cdc","b6c0a324","4167a6f0","ac351b83"],
+			#},
+			#'Agnostic':		
+			#{
+			#	"3b08e600": ["62fc2f69","fd539dcb","72270952","53613956","11f74970"],
+			#	"6382cb6e": ["5576b36e","1346b089","3bfac0fc","6235fb74","1042c42d"],
+			#	"40595d64": ["53c82f80","8519a12b","dfd22932","6787ffe2","e2dcd6ef"]
+			#},
+			#'Unimodal':		
+			#{
+			#	"b1da65bf": ["c29ef055","3672583b","435f961f","1e423e98","23b1a3c3"],  
+			#	"e43de29b": ["45de4372","f4d70f3f","82c22e58","1893909d","037937a2"],
+			#	"de9aa573": ["8d6ade28","5f9c34af","91d61a03","a7f55d65","8fa15440"]
+			#},
+			'Untrained':
+			{
+				"00000000": ["35d878b5","de35afa2","fda3f1af","caa1854c","d1d92cba"],
+				"11111111": ["51e5b8bf","27c6a563","ef47a385","f4e0cfe3","38cd2c10"],
+				"22222222": ["8a0ae795","d1eca7e7","1f304457","02266e90","935b0691"]
+			},
+			'End2End':
+			{
+				"00000000": ["2b17efca","168cd0d1","b417f250","63530bed","4aa748be"],
+				"11111111": ["d65bd282","e041004f","dd77e056","c9acaf40","d6ef6f76"],
+				"22222222": ["7e95b474","a7147f6a","22ee1e4d","ae297f40","c7ef273b"]
+			}		
 		}
-		RUN_ID_DICT = {
-					'Canalizing': 	
-					{
-						"6265dd63": ["f25337e9","b30fc847","0c8fe240","8c888a51","fac9ca72"],
-						"374ab057": ["5cd78527","da3cafd0","54abc721","d4c5f55d","99bc43b0"],
-						"60016d19": ["d3f97286","210a0fcd","2c74d5a6","b913638e","6578424f"]
-					},
-					'Oracle': 
-					{
-						"ed5d7663": ["840434dd","4211cafa","42eff63b","b644a672","c8315c1d"],
-						"0d54c27b": ["941f9c03","0af78153","d67b26a2","87744185","af7fad29"],
-						"5a1cca96":	["e66866a2","e68f1cdc","b6c0a324","4167a6f0","ac351b83"],
-					},
-					'Agnostic':		
-					{
-						"3b08e600": ["62fc2f69","fd539dcb","72270952","53613956","11f74970"],
-						"6382cb6e": ["5576b36e","1346b089","3bfac0fc","6235fb74","1042c42d"],
-						"40595d64": ["53c82f80","8519a12b","dfd22932","6787ffe2","e2dcd6ef"]
-					},
-					'Unimodal':		
-					{
-						"b1da65bf": ["c29ef055","3672583b","435f961f","1e423e98","23b1a3c3"],  
-						"e43de29b": ["45de4372","f4d70f3f","82c22e58","1893909d","037937a2"],
-						"de9aa573": ["8d6ade28","5f9c34af","91d61a03","a7f55d65","8fa15440"]
-					},
-					#'Untrained':
-					#{
-					#	"00000000": ["35d878b5","de35afa2","fda3f1af","caa1854c","d1d92cba"],
-					#	"11111111": ["51e5b8bf","27c6a563","ef47a385","f4e0cfe3","38cd2c10"],
-					#	"22222222": ["8a0ae795","d1eca7e7","1f304457","02266e90","935b0691"]
-					#},
-					#'End2End':
-					#{
-					#	"00000000": ["2b17efca","168cd0d1","b417f250","63530bed","4aa748be"],
-					#	"11111111": ["d65bd282","e041004f","dd77e056","c9acaf40","d6ef6f76"],
-					#	"22222222": ["7e95b474","a7147f6a","22ee1e4d","ae297f40","c7ef273b"]
-					#}		
-				}
 
 	else:
 
@@ -145,11 +123,11 @@ elif "dist" in REGR_TYPE:
 
 PALETTE = {
 	'Canalizing': 	"#0072B2",
-	'Agnostic': 	"#009E73",
-	'Oracle': 		"#D55E00",
-	'Unimodal':		"#7570B3",
-	#'Untrained': 	"#555533",
-	#'End2End': 		"#999933"
+	#'Agnostic': 	"#009E73",
+	#'Oracle': 		"#D55E00",
+	#'Unimodal':		"#7570B3",
+	'Untrained': 	"#555533",
+	'End2End': 		"#999933"
 }
 
 def preprocess_dataframe(df: pd.DataFrame, run_to_pretrain: dict, mask_labels: str | List[str], k: float | List[float] = 5.0, img_max: float = 63.0, d1: float = 4.0, d2: float = 8.0) -> pd.DataFrame:
@@ -756,7 +734,7 @@ def plot_lmm_model(model, results, conditional):
 	]
 	ablation_order = [
 		ab
-		for ab in ["Full", "No-PPC", "No-Vis"]
+		for ab in ["Full", "No-Vis", "No-PPC"]
 		if ab in preds_df["Ablation"].values
 	]
 
@@ -804,9 +782,10 @@ def plot_lmm_model(model, results, conditional):
 	ax.set_xticks(range(len(pretrain_order)))
 	ax.set_xticklabels(pretrain_order)
 	ax.set_xlabel("Condition", labelpad=8)
-	ax.set_ylabel(r"$\Delta d_{\text{TH}}$")
+	ax.set_ylabel(r"$\Delta d_{\text{TH}} (m)$")
 	ax.grid(True, linestyle=":", alpha=0.6, zorder=1)
 	ax.set_title(r"Posterior $\Delta d_{\text{TH}}$ Distribution")
+	#ax.set_ylim(0.2,0.7)
 
 	# 6. Build exterior legends
 	# Legend 1: Ablation Markers (Shape)
@@ -854,41 +833,118 @@ def plot_lmm_model(model, results, conditional):
 		frameon=True,
 	)
 	return fig, ax
+def plot_lmm_spatial_facets(model, results):
+    # 1. Generate predictions using conditional faceting natively handled by Bambi
+    # This automatically structures the output dataframe with the correct category labels
+    preds_df = bmb.interpret.predictions(
+        model, 
+        results, 
+        conditional=["Pretraining_Type", "Ablation", "Eccentricity_Region"]
+    )
+    
+    # Debug print to verify exact column names generated by your model version
+    print("Columns returned by predictions:", preds_df.columns)
+    print("Unique values in region column:", preds_df.select_dtypes(include=['object', 'category']).columns)
 
-def plot_lmm_model_minimale(model, results, conditional):
-	fig, axes = bmb.interpret.plot_predictions(
-		model, 
-		results, 
-		["Pretraining_Type", "Ablation"]
-	)
+    MARKERS = {
+        "Full": "o",     # Circle
+        "No-Vis": "^",   # Triangle
+        "No-PPC": "s",   # Square
+    }
 
-	ax = axes[0]
+    pretrain_order = ["Canalizing", "Agnostic", "Oracle", "Unimodal"]
+    ablation_order = ["Full", "No-Vis", "No-PPC"]
+    regions = ["Fovea", "Parafovea", "Periphery"]
 
-	# 2. Update labels with LaTeX formatting
-	ax.set_xlabel("Condition", fontsize=12, fontweight="bold")
-	ax.set_ylabel(r"$\log(\Delta d_{\text{TH}})$", fontsize=13, fontweight="bold")
+    fig, axes = plt.subplots(1, 3, figsize=(16, 5.5), sharey=True)
+    
+    offsets = np.linspace(-0.18, 0.18, len(ablation_order))
+    ablation_offsets = dict(zip(ablation_order, offsets))
 
-	# 3. Differentiate Ablation groups by marker shape directly on ax lines
-	# (Bambi draws one line/collection per Ablation level)
-	ablation_markers = ["o", "s", "^"]  # Circle (Full), Square (No-PPC), Triangle (No-Vis)
-	lines = [l for l in ax.get_lines() if len(l.get_xdata()) > 0]
+    # Find the actual name of the region column in preds_df dynamically
+    region_col = next((col for col in preds_df.columns if "Eccentricity" in col), "Eccentricity_Region")
+    pretrain_col = next((col for col in preds_df.columns if "Pretraining" in col), "Pretraining_Type")
+    ablation_col = next((col for col in preds_df.columns if "Ablation" in col), "Ablation")
 
-	for i, line in enumerate(lines):
-		marker = ablation_markers[i % len(ablation_markers)]
-		line.set_marker(marker)
-		line.set_markersize(7)
+    for idx, region in enumerate(regions):
+        ax = axes[idx]
+        
+        # Robust filtering matching string substrings
+        region_df = preds_df[preds_df[region_col].astype(str).str.contains(region, case=False, na=False)]
 
-	# 4. Move legend outside the plot frame cleanly
-	sns.move_legend(
-		ax, 
-		loc="upper left", 
-		bbox_to_anchor=(1.02, 1.0), 
-		title="Ablation",
-		frameon=True
-	)
-	return fig, ax
+        for i, pt in enumerate(pretrain_order):
+            pt_color = PALETTE.get(pt, "#333333")
+            for ab in ablation_order:
+                sub = region_df[
+                    region_df[pretrain_col].astype(str).str.contains(pt, case=False, na=False) & 
+                    region_df[ablation_col].astype(str).str.contains(ab, case=False, na=False)
+                ]
+                if sub.empty:
+                    continue
+                
+                row = sub.iloc[0]
+                
+                # Back-transform from log space to linear space
+                y_val = np.exp(row["estimate"])
+                y_err_lower = y_val - np.exp(row["lower_3.0%"])
+                y_err_upper = np.exp(row["upper_97.0%"]) - y_val
 
-def linear_mixed_model(df: pd.DataFrame):
+                ax.errorbar(
+                    x=i + ablation_offsets[ab],
+                    y=y_val,
+                    yerr=[[y_err_lower], [y_err_upper]],
+                    fmt=MARKERS[ab],
+                    color=pt_color,
+                    ecolor=pt_color,
+                    markersize=7,
+                    capsize=3,
+                    elinewidth=1.2,
+                    zorder=3,
+                )
+
+        ax.set_xticks(range(len(pretrain_order)))
+        ax.set_xticklabels(pretrain_order, fontsize=10, rotation=20)
+        ax.set_xlabel("Condition", fontsize=11, fontweight="bold")
+        
+        if idx == 0:
+            ax.set_ylabel(r"$\Delta d_{\text{HOA}} (m)$", fontsize=13, fontweight="bold")
+            
+        ax.set_title(f"Region: {region}", fontsize=12, fontweight="bold")
+        ax.grid(True, linestyle=":", alpha=0.6, zorder=1)
+
+    # 3. Clean legends matching complete-dataset style
+    marker_handles = [
+        mlines.Line2D([], [], color="gray", marker=MARKERS[ab], linestyle="None", markersize=7, label=ab)
+        for ab in ablation_order
+    ]
+    color_handles = [
+        mlines.Line2D([], [], color=PALETTE[pt], marker="o", linestyle="None", markersize=7, label=pt)
+        for pt in pretrain_order
+    ]
+
+    # Ablation legend (top-right outside)
+    leg_marker = axes[2].legend(
+        handles=marker_handles,
+        title="Ablation",
+        bbox_to_anchor=(1.02, 1.0),
+        loc="upper left",
+        frameon=True,
+    )
+    axes[2].add_artist(leg_marker)
+
+    # Condition legend (below ablation legend)
+    axes[2].legend(
+        handles=color_handles,
+        title="Condition",
+        bbox_to_anchor=(1.02, 0.52),
+        loc="upper left",
+        frameon=True,
+    )
+
+    return fig, axes
+
+def linear_mixed_model(df: pd.DataFrame, region: str = None):
+
 	df_agg = (
 		df
 		.groupby(["Pretraining_Type", "Backbone_ID", "Run_ID", "Ablation"])["Error_3D"]
@@ -898,7 +954,6 @@ def linear_mixed_model(df: pd.DataFrame):
 	# Ensure strictly positive values for Gamma family
 	df_agg["log_Error_3D"] = np.log(df_agg["Error_3D"].clip(lower=1e-6))
 	#df_agg["Error_3D"] = df_agg["Error_3D"].clip(lower=1e-6)
-	print(df_agg)
 
 	# Build Bayesian GLMM
 	model = bmb.Model(
@@ -932,11 +987,12 @@ def linear_mixed_model(df: pd.DataFrame):
 	# Plot posterior predicted medians across both factors
 	
 	# 5. Refresh layout and save
+	reg_text = "All" if region is None else region
 
 	fig, ax = plot_lmm_model(model, results, ["Pretraining_Type", "Ablation"])
 	plt.tight_layout()
 		
-	fig.savefig(os.path.join(PLOT_PATH, f"gllm.pdf"))
+	fig.savefig(os.path.join(PLOT_PATH, "gllm.pdf"))
 
 	# pairwise contrasts between specific conditions, with credible intervals
 	comp = bmb.interpret.comparisons(
@@ -947,13 +1003,56 @@ def linear_mixed_model(df: pd.DataFrame):
 
 	print(comp)
 
+def linear_mixed_model_regions(df: pd.DataFrame):
+
+	df_agg = (
+		df
+		.groupby(["Pretraining_Type", "Backbone_ID", "Run_ID", "Ablation", "Eccentricity_Region"])["Error_3D"]
+		.median()  # or mean, whichever matches your KW aggregation choice
+		.reset_index()
+	)
+	# Ensure strictly positive values for Gamma family
+	df_agg["log_Error_3D"] = np.log(df_agg["Error_3D"].clip(lower=1e-6))
+
+	# Build Bayesian GLMM
+	model = bmb.Model(
+		"log_Error_3D ~ Pretraining_Type * Ablation * Eccentricity_Region + "
+		"(1 | Pretraining_Type:Backbone_ID) + "
+		"(1 | Pretraining_Type:Backbone_ID:Run_ID)",
+		data=df_agg,
+		family="gaussian", # gamma
+	)
+	model.build()
+	results = model.fit(draws=2000, tune=1500, chains=4, target_accept=0.99)
+
+	fig, ax = plot_lmm_spatial_facets(model, results)
+	plt.tight_layout()
+
+	fig.savefig(os.path.join(PLOT_PATH, "gllm_region.pdf"))
+
+	# pairwise contrasts between specific conditions, with credible intervals
+	#comp = bmb.interpret.comparisons(
+	#	model, results,
+	#	contrast="Pretraining_Type",
+	#	conditional=["Ablation", "Eccentricity_Region"],
+	#)
+
+	comp = bmb.interpret.comparisons(
+		model, results,
+		contrast="Ablation",
+		conditional=["Eccentricity_Region", "Pretraining_Type"],
+	)
+
+	print(comp)
 	
 
-def run_3d_evaluation_pipeline(df: pd.DataFrame, output_dir: str = PLOT_PATH):
+def run_3d_evaluation_pipeline(df: pd.DataFrame, output_dir: str = PLOT_PATH, region=None):
 	# 2. Run Eccentricity & Ablation Analysis across entire visible dataset
 
-	analyze_ablation_and_eccentricity(df, d1=4.0, d2=8.0)
+	#analyze_ablation_and_eccentricity(df, d1=4.0, d2=8.0)
+
 	linear_mixed_model(df)
+	#linear_mixed_model_regions(df)
 	return
 
 	# 3. Run Sample-Based Distributions, Post-hoc Stats, and Fidelity Metrics per Ablation
@@ -1384,6 +1483,7 @@ def main():
 
 	# 3. Run 3D pipeline
 	run_3d_evaluation_pipeline(df_vis, output_dir=PLOT_PATH)
+	
 
 
 if __name__ == "__main__":

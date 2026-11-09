@@ -49,6 +49,7 @@ class RGBRenderer(_BaseEnvRenderer):
 		self.output_path = output_path
 
 		desired_fps = fps
+
 		self.fps = min(desired_fps, self.MAX_FPS)
 
 		self.write_every = round(desired_fps/self.fps)
@@ -119,16 +120,19 @@ class VideoRGBRenderer(RGBRenderer):
 			the source to avoid too high fps
 		"""
 		
-		super().__init__(env, output_path, eye_name, img_eye_func, codec, to_cartesian)
+		super().__init__(env, output_path, fps, eye_name, img_eye_func, codec, to_cartesian)
 
 		self.out_video = None
-		self.output_path = output_path + '.' + extension
+
+		extension = ""
 	
 		if self.codec.upper() == 'MP4V':
 			extension = "mp4"
 			
 		elif self.codec.upper() == 'XVID':
 			extension = "avi"
+
+		self.output_path = output_path + '.' + extension
 
 	@property
 	def _is_init(self):
