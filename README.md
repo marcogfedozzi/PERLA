@@ -1,7 +1,8 @@
-# BabyBot Reprise
+# ARCHE: Architecture for Reflex-Canalized Holistic Exploration
 
 Repository to implement a Developmental Agent based on a humanoid robot.
-The agent should learn to grasp an object autonomously, whitout a direct reward for doing so (aka, it should discover "why" grasping objects might be positive).
+
+TODO: actual readme incoming!
 
 # MIMo installation
 
