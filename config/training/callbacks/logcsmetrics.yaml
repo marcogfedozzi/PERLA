@@ -1,3 +1,0 @@
-log_csmetrics_callback:
-  _target_: arche.training.callbacks.LogSimilarityMetricsCallback
-  every_n_epochs: 10

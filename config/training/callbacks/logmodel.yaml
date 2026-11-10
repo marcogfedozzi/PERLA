@@ -1,5 +1,0 @@
-log_model_callback:
-  _target_: arche.training.callbacks.LogModel
-  log: all
-  log_freq: 500
-  log_graph: true

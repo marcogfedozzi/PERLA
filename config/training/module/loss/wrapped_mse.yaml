@@ -1,2 +1,0 @@
-_target_: arche.training.losses.WrappedMSELoss
-batch_size: ${datamodule.batch_size}

@@ -1,7 +1,0 @@
-_target_: arche.control.params.toys_path.ToysPath
-
-points: {}
-
-offset_body: mimo_location
-time_between_motions: 0
-name: none

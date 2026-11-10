@@ -1,5 +1,0 @@
-defaults:
-  - monocular
-  - _self_
-
-_target_: arche.training.autoencoder.LitBinocularAutoencoder
