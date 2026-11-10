@@ -1,0 +1,39 @@
+defaults:
+  - vis_encoder: default
+  - ppc_encoder: default
+  - optimizer: adam
+  - optimizer@projector_optimizer: adam
+  - projector@vis_projector: small
+  - projector@vis2shared_projector: medium
+  - projector@ppc_projector: small
+  - projector@ppc2shared_projector: medium
+  - lr_scheduler: none
+  - loss: simclr_loss
+  - _self_
+
+_target_: perla.training.simclr_tt.LitVisPPC_SimCLR_TT
+
+dominant_eye: left
+ppc_key: qpos # actuation, limits, qpos, torque, velocity
+
+# optimizer choices
+optimizer:
+  lr: 1e-4
+
+projector_optimizer:
+  lr: 1e-3
+
+intramodal_weight: 1.0
+intermodal_weight: 1.0
+
+vis_projector:
+  out_features: 128
+
+vis2shared_projector:
+  out_features: 2048 # suggested to be larger for inter-modality projection in paper by Yuan et al.
+
+ppc_projector:
+  out_features: ${module.vis_projector.out_features}
+
+ppc2shared_projector:
+  out_features: ${module.vis2shared_projector.out_features} # suggested to be larger for inter-modality projection in paper by Yuan et al.

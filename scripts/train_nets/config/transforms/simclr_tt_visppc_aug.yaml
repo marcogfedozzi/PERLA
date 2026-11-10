@@ -1,0 +1,7 @@
+defaults:
+  - simclr_tt_visppc
+
+  - imgaug/colorjitter_opt@_here_
+  - imgaug/blur@_here_
+
+  - _self_

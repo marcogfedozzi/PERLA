@@ -1,0 +1,7 @@
+_target_: perla.control.params.toy_path.ToyPath
+
+points: {}
+
+offset_body: mimo_location
+time_between_motions: 0
+name: none

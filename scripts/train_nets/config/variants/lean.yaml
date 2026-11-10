@@ -1,0 +1,14 @@
+# @package _global_
+logger:
+  log_model: false
+
+trainer:
+  default_root_dir: ${hydra:runtime.cwd}/models/
+  accelerator: gpu
+  devices: -1
+  num_nodes: 1
+
+datamodule:
+  train_size: 16
+  val_size: 16
+  test_size: 4

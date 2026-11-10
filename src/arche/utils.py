@@ -16,8 +16,8 @@ import omegaconf
 from omegaconf import OmegaConf, DictConfig
 import hydra
 
-from arche.envs import MIMoToysEnv
-from arche.actors import ReflexivePolicy
+from perla.envs import MIMoToysEnv
+from perla.actors import CoordinatedPolicy
 from torchrl.envs import RenameTransform, GymEnv
 
 from typing import List, Tuple, Union, Dict, Any
@@ -26,7 +26,25 @@ import re
 from functools import partial
 import torch.distributed as dist
 from collections.abc import Mapping
+from pathlib import Path
 
+def project_root() -> Path:
+    here = Path(__file__).resolve()
+    for p in [here, *here.parents]:
+        if (p / "pyproject.toml").exists() and (p / "config").exists() and (p / "src").exists():
+            return p
+    raise RuntimeError("Not in repo")
+
+def path_from_root(path: str | Path) -> str:
+	return str(project_root() / path)
+
+def redirect_path(alien_path: str):
+	root_path = project_root().absolute()
+	project_name = os.path.basename(root_path)
+	if project_name in alien_path:
+		relative_path = alien_path.split(project_name)[-1].lstrip(os.sep)
+		return os.path.join(root_path, relative_path)
+	return alien_path
 
 def set_logging(loglevel: str = "INFO"):
 	log_c = ["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"]
@@ -63,7 +81,7 @@ def make_env(cfg: omegaconf.DictConfig, **kwargs) -> MIMoToysEnv:
 
 	return env
 
-def make_policy(cfg: omegaconf.DictConfig, env: MIMoToysEnv, policy_key="policy", **kwargs) -> ReflexivePolicy:
+def make_policy(cfg: omegaconf.DictConfig, env: MIMoToysEnv, policy_key="policy", **kwargs) -> CoordinatedPolicy:
 
 	policy = hydra.utils.instantiate(cfg.get(policy_key), module=dict(env=env, **kwargs))
 
@@ -153,7 +171,7 @@ def get_scene_name(is_rand: bool = False,
 				   fp: str | List[str] | None = None, field_params: str | None = None,
 				   jp: str | List[str] | None = None, joint_params: str | None = None,
 				   np: str | List[str] | None = None, noise_params: str | None = None,
-				   tp: str | List[str] | None = None, toys_path: str | None = None,
+				   tp: str | List[str] | None = None, toy_path: str | None = None,
 				   fs: float | List[float] | None = None, frame_skip: float | None = None,
 				   sp: float | List[float] | None = None, scheduler_period: float | None = None,
 				   mc: float | List[float] | None = None, max_ctrl: float | None = None,
@@ -170,7 +188,7 @@ def get_scene_name(is_rand: bool = False,
 	if np is None:
 		np = noise_params
 	if tp is None:
-		tp = toys_path
+		tp = toy_path
 	if sp is None:
 		sp = scheduler_period
 	if fs is None:

@@ -1,0 +1,15 @@
+defaults:
+  # - logmodel
+  - default
+  # - logpacmap
+  - logsimilarity
+  - eval_multimodal
+  - _self_
+
+log_similarity_callback:
+    every_n_epochs: 20
+    keys_to_compare: 
+    - ["zvq", "zvk"]  
+    - ["zpq", "zpk"]
+    - ["zvsq","zvk"]
+    - ["zpsq","zpk"]

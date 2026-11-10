@@ -4,7 +4,7 @@ import torch.nn.functional as F
 
 from functools import partial
 from typing import Dict, Optional, List, Tuple, Type
-from arche.training.utils import concat_all_gather
+from perla.training.utils import concat_all_gather
 
 class RegLPIPSLoss(torch.nn.Module):
 

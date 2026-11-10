@@ -1,0 +1,4 @@
+defaults:
+  - canalizing
+  - _self_
+  - override weights: none

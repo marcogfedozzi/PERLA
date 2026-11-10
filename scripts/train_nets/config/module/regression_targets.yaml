@@ -1,0 +1,26 @@
+defaults:
+  - optimizer: adamw
+  - lr_scheduler: cosine_annealing
+  - _self_
+
+_target_: perla.training.regressor.LitRegressor
+
+run_id: null
+entity_name: ???
+embedding_key: ${tuple:embedding,hq}
+
+heads:
+  target_head:
+    _target_: tensordict.nn.TensorDictModule
+    in_keys: ${module.embedding_key}
+    out_keys: ${tuple:output,targets,head,xpos}
+    module:
+      _target_: torchrl.modules.MLP
+      out_features: 3
+      num_cells: [16,]
+      activation_class: ${activation_fn}
+      norm_class:
+        _target_: torch.nn.BatchNorm1d
+        _partial_: True
+      norm_kwargs: [{"num_features": 16}]
+

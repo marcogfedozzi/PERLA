@@ -1,0 +1,23 @@
+
+_target_: perla.training.nets.VisionEncoder
+#_partial_: True
+
+input_channels: 3
+embedding_size: ${embedding_size}
+hidden_channels: [16,32,64]
+
+activation_fn: null
+normalization: null
+dropout: null
+
+conv_block:
+  - _target_: perla.training.nets.ResBlock
+    _partial_: True
+    stride: 2
+    padding_mode: reflect
+    activation_fn: ${activation_fn}
+    resnet_version: D
+    normalization:
+      _target_: torch.nn.GroupNorm
+      _partial_: True
+      num_groups: 8

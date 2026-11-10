@@ -1,5 +1,5 @@
 [project]
-name = "ARCHE"
+name = "perla"
 version = "0.1.0.dev0"
 description = "TODO"
 authors = [
@@ -48,7 +48,7 @@ eval = [
 
 
 [project.urls]
-Homepage = "https://gitlab.iit.it/cognitiveInteraction/ARCHE"
+Homepage = "https://gitlab.iit.it/cognitiveInteraction/perla"
 
 [tool.uv.build-backend]
 module-root = "src"

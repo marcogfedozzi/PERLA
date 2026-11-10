@@ -1,0 +1,52 @@
+defaults:
+  - default
+  - _self_
+  - override policy/module/prereaching/controller: multi
+  - override policy/module/prereaching/target_scheduler: oracle
+  - override policy/module/prereaching/field_params: strong
+  - override policy/module/prereaching/joint_ctrl_params: weak
+  - override policy/module/prereaching/low_pass_target_beta: smooth_arms
+  - override vision: lpc_lowres
+  - override env/env/proprio_params: all
+  - override env/env/toy_controller/toy_path: random_head
+  - override policy/module/prereaching/noise_params: default
+
+
+# Spawn only one toy in the scene
+env:
+  env:
+    scene_composer:
+      toys_num_range: [1,1]
+
+policy:
+  module:
+    prereaching:
+      reference_qpos: ${env.env.init_pose.target_joint_posture}
+      target_scheduler:
+        period: 0.5
+
+logging:
+  prefix: probe_scenelpc
+  name: "${logging.prefix}_s${simulation.seed}\
+    _w\
+    _fp${get_c:${policy.module.prereaching.field_params.name}}\
+    _jp${get_c:${policy.module.prereaching.joint_ctrl_params.name}}\
+    _np${get_c:${policy.module.prereaching.noise_params.name}}\
+    _tp${get_c:${env.env.toy_controller.toy_path.name}}\
+    _sp${to_str:${policy.module.prereaching.target_scheduler.period}}\
+    _fs${env.env.frame_skip}\
+    _mp${get_c:${env.env.init_pose.name},3}\
+    _h${get_c:${policy.module.prereaching.handedness}}"
+
+
+collector:
+  frames_per_batch: 64
+  
+simulation:
+  n_steps: 512 # a little less than 30sec with frame_skip 50 ms
+  frame_skip: 10
+  skip: 1
+
+
+dataset: 
+  path: ${hydra:runtime.cwd}/data_probe

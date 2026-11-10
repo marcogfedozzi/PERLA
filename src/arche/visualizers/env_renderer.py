@@ -1,7 +1,7 @@
 import logging
 import cv2 as cv
 from tensordict import TensorDict
-from arche.envs import MIMoToysEnv
+from perla.envs import MIMoToysEnv
 import numpy as np
 import os
 from typing import Callable, Optional, Dict, Tuple
@@ -119,16 +119,22 @@ class VideoRGBRenderer(RGBRenderer):
 			the source to avoid too high fps
 		"""
 		
-		super().__init__(env, output_path, eye_name, img_eye_func, codec, to_cartesian)
+		super().__init__(env, output_path, fps, eye_name, img_eye_func, codec, to_cartesian)
 
 		self.out_video = None
-		self.output_path = output_path + '.' + extension
 	
-		if self.codec.upper() == 'MP4V':
+		if self.codec.upper() in ('MP4V', 'MP4'):
+			self.codec = "MP4V"
 			extension = "mp4"
 			
 		elif self.codec.upper() == 'XVID':
 			extension = "avi"
+
+		else:
+			raise ValueError(f"Unrecognized codec {self.codec}")
+
+
+		self.output_path = output_path + '.' + extension
 
 	@property
 	def _is_init(self):

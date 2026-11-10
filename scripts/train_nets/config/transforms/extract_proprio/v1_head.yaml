@@ -1,0 +1,17 @@
+extract_head_transform:
+  _target_: perla.training.transforms.ExtractJointsTransform
+  _convert_: partial
+
+  in_keys:
+    - ${module.ppc_key}
+    - ${tuple:"next",${module.ppc_key}}
+  out_keys:
+    - ${module.ppc_key}
+    - ${tuple:"next",${module.ppc_key}}
+
+  indexes: 
+    joint:      [6,  7,  8,  9, 10, 11, 12, 13, 14]
+    qpos:       [6,  7,  8,  9, 10, 11, 12, 13, 14]
+    qvel:       [6,  7,  8,  9, 10, 11, 12, 13, 14]
+    torque:     [6,  7,  8,  9, 10, 11, 12, 13, 14]
+    actuation:  [3,  4,  5,  6,  7,  8,  9, 10, 11]

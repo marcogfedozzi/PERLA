@@ -1,7 +1,7 @@
 ## Saved Models ##
 models
 old_models
-arche-ae*
+perla-ae*
 
 ## Logs ##
 artifact*
@@ -10,6 +10,12 @@ nohup*.out
 *.log
 .cache
 
+## Local Build fules ##
+.cache
+.config
+.local
+.nv
+build
 
 ## Conda Environment ##
 .env
@@ -75,7 +81,8 @@ lightning_logs
 rename.py
 main.py
 tmp_scene.xml
-
+*_old*
+old_*
 
 paper_figures
 
@@ -91,4 +98,4 @@ mount_data.sh
 
 ## Un-Ignore files even if they match above patterns ##
 
-!hpc/*
+!media/*

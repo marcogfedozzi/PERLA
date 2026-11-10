@@ -1,0 +1,19 @@
+pose: sit # sup
+
+regr_type: toy
+
+traj_path: "results/toypos_nrmlz"
+
+plot_path: "plots_local/toypos_nrmlz"
+
+real3d_label: "real_toy3d"
+regr3d_label: "regr_toy3d"
+
+real2d_label: "real_toy2d"  # used for masking
+regr2d_label: "regr_toy2d"  # used for masking
+
+backbones_by_pretrain:
+  Canalizing: ???
+  Oracle:     ???
+  Agnostic:   ???
+  Unimodal:   ???

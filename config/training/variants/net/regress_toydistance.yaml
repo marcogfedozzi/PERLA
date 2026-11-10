@@ -1,7 +1,0 @@
-# @package _global_
-
-defaults:
-  - /module: regression_distance_new
-  - /transforms: distance_new
-  - /callbacks: default
-

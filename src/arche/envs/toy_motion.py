@@ -11,15 +11,22 @@ from mimoProprioception.proprio import SimpleProprioception
 
 from mimoEnv.envs.custom import MIMoCustomEnv
 from mimoEnv.scene_composition import SceneComposer
-from arche.control import AutonomousMocapControl as AMCtrl
+from perla.control import AutonomousMocapControl as AMCtrl
 
 
-from arche.control.params import BodyPose
-from arche.control.frames import Frame
+from perla.control.params import BodyPose
+from perla.control.frames import Frame
 from typing import Dict, List
 from contextlib import contextmanager
 
 class MIMoToysEnv(MIMoCustomEnv):
+	"""The default MIMo environment to be used for data collection.
+
+	At initialization it generates a random scene file and loads its XML.
+	At each step it calls the update on the toy controller
+	
+	"""
+	
 	def __init__(self,
 				 init_pose: BodyPose,
 
@@ -49,11 +56,7 @@ class MIMoToysEnv(MIMoCustomEnv):
 		self.ver = MIMo_version
 		self.init_pose: BodyPose = init_pose
 
-		self.scene_composer: SceneComposer = scene_composer(
-			mimo_version=self.ver,
-			init_mimo_pos=self.init_pose.init_xpos,
-			init_mimo_quat=self.init_pose.init_xquat,
-			locked_position=self.init_pose.locked)
+		self.scene_composer: SceneComposer = scene_composer
 		
 		self.scene_data = self.scene_composer.make_scene()
 		self.scene_composer.write_scene_file()
@@ -99,13 +102,18 @@ class MIMoToysEnv(MIMoCustomEnv):
 
 
 	def _rel_xpos(self, xpos):
+		"""Return a position relative to the reference body of this environment"""
+
 		return me_utils.world_pos_to_body(self.data, xpos, self.ref_bid).astype(np.float32)
 	
 	def _rel_xquat(self, xquat):
+		"""Return a quaternion orientation relative to the reference body of this environment"""
+
 		return me_utils.world_quat_to_body(self.data, xquat, self.ref_bid).astype(np.float32)
 	
 
 	def split_proprioception(self, proprio, components: List[str] | None = None):
+		"""An utility that can be used to split the proprioception array into its components."""
 
 		components = components if components is not None else self._proprio_components
 
@@ -123,7 +131,17 @@ class MIMoToysEnv(MIMoCustomEnv):
 
 	def step(self, action):
 		"""
-		Step the toys controller before the environment
+		Step the toys controller before the environment.
+
+		Args:
+			action (np.NDArray): the control signal to step the environment.
+
+		Returns:
+			obs (np.NDArray): the observation coming from the state after the transition induced by `action`
+			reward (float): the reward for the transition
+			terminated (bool): whether the transition lead to the final state
+			truncated (bool): whether the environment has been stopped
+			info (dict): a dictionary with auxiliary informations
 		"""
 
 		if self._is_toy_control_active:
@@ -235,6 +253,8 @@ class MIMoToysEnv(MIMoCustomEnv):
 		super().close()
 
 	def reset(self, *, seed = None, options = None):
+		"""Reset the environment, potentially passing a new random seed."""
+
 		self.toy_ctrl.reset()
 		if self._is_toy_control_active:
 			self.toy_ctrl.reset() # start the countdown

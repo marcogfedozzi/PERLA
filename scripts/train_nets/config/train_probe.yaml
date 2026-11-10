@@ -1,0 +1,55 @@
+defaults:
+  - default
+  - _self_
+  - override logger: wandb_regress
+  - override datamodule/scene_params/weights: none
+  - override module/optimizer: adam
+  - override module/lr_scheduler: none
+  - override hydra/launcher: joblib
+  - override variants: default # specified to be called in wandb sweep
+  - override variants/frame_skip: short
+  - override variants/vision: cartesian # specified to be called in wandb sweep
+  - override variants/net: regress_distance 
+
+seed: 0
+
+activation_fn:
+  _target_: torch.nn.SiLU # ReLU
+  _partial_: True
+
+datamodule:
+  shuffle_val_scenes: false
+  shuffle_test_scenes: false
+
+  datapath: ${hydra:runtime.cwd}/data_probe
+
+  scene_params:
+    prefix: probe_scenelpc
+    seed:  ${tuple:600,669}
+    tp: rh
+  val_scene_params:
+    seed:  ${tuple:670,689}
+  test_scene_params:
+    seed:  ${tuple:690,699}
+
+
+
+module:
+  run_id: ???
+  project_name: ???
+  load_path: ${hydra:runtime.cwd}/${model_log_dir}/${module.project_name}/${module.run_id}/checkpoints/ 
+  ppc_key: qpos
+
+
+trainer:
+  default_root_dir: ${hydra:runtime.cwd}/rgr_models/
+
+#hydra:
+#  sweeper:
+#    params:
+#      seed: range(0,5)
+#      module.run_id: ???
+#
+#  launcher:
+#    n_jobs: 1
+  

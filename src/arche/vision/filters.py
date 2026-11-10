@@ -12,7 +12,7 @@ from torchvision.transforms.functional import rgb_to_grayscale, center_crop
 
 from functools import partial
 from typing import Callable, Tuple, List
-from arche.vision.types import GaussParams, DoGParams, GaborParams, GaussParams
+from perla.vision.types import GaussParams, DoGParams, GaborParams, GaussParams
 
 import math
 

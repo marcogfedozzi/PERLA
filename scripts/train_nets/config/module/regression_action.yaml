@@ -1,0 +1,59 @@
+defaults:
+  - optimizer: adam
+  - lr_scheduler: none
+  - projector@heads.target_head.module: linear
+  - loss: wrapped_mse
+  - _self_
+
+_target_: perla.training.regressor.LitMultimodalRegressor
+_convert_: partial
+
+run_id: null
+entity_name: ???
+embedding_key: 
+  - ${tuple:embedding,hvq}
+  - ${tuple:embedding,hpq}
+
+embedding_sizes: [64, 32]
+modality_dropout: [0, 0.5]
+
+dominant_eye: left
+train_backbone: false
+
+#head_in_keys: 
+# - ${tuple:embedding,hq}
+#head_out_keys: 
+# - ${tuple:output,action}
+
+
+heads:
+  #embedding_normalization:
+  #  _target_: tensordict.nn.TensorDictModule
+  #  in_keys: 
+  #    - ${tuple:embedding,hq}
+  #  out_keys:
+  #   - ${tuple:normed,embedding,hq}
+  #  module:
+  #    _target_: torch.nn.LayerNorm
+  #    normalized_shape: 96 # 64 + 32
+
+  target_head:
+    _target_: tensordict.nn.TensorDictModule
+    in_keys:
+     - ${tuple:embedding,hq}
+    out_keys: 
+      - ${tuple:unbound,action}
+    module:
+      #_target_: torchrl.modules.MLP
+      #depth: 0 # linear
+      in_features: null
+      out_features: 44 # actuated joints
+
+  activation:
+    _target_: tensordict.nn.TensorDictModule
+    in_keys: 
+      - ${tuple:unbound,action}
+    out_keys:
+     - ${tuple:output,action}
+    module:
+      _target_: torch.nn.Tanh

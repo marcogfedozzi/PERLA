@@ -1,0 +1,89 @@
+defaults:
+  - trainer: default
+  - datamodule: default
+  - logger: wandb
+  - _self_
+  - variants: default # specified to be called in wandb sweep
+  - variants/net: simclr_tt_visppc_cross
+  - variants/vision: cartesian # specified to be called in wandb sweep
+  - variants/regime: default
+  - variants/frame_skip: mix
+  - override datamodule/scene_params: canalizing
+  - override module/optimizer: adam
+  - override module/lr_scheduler: none
+  - override hydra/launcher: joblib
+
+loglevel: info
+
+dominant_eye: null
+seed: 42
+compile_model: false
+device: gpu
+
+model_log_dir: models
+
+input_eyes_logpolar: true
+target_eyes_logpolar: true
+
+input_eye_suffix:  ${eyes_logpolar:${input_eyes_logpolar}}
+target_eye_suffix: ${eyes_logpolar:${target_eyes_logpolar}}
+
+activation_fn:
+  _target_: torch.nn.GELU
+  _partial_: True
+
+embedding_size: 64
+
+trainer:
+  default_root_dir: ${hydra:runtime.cwd}/${model_log_dir}/
+  accelerator: ${device}
+  devices: -1
+  num_nodes: 1
+  #fast_dev_run: 100
+  min_epochs: 300 # 100
+  max_epochs: 300 # 1000
+  enable_checkpointing: true
+  check_val_every_n_epoch: 10
+  log_every_n_steps: 8
+
+datamodule:
+  scene_params:
+    prefix: scene
+    is_rand: false
+    seed:  ${tuple:0,69}
+    fp: null #['w', 's']
+    jp: null
+    np: null
+    tp: null
+    sp: null #0.25
+    mp: null
+    h: null
+  val_scene_params:
+    seed: ${tuple:70,89}
+  test_scene_params:
+    seed: ${tuple:90,99}
+    jp: null
+  datapath:  ${hydra:runtime.cwd}/data
+  use_temp_local_datapath: true
+  batch_size: 1024
+  train_size: 32
+  val_size: 16
+  test_size: 4
+  seed: ${seed}
+  prefetch: 4
+
+hydra:
+  launcher:
+    n_jobs: 1
+#  sweeper:
+#    params:
+#      seed: range(0,5)
+#      datamodule/scene_params/weights: saliency,agnostic #,mixed,agnostic
+#      module.vis_encoder.embedding_size: ${embedding_size} #, 128
+#      datamodule.scene_params.sp: 0.25,10
+      #module.ppc_encoder.embedding_size: 64, 128
+      #datamodule.scene_params.np: c,d
+      #datamodule.scene_params.fp: l,s
+      #datamodule.scene_params.tp: e,n
+
+  

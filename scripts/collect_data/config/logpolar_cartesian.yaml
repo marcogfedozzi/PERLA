@@ -1,0 +1,10 @@
+# collect both logpolar and cartesian mapped images (lp+c)
+
+defaults:
+  - default
+  - override vision: lpc_lowres
+  - override env/env/toy_controller/toy_path: moving_head # eye # moving_head none
+  - _self_
+
+logging:
+  prefix: scenelpc

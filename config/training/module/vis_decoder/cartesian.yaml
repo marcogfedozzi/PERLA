@@ -1,5 +1,0 @@
-defaults:
-  - default
-  - _self_
-
-unflatten_size: ${tuple:8,8}

@@ -4,13 +4,13 @@ import mimoEnv
 import numpy as np
 from enum import Enum
 import mimoEnv.utils as me_utils
-import arche.control.utils as bb_utils
+import perla.control.utils as bb_utils
 
 from math import ceil
 
 from typing import Dict
 
-class GraspReflex():
+class GraspBehavior():
 	"""
 	State machine:
 
@@ -46,6 +46,7 @@ class GraspReflex():
 				close_pose: Dict[str, float] = None,
 				open_pose: Dict[str, float] = None,):
 		self.env = env
+
 		self.body_name = body_name
 		self.body_id = env.model.body(body_name).id
 		self.contact_force_threshold = contact_force_threshold

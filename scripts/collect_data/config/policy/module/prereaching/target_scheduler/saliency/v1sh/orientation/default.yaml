@@ -1,0 +1,14 @@
+_target_: perla.vision.filters.OrientationFilter
+_partial_: true
+
+weight: 1.0
+params:
+  _target_: perla.vision.types.GaborParams
+  kernel_size: 21
+  sigma: 1
+  theta: ${get_thetas:8}
+  lambd: 15
+  gamma: 0.5
+  psi: ${pi_times:0.5}
+
+_convert_: all

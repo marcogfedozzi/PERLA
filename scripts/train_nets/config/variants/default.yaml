@@ -1,0 +1,6 @@
+# @package _global_
+
+datamodule:
+  train_size: 32
+  val_size: 16
+  test_size: 8

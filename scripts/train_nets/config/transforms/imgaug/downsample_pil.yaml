@@ -1,0 +1,17 @@
+downsample_image:
+  _target_: perla.training.transforms.MultiPILResize
+  _convert_: partial
+  
+  size: 64
+
+  in_keys:
+    - ${tuple:"input","eye_left"}
+    - ${tuple:"input","eye_right"}
+    - ${tuple:"target","eye_left"}
+    - ${tuple:"target","eye_right"}
+    
+  out_keys:
+    - ${tuple:"input","eye_left"}
+    - ${tuple:"input","eye_right"}
+    - ${tuple:"target","eye_left"}
+    - ${tuple:"target","eye_right"}

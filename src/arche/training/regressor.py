@@ -6,7 +6,7 @@ import lightning.pytorch as pl
 from tensordict import TensorDict, NestedKey, unravel_key
 from tensordict.nn import TensorDictModule, TensorDictSequential
 
-from arche.training.utils import (
+from perla.training.utils import (
 	_LightningModule, ObjectVisibleChecker, 
     get_wandb_config, replace_cfg_targetpath, 
 	find_checkpoint, order_td_modules
@@ -27,8 +27,6 @@ class LitRegressor(_LightningModule):
 				heads: Dict[str, TensorDictModule],
 				optimizer: Type[torch.optim.Optimizer],
 				lr_scheduler: Type[torch.optim.lr_scheduler.ConstantLR], 
-				#head_in_keys: NestedKey,
-				#head_out_keys: NestedKey,
 				train_backbone: bool = False,
 				loss: nn.Module = nn.MSELoss,
 				normalize_target: bool = False,
@@ -41,16 +39,7 @@ class LitRegressor(_LightningModule):
 		self.save_hyperparameters(ignore=["heads", "loss"])
 
 		cfg = get_wandb_config(project_name, entity_name, run_id)
-
-		# TAPULLO
-		try:
-			replace_cfg_targetpath(cfg, key="module.loss", old_subpath="simclr_tt", new_subpath="losses")
-		except KeyError:
-			pass
-		try:
-			replace_cfg_targetpath(cfg, key="module.loss.contrastive_loss", old_subpath="simclr_tt", new_subpath="losses")
-		except KeyError:
-			pass
+		self.backbone_run_id = run_id
 
 		backbone: pl.LightningModule = hydra.utils.instantiate(cfg["module"])
 
@@ -89,7 +78,6 @@ class LitRegressor(_LightningModule):
 		# Double check that modules are ordered based on their keys
 		heads = order_td_modules(heads)
 		
-		#tgt_keys = []
 		self.head_in_keys = list(heads.values())[0].in_keys
 		self.out_keys = list(heads.values())[-1].out_keys
 		for ok in self.out_keys:
@@ -150,9 +138,10 @@ class LitRegressor(_LightningModule):
 		pass
 
 	def _make_module(self, embedding_key: NestedKey, backbone: TensorDictModule, heads: TensorDictModule) -> TensorDictSequential:
-
-		#embedding_key = tuple(embedding_key) if not isinstance(embedding_key, tuple) else embedding_key
-
+		"""
+		Warn: if multiple nested keys have to be passed, define each as a tuple instead of a list, 
+		or their nesting levels will be considered as different keys here.
+		"""
 
 		clean_ek = []
 		for ek in embedding_key:

@@ -18,7 +18,7 @@ resolution-markers = [
 
 [manifest]
 members = [
-    "arche",
+    "perla",
     "mimo",
 ]
 
@@ -175,6 +175,67 @@ name = "antlr4-python3-runtime"
 version = "4.9.3"
 source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/3e/38/7859ff46355f76f8d19459005ca000b6e7012f2f1ca597746cbcd1fbfe5e/antlr4-python3-runtime-4.9.3.tar.gz", hash = "sha256:f224469b4168294902bb1efa80a8bf7855f24c99aef99cbefc1bcd3cce77881b", size = 117034, upload-time = "2021-11-06T17:52:23.524Z" }
+
+[[package]]
+name = "perla"
+version = "0.1.0.dev0"
+source = { editable = "." }
+dependencies = [
+    { name = "bambi", version = "0.17.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "bambi", version = "0.20.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "eval" },
+    { name = "hydra-core" },
+    { name = "hydra-joblib-launcher" },
+    { name = "lightning" },
+    { name = "mimo" },
+    { name = "obj2mjcf" },
+    { name = "optional" },
+    { name = "pacmap" },
+    { name = "pandas" },
+    { name = "pyqt5" },
+    { name = "scipy" },
+    { name = "tensordict" },
+    { name = "torch" },
+    { name = "torchmetrics" },
+    { name = "torchrl" },
+    { name = "torchvision" },
+    { name = "wandb", extra = ["media"] },
+]
+
+[package.optional-dependencies]
+eval = [
+    { name = "pyarrow" },
+    { name = "scikit-posthocs" },
+    { name = "seaborn" },
+    { name = "statsmodels" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "bambi", specifier = ">=0.17.2" },
+    { name = "eval", specifier = ">=0.0.5" },
+    { name = "hydra-core", specifier = "==1.3.2" },
+    { name = "hydra-joblib-launcher", specifier = ">=1.2.0" },
+    { name = "lightning", specifier = ">=2.6.0" },
+    { name = "mimo", editable = "MIMo" },
+    { name = "obj2mjcf", specifier = ">=0.0.25" },
+    { name = "optional", specifier = ">=0.0.1" },
+    { name = "pacmap", specifier = ">=0.8.0" },
+    { name = "pandas", specifier = ">=3.0.5" },
+    { name = "pyarrow", marker = "extra == 'eval'", specifier = ">=25.0.0" },
+    { name = "pyqt5", specifier = ">=5.15.11" },
+    { name = "scikit-posthocs", marker = "extra == 'eval'", specifier = ">=0.14.0" },
+    { name = "scipy", specifier = ">=1.16.3" },
+    { name = "seaborn", marker = "extra == 'eval'", specifier = ">=0.13.2" },
+    { name = "statsmodels", marker = "extra == 'eval'", specifier = ">=0.14.6" },
+    { name = "tensordict", specifier = "==0.10" },
+    { name = "torch", specifier = "==2.5.1" },
+    { name = "torchmetrics", specifier = ">=1.8.2" },
+    { name = "torchrl", specifier = "==0.10.1" },
+    { name = "torchvision", specifier = "==0.20.1" },
+    { name = "wandb", extras = ["media"], specifier = "==0.23.0" },
+]
+provides-extras = ["eval"]
 
 [[package]]
 name = "arviz"
@@ -382,67 +443,6 @@ sdist = { url = "https://files.pythonhosted.org/packages/6b/5c/685e6633917e101e5
 wheels = [
     { url = "https://files.pythonhosted.org/packages/3a/2a/7cc015f5b9f5db42b7d48157e23356022889fc354a2813c15934b7cb5c0e/attrs-25.4.0-py3-none-any.whl", hash = "sha256:adcf7e2a1fb3b36ac48d97835bb6d8ade15b8dcce26aba8bf1d14847b57a3373", size = 67615, upload-time = "2025-10-06T13:54:43.17Z" },
 ]
-
-[[package]]
-name = "arche"
-version = "0.1.0.dev0"
-source = { editable = "." }
-dependencies = [
-    { name = "bambi", version = "0.17.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "bambi", version = "0.20.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "eval" },
-    { name = "hydra-core" },
-    { name = "hydra-joblib-launcher" },
-    { name = "lightning" },
-    { name = "mimo" },
-    { name = "obj2mjcf" },
-    { name = "optional" },
-    { name = "pacmap" },
-    { name = "pandas" },
-    { name = "pyqt5" },
-    { name = "scipy" },
-    { name = "tensordict" },
-    { name = "torch" },
-    { name = "torchmetrics" },
-    { name = "torchrl" },
-    { name = "torchvision" },
-    { name = "wandb", extra = ["media"] },
-]
-
-[package.optional-dependencies]
-eval = [
-    { name = "pyarrow" },
-    { name = "scikit-posthocs" },
-    { name = "seaborn" },
-    { name = "statsmodels" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "bambi", specifier = ">=0.17.2" },
-    { name = "eval", specifier = ">=0.0.5" },
-    { name = "hydra-core", specifier = "==1.3.2" },
-    { name = "hydra-joblib-launcher", specifier = ">=1.2.0" },
-    { name = "lightning", specifier = ">=2.6.0" },
-    { name = "mimo", editable = "MIMo" },
-    { name = "obj2mjcf", specifier = ">=0.0.25" },
-    { name = "optional", specifier = ">=0.0.1" },
-    { name = "pacmap", specifier = ">=0.8.0" },
-    { name = "pandas", specifier = ">=3.0.5" },
-    { name = "pyarrow", marker = "extra == 'eval'", specifier = ">=25.0.0" },
-    { name = "pyqt5", specifier = ">=5.15.11" },
-    { name = "scikit-posthocs", marker = "extra == 'eval'", specifier = ">=0.14.0" },
-    { name = "scipy", specifier = ">=1.16.3" },
-    { name = "seaborn", marker = "extra == 'eval'", specifier = ">=0.13.2" },
-    { name = "statsmodels", marker = "extra == 'eval'", specifier = ">=0.14.6" },
-    { name = "tensordict", specifier = "==0.10" },
-    { name = "torch", specifier = "==2.5.1" },
-    { name = "torchmetrics", specifier = ">=1.8.2" },
-    { name = "torchrl", specifier = "==0.10.1" },
-    { name = "torchvision", specifier = "==0.20.1" },
-    { name = "wandb", extras = ["media"], specifier = "==0.23.0" },
-]
-provides-extras = ["eval"]
 
 [[package]]
 name = "bambi"

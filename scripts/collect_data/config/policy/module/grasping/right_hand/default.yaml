@@ -1,0 +1,22 @@
+#defaults:
+#  - _self_
+#  - open_pose:  v1
+#  - close_pose: v1
+#  - rest_pose:  v1
+
+_target_: perla.behaviors.grasp.GraspBehavior
+_partial_: true
+body_name: right_hand
+
+env: null
+contact_force_threshold: ${oc.select:policy.module.grasping.left_hand.contact_force_threshold}
+contact_disp_threshold: ${oc.select:policy.module.grasping.left_hand.contact_disp_threshold}
+palm_contact_time_threshold: ${oc.select:policy.module.grasping.left_hand.palm_contact_time_threshold}
+finger_contact_time_threshold: ${oc.select:policy.module.grasping.left_hand.finger_contact_time_threshold}
+close_velocity: ${oc.select:policy.module.grasping.left_hand.close_velocity}
+open_velocity: ${oc.select:policy.module.grasping.left_hand.open_velocity}
+rest_velocity_coef: ${oc.select:policy.module.grasping.left_hand.rest_velocity_coef}
+
+open_pose: null
+close_pose: null
+rest_pose: null

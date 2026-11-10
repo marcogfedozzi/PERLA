@@ -1,0 +1,6 @@
+_target_: perla.training.losses.SimCLR_TT_Loss
+batch_size: ${datamodule.batch_size}
+temperature: 0.07
+num_negatives: null
+is_bidirectional: true
+ignore_radius: 10

@@ -1,0 +1,22 @@
+# defaults:
+#   - _self_
+#   - open_pose:  v1
+#   - close_pose: v1
+#   - rest_pose:  v1
+
+_target_: perla.behaviors.grasp.GraspBehavior
+_partial_: true
+
+env: null
+body_name: left_hand
+contact_force_threshold: 0.1
+contact_disp_threshold: 0.003
+palm_contact_time_threshold: 1.0
+finger_contact_time_threshold: 1.0
+close_velocity: 0.1
+open_velocity: 0.1
+rest_velocity_coef: 0.1
+
+# open_pose: null
+# close_pose: null
+# rest_pose: null

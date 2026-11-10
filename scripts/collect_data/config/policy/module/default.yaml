@@ -1,0 +1,11 @@
+defaults:
+  - _self_
+  - prereaching: default
+  - grasping: default
+
+_target_: perla.actors.coordinated_actor.CoordinatedPolicy
+
+env: null # add at init time
+prereaching:  null
+grasping:     null
+reference_body: mimo_location

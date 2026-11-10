@@ -1,5 +1,9 @@
 __all__ = ['Frame', 'ControllableFrame', 'OffsetFrame', 'MinOffsetFrame']
 
+# This module contains the definition of *frames*, interfaces that hide the nature of MuJoCo
+# objects to increase their polymorphism, enabling other components to access data of a frame
+# without knowing whether it represents a geometry, object, site, or else.
+
 import numpy as np
 import mujoco
 
@@ -12,9 +16,10 @@ from functools import partial
 from scipy.spatial.transform import Rotation as R
 
 from abc import ABC
-from arche.control.utils import wxyz_to_rot_mat
+from perla.control.utils import wxyz_to_rot_mat
 
 class iFrame(ABC):
+	"""The highest level interface."""
 	
 	@property
 	def xpos(self) -> NDArray: return None
@@ -41,18 +46,19 @@ class iFrame(ABC):
 	def jac(self, value: NDArray): pass
 
 class StaticFrame(iFrame):
+	"""A frame in space not necessarily connected to any physical object."""
 	
 	def __init__(self, xpos = None, xmat = None, xquat = None, jac = None, frame: iFrame = None):
 		"""
 		Initializes the object with optional parameters for position, matrix, quaternion, and Jacobian.
 
-		Parameters:
-		- xpos (NDArray | None): The position array. Defaults to None.
-		- xmat (NDArray | None): The matrix array. Defaults to None.
-		- xquat (NDArray | None): The quaternion array. Defaults to None.
-		- jac (NDArray | None): The Jacobian array. Defaults to None.
-		- frame (iFrame): An instance of the iFrame class. If provided, the values of xpos, xmat, xquat, and jac will be set based on the values of the frame object.
-
+		Args:
+			xpos (NDArray | None): The position array. Defaults to None.
+			xmat (NDArray | None): The matrix array. Defaults to None.
+			xquat (NDArray | None): The quaternion array. Defaults to None.
+			jac (NDArray | None): The Jacobian array. Defaults to None.
+			frame (iFrame): An instance of the iFrame class. If provided, the values of 
+				xpos, xmat, xquat, and jac will be set based on the values of the frame object.
 		"""
 
 		if frame is not None:
@@ -103,7 +109,18 @@ class StaticFrame(iFrame):
 		setattr(self, '_jac', value)
 
 class Frame(iFrame):
+	"""A frame representing an object in the simulation."""
+	
 	def __init__(self, env: me.MIMoEnv, name: str, ftype: str, heading: NDArray = np.asarray([1, 0, 0])):
+		"""Initialization method.
+
+		Args:
+			env (MujocoEnv): the environment instance
+			name (str): the name of the object referred to in the simulation
+			ftype (str): the type of the object. One of ("site", "body", "ibody", "geom", "worldbody")
+			heading (np.NDArray): a 3D vector representing the heading of this frame with respect to its own coordinate frame 
+		"""
+		
 		self.env = env
 		self.name = name
 		self.ftype = ftype
@@ -182,9 +199,13 @@ class Frame(iFrame):
 		return self.__class__(self.env, self.name, self.ftype, self.k)
 	
 	def static_copy(self):
+		"""Returns a copy of the position of the frame, disconnected from the simulation object."""
+		
 		return StaticFrame(xpos=self.xpos, xmat=self.xmat, xquat=self.xquat, jac=self.jac)
 
 class ControllableFrame(Frame):
+	"""A frame representing a mocap body, and can therefore be moved."""
+
 	def __init__(self, env: me.MIMoEnv, name: str, heading: NDArray = np.asarray([1, 0, 0])):
 		self.body_id = env.model.body(name).id
 		self.mocap_id = env.model.body_mocapid[self.body_id]
@@ -222,6 +243,11 @@ class ControllableFrame(Frame):
 		self.env.data.mocap_quat[self.mocap_id] = xquat
 
 class OffsetFrame(Frame):
+	"""A utility frame whose pose if connected to, but not superimposed with, a simulation object.
+	
+	This is used to refer to a frame that should move with the original object, while keeping a fixed distance from it.
+	"""
+
 	def __init__(self, env: me.MIMoEnv, name: str, ftype: str, offset: NDArray, 
 			  offset_in_world_coords: bool = False, keep_world_z: bool = False,
 			  heading: NDArray = np.asarray([1, 0, 0])):

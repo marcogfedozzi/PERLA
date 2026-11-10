@@ -1,0 +1,36 @@
+
+defaults:
+  - probe
+  - _self_
+  - override hydra/sweeper: random
+  - override /hydra/launcher: joblib
+
+
+simulation:
+  frame_skip: 10
+  n_steps:  1024 #2048
+  n_pre_steps: 50
+
+collector:
+  frames_per_batch: 128
+
+
+dataset: 
+  path: ${hydra:runtime.cwd}/data_probe
+
+hydra:
+  sweeper:
+    num_samples: 10
+    seed: 42
+    params:
+      simulation.seed: range(600,700)
+      policy.module.prereaching.target_scheduler.period: 0.1, 0.5
+      policy.module.prereaching.handedness: left,right,both
+      env/env/init_pose: supine,sitting
+      policy/module/prereaching/noise_params: consistent,default,spike
+      policy/module/prereaching/field_params: mature
+      policy/module/prereaching/joint_ctrl_params: default,weak
+
+  launcher:
+    n_jobs: 1
+    max_nbytes: 1M

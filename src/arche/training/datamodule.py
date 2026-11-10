@@ -5,7 +5,7 @@ import torchrl.envs.transforms as T
 import lightning.pytorch as pl
 from lightning.pytorch.utilities.types import TRAIN_DATALOADERS
 import os
-import arche
+import perla
 
 from typing import Dict, List, Any, Optional
 
@@ -175,13 +175,13 @@ class LitDataModule(pl.LightningDataModule):
 		self.scene_names 	= {}	
 		scene_pattern 		= {}
 
-		self.scene_names["train"], scene_pattern["train"] 	= arche.utils.get_scene_name(**scene_params, datadir=self.datapath)
-		self.scene_names["val"],   scene_pattern["val"] 	= arche.utils.get_scene_name(**val_scene_params, datadir=self.datapath) if val_scene_params is not None else [None, None]
-		self.scene_names["test"],  scene_pattern["test"] 	= arche.utils.get_scene_name(**test_scene_params, datadir=self.datapath)
+		self.scene_names["train"], scene_pattern["train"] 	= perla.utils.get_scene_name(**scene_params, datadir=self.datapath)
+		self.scene_names["val"],   scene_pattern["val"] 	= perla.utils.get_scene_name(**val_scene_params, datadir=self.datapath) if val_scene_params is not None else [None, None]
+		self.scene_names["test"],  scene_pattern["test"] 	= perla.utils.get_scene_name(**test_scene_params, datadir=self.datapath)
 
-		#self.scene_weights = arche.utils.weight_scene_name(self.scene_names, sample_weights_table)
-		#self.val_scene_weights = arche.utils.weight_scene_name(self.val_scene_names, sample_weights_table) if self.val_scene_names is not None else None
-		#self.test_scene_weights = arche.utils.weight_scene_name(self.test_scene_names, sample_weights_table)
+		#self.scene_weights = perla.utils.weight_scene_name(self.scene_names, sample_weights_table)
+		#self.val_scene_weights = perla.utils.weight_scene_name(self.val_scene_names, sample_weights_table) if self.val_scene_names is not None else None
+		#self.test_scene_weights = perla.utils.weight_scene_name(self.test_scene_names, sample_weights_table)
 		
 		# Q: are there cons to shuffling the training and validation scenes?
 		
@@ -195,7 +195,7 @@ class LitDataModule(pl.LightningDataModule):
 		# def _sample_N_names(scene_names, scene_weights, N):
 		# 	return self._rng.choice(scene_names, N, p=scene_weights, replace=False)
 		
-		_maybe_sample = partial(arche.utils.sample_from_subsets, weights_table=sample_weights_table, rng_generator=self._rng) if sample_weights_table else lambda scene_names, N: scene_names[:N]
+		_maybe_sample = partial(perla.utils.sample_from_subsets, weights_table=sample_weights_table, rng_generator=self._rng) if sample_weights_table else lambda scene_names, N: scene_names[:N]
 
 		assert len(self.scene_names["train"]) > 0, f"No scene names found for pattern {scene_pattern['train']} in path {self.datapath}"
 		assert self.scene_names["val"] is None or len(self.scene_names["val"]) > 0, f"No validation scene names found for pattern {scene_pattern['val']} in path {self.datapath}"
@@ -579,7 +579,7 @@ def main(cfg: DictConfig):
 
 	from matplotlib import pyplot as plt
 
-	transforms  = arche.training.utils.instantiate_transforms(cfg.transforms)
+	transforms  = perla.training.utils.instantiate_transforms(cfg.transforms)
 
 	datamodule: LitDataModule  = hydra.utils.instantiate(cfg.datamodule, transforms=transforms, 
 															   scene_params={"prefix": "scenelpc", "seed":0},
@@ -594,7 +594,7 @@ def main(cfg: DictConfig):
 
 	input_td = next(iter(datamodule.train_dataloader()))
 
-	arche.training.utils.init_transforms(datamodule.transforms, input_td)
+	perla.training.utils.init_transforms(datamodule.transforms, input_td)
 
 	def _to_img(imgs):
 		imgs = imgs.detach().cpu().numpy()
@@ -640,7 +640,7 @@ def main(cfg: DictConfig):
 
 
 if __name__ == "__main__":
-	from arche.utils import register_resolvers
+	from perla.utils import register_resolvers
 
 	register_resolvers()
 	main()

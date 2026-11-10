@@ -1,0 +1,4 @@
+_target_: perla.control.id_control.MultiController
+_partial_: true
+
+gravity_compensation_on: true

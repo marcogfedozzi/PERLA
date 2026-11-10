@@ -1,0 +1,47 @@
+
+defaults:
+  - toy_regression_collection
+  - override /hydra/launcher: joblib
+  - _self_
+_convert_: partial
+
+
+module:
+  project_name: ???
+  transforms:
+    - "extract_proprio_transform"
+    - "compute_distance_transform"
+    - "rename_transform_vis_target" 
+    - "rename_transform_vis"
+    - "rename_transform_ppc"
+    - "rename_transform"
+    - "rename_transform_distance"
+    - "to_tensor_image"
+    - "ppcaug_angle2sincos"
+    - "double_to_float_transform"
+    - "double_to_float_transform"
+    - "select_transform"
+
+collect:
+  datadir: results/toydist
+  datapath:  ${hydra:runtime.cwd}/${collect.datadir}/toydist_${module.run_id}_${labelize:${scene_params}}.parquet
+  ablation: true
+  
+  collector:
+    type: distance
+    params:
+      dominant_side: left
+      real_dist_key: ${tuple:"input","distance","toy"}
+      regr_dist_key: ${tuple:"output","distance","toy"}
+      real_hand_key: ${tuple:"eef","${.dominant_side}_hand","xpos"}
+      real_toy_key:  ${tuple:"toy","xpos"}
+
+logging:
+  prefix: toydist
+
+hydra:
+  sweeper:
+    params:
+      module.entity_name: ???
+      module.project_name: ???
+      module.run_id: ???

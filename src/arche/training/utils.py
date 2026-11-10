@@ -2,6 +2,7 @@ __all__ = ["instantiate_transforms", "instantiate_callbacks", "instantiate_logge
 
 import hydra
 import torchrl.envs.transforms as T
+import omegaconf
 from omegaconf import DictConfig, open_dict, OmegaConf
 from typing import List, Dict, Optional
 import logging
@@ -9,7 +10,7 @@ import lightning.pytorch as pl
 import torch
 from tensordict import TensorDict
 from tensordict.nn import TensorDictModule
-import arche
+import perla
 from typing import Type, Tuple, Callable
 from functools import partial
 import math
@@ -17,7 +18,7 @@ import os
 from collections import OrderedDict, deque
 from collections.abc import Mapping
 
-from arche.utils import convert_key_tuple, convert_keylist_tuple, convert_all_keys_tuple, convert_cfg_type
+from perla.utils import convert_key_tuple, convert_keylist_tuple, convert_all_keys_tuple, convert_cfg_type
 
 
 # See: https://github.com/ashleve/lightning-hydra-template/blob/main/src/utils/instantiators.py
@@ -25,8 +26,11 @@ from arche.utils import convert_key_tuple, convert_keylist_tuple, convert_all_ke
 def instantiate_transforms(transform_cfg: DictConfig, input_td: Optional[TensorDict] = None) -> T.Compose:
 	"""Instantiates transforms from config.
 
-	:param transform_cfg: A DictConfig object containing transform configurations.
-	:return: A list of instantiated transforms.
+	Args:
+		transform_cfg (DictConfig): A DictConfig object containing transform configurations.
+		input_td (TensorDict | None): an optional reference tensordict to compute normalization factors on
+	Returns:
+		transforms (torchrl.envs.transforms): a list of instantiated transforms.
 	"""
 	transforms: List[T.Transform] = []
 
@@ -37,7 +41,7 @@ def instantiate_transforms(transform_cfg: DictConfig, input_td: Optional[TensorD
 	if not isinstance(transform_cfg, (DictConfig, Dict)):
 		raise TypeError("Transforms config must be a DictConfig!")
 
-	with arche.utils.DuplicateFilter(logger=logging.getLogger()):
+	with perla.utils.DuplicateFilter(logger=logging.getLogger()):
 		for tr_name, tr_conf in transform_cfg.items():
 			if isinstance(tr_conf, (DictConfig, Dict)) and "_target_" in tr_conf:
 
@@ -58,8 +62,9 @@ def instantiate_transforms(transform_cfg: DictConfig, input_td: Optional[TensorD
 def init_transforms(transforms: T.Compose, input_td: TensorDict) -> None:
 	"""Initializes transforms with the given input tensor dictionary, if needed.
 
-	:param transforms: A Compose object containing the transforms to be initialized.
-	:param input_td: A TensorDict object containing the input data.
+	Args:
+	transforms: A Compose object containing the transforms to be initialized.
+	input_td: A TensorDict object containing the input data.
 	"""
 	
 	for trsf in transforms.transforms:
@@ -80,9 +85,10 @@ def init_transforms(transforms: T.Compose, input_td: TensorDict) -> None:
 
 def instantiate_callbacks(callbacks_cfg: DictConfig) -> List[pl.Callback]:
 	"""Instantiates callbacks from config.
-
-	:param callbacks_cfg: A DictConfig object containing callback configurations.
-	:return: A list of instantiated callbacks.
+	Args:
+		callbacks_cfg (DictConfig): A DictConfig object containing callback configurations.
+	Returns:
+		callbacks (List[pl.Callback]): A list of instantiated callbacks.
 	"""
 	callbacks: List[pl.Callback] = []
 
@@ -123,12 +129,19 @@ def instantiate_logger(cfg: DictConfig, module: pl.LightningModule = None):
 	return logger
 
 def cfg_fingerprint(cfg: DictConfig, length: int = 8) -> str:
-	import hashlib
-	import json
-	from omegaconf import OmegaConf
 	"""Return a deterministic short hex fingerprint for an OmegaConf DictConfig.
 	Canonicalizes the config (resolve=True, sorted keys) and truncates a blake2b hex digest.
-	Length is number of hex chars (default 8)."""
+	Length is number of hex chars (default 8).
+
+	Args:
+		cfg (DictConfig): the config to get the hash of
+		length (int): the number of char the hash should be made of
+	Returns:
+		hash (str): the hex hash of the config 
+	"""
+
+	import hashlib
+	import json
 
 	cont = OmegaConf.to_container(cfg, resolve=True)
 
@@ -143,17 +156,23 @@ def cfg_fingerprint(cfg: DictConfig, length: int = 8) -> str:
 	return h.hexdigest()[:length]
 
 def get_wandb_config(project_name: str, entity_name: str, run_id: str) -> DictConfig:
-	"""Get the wandb config from a run.
+	"""Get the wandb config used in a past training run.
 
-	:param project_name: The name of the project.
-	:param entity_name: The name of the entity.
-	:param run_id: The id of the run.
-	:return: A DictConfig object containing the config.
+	Args:
+		project_name: The name of the project.
+		entity_name: The name of the entity.
+		run_id: The id of the run.
+	Returns:
+		cfg (DictConfig): the config.
 	"""
 	import wandb
 	api = wandb.Api()
 	run = api.run(f"{entity_name}/{project_name}/{run_id}")
-	return run.config
+
+	# Tapullo
+	cfg = run.config
+
+	return cfg
 
 def find_checkpoint(path):
 	"""Return the full path to the **last** (not the *best*) checkpoint in the given directory."""
@@ -169,6 +188,27 @@ def find_checkpoint(path):
 
 	return os.path.join(fullpath, ckptname)
 
+
+def replace_cfg_substring(cfg: Dict | DictConfig, old_substr: str, new_substr: str) -> Dict | DictConfig:
+	"""Recursively replace a substring in every string value inside a config.
+
+	The update is done in-place and supports nested mappings and lists.
+	"""
+
+	def _replace(value):
+		if isinstance(value, str):
+			return value.replace(old_substr, new_substr)
+		if isinstance(value, Mapping):
+			for k, v in value.items():
+				value[k] = _replace(v)
+			return value
+		if isinstance(value, list):
+			for i, v in enumerate(value):
+				value[i] = _replace(v)
+			return value
+		return value
+
+	return _replace(cfg)
 
 def replace_cfg_targetpath(cfg: Dict | DictConfig, key: str, old_subpath: str, new_subpath: str) -> None:
 	"""Function to modify inplace the path of a _target_ instance in a Dict (coming from a DictConfig)
@@ -194,6 +234,24 @@ def replace_cfg_targetpath(cfg: Dict | DictConfig, key: str, old_subpath: str, n
 	new_value = old_value.replace(old_subpath, new_subpath)
 
 	subcfg[tgt_k] = new_value
+
+
+def clean_transform_list(transform_list: Dict | DictConfig) -> Dict | DictConfig:
+
+	for name, trsf in transform_list.items():
+		try:
+			if "in_keys" in trsf:
+				trsf["in_keys"] 	= convert_keylist_tuple(trsf["in_keys"])
+			if "out_keys" in trsf:
+				trsf["out_keys"] 	= convert_keylist_tuple(trsf["out_keys"])
+			if "_args_" in trsf:
+				trsf["_args_"] 		= convert_keylist_tuple(trsf["_args_"])
+		except omegaconf.errors.ConfigAttributeError:
+			pass
+	
+	return transform_list
+
+
 
 def order_td_modules(module_cfg: Dict | DictConfig) -> OrderedDict:
 	
@@ -251,90 +309,6 @@ def order_td_modules(module_cfg: Dict | DictConfig) -> OrderedDict:
 	return {k: module_cfg[k] for k in out}
 
 
-"""
-def order_head_modules(heads_cfg: Dict | DictConfig) -> OrderedDict:
-	"Return heads ordered by in/out key dependencies.
-
-	A head B is placed after head A if any key in ``B.in_keys`` is produced in
-	``A.out_keys``. Keys that are not produced by any head are treated as external
-	inputs and do not create dependencies.
-
-	If dependencies are inconsistent (cycle or unresolved constraints), this
-	function logs a warning and appends unresolved heads in their original order.
-	"
-
-	def _normalize_key(key):
-		if isinstance(key, (list, tuple)):
-			return tuple(_normalize_key(x) for x in key)
-		return key
-
-	def _to_keyset(v):
-		if v is None:
-			return set()
-
-		# Accept a single key or a list of keys.
-		if isinstance(v, (str, tuple)):
-			return {_normalize_key(v)}
-
-		keys = set()
-		for item in v:
-			keys.add(_normalize_key(item))
-		return keys
-
-	if heads_cfg is None:
-		return OrderedDict()
-
-	items = list(heads_cfg.items())
-	if len(items) <= 1:
-		return OrderedDict(items)
-
-	original_names = [name for name, _ in items]
-	original_pos = {name: idx for idx, name in enumerate(original_names)}
-
-	inputs_by_head = {}
-	outputs_by_head = {}
-	for head_name, head_cfg in items:
-		inputs_by_head[head_name] = _to_keyset(head_cfg.get("in_keys"))
-		outputs_by_head[head_name] = _to_keyset(head_cfg.get("out_keys"))
-
-	producers = {}
-	for head_name, out_keys in outputs_by_head.items():
-		for key in out_keys:
-			producers.setdefault(key, set()).add(head_name)
-
-	deps = {name: set() for name in original_names}
-	dependents = {name: set() for name in original_names}
-	for head_name in original_names:
-		for in_key in inputs_by_head[head_name]:
-			for parent in producers.get(in_key, set()):
-				if parent != head_name:
-					deps[head_name].add(parent)
-					dependents[parent].add(head_name)
-
-	ready = sorted([name for name in original_names if not deps[name]], key=original_pos.get)
-	ordered_names = []
-
-	while ready:
-		current = ready.pop(0)
-		ordered_names.append(current)
-
-		for nxt in sorted(dependents[current], key=original_pos.get):
-			deps[nxt].discard(current)
-			if not deps[nxt] and nxt not in ordered_names and nxt not in ready:
-				ready.append(nxt)
-
-	if len(ordered_names) != len(original_names):
-		unresolved = [name for name in original_names if name not in ordered_names]
-		logging.warning(
-			"Inconsistent head dependency graph detected (cycle or ambiguous constraints). "
-			"Falling back to original order for unresolved heads: %s",
-			unresolved,
-		)
-		ordered_names.extend(unresolved)
-
-	return OrderedDict((name, heads_cfg[name]) for name in ordered_names)
-"""
-
 
 # --- Point in View check --- #
 
@@ -353,9 +327,6 @@ class ObjectVisibleChecker():
 	An object used to check whether a 3D point, defined w.r.t. the root of MIMo,
 	is visible.
 	"""
-
-	# TODO: give the ability to choose between angle distance and presence in the image
-	# TODO: make it more modular later on if needed
 
 	def __init__(self, fovy=60, angle_threshold=30, 
 			  heading=[1.0, 0.0, 0.0], front_plane_distance=0.02,
@@ -443,7 +414,8 @@ class ObjectVisibleChecker():
 		self._tgt_pos_2d = torch.round(torch.stack([x_tgt, y_tgt], dim=-1)) # [B, 2]
 
 	def compute_mask(self):
-		"""
+		"""Compute the visibility mask of the points currently held.
+		
 		Get the current batched observations and generate a mask, masking out
 		the elements in which the toy object is not visible.
 		Resort to using angle projection if possible, when both information are computed.
@@ -615,9 +587,8 @@ class _LightningModule(pl.LightningModule):
 
 		logging.debug(f"### Module setup for stage {stage} ###")
 
-		dl: arche.training.datamodule.WrapperReplayBufferEnsemble # pl.LightningDataModule
-		#if stage == "fit":
-		#	dl = self.trainer.datamodule.train_dataloader()
+		dl: perla.training.datamodule.WrapperReplayBufferEnsemble # pl.LightningDataModule
+
 		if stage in ["fit", "validate"]:
 			dl = self.trainer.datamodule.val_dataloader()
 		elif stage == "test":
@@ -637,16 +608,6 @@ class _LightningModule(pl.LightningModule):
 			self.forward(batch) # init lazy modules
 		logging.debug(f"\tForward pass executed")
 		logging.debug(self)
-
-		# reset dl
-		#ex = False
-		#for idx, x in enumerate(dl):
-		#	for sid, sampler in enumerate(dl.sampler):
-		#		if sampler.ran_out:
-		#			ex = True
-		#	if ex: break
-
-		#print("======================")
 
 		return super().setup(stage)
 	
@@ -675,8 +636,6 @@ class _LightningModule(pl.LightningModule):
 		sync_dist = True
 		
 		self.log(f'{stage}_loss/loss', loss, sync_dist=sync_dist)
-		#for out_k, l in loss_dict.items():
-		#	self.log(f'{stage}_loss/{out_k if isinstance(out_k, str) else "/".join(out_k)}', l, sync_dist=sync_dist)
 
 
 	def configure_optimizers(self):
@@ -735,6 +694,8 @@ def get_trained_module(
 		transforms_name: List[str] = [],
 		freeze_module: bool = True
 	) -> Tuple[pl.LightningModule, T.Transform]:
+	"""Return a past trained model from its checkpoint and the transforms used to train it.
+	"""
 
 	def _init_transforms(cfg_transforms: Dict, ordered_trsf_list: List):
 		
@@ -779,4 +740,35 @@ def get_trained_module(
 
 	return module, transforms
 	
-		
+def reinstantiate_datamodule(cfg: DictConfig, target_transform_list: List[str], test_seeds: List[int] | Tuple[int, int], **kwargs: Dict):
+
+	clean_trsf_dict = perla.training.utils.clean_transform_list(cfg.transforms)
+
+	trsf_dict = OmegaConf.create({name: clean_trsf_dict[name] for name in target_transform_list if name in clean_trsf_dict})
+	transforms = perla.training.utils.instantiate_transforms(trsf_dict)
+
+
+	cfg.datamodule.scene_params.seed 		= convert_key_tuple(cfg.datamodule.scene_params.seed)
+
+	cfg.datamodule.val_scene_params.seed 	= convert_key_tuple(cfg.datamodule.val_scene_params.seed)
+	cfg.datamodule.test_scene_params.seed 	= convert_key_tuple(test_seeds)
+
+	
+	cfg.datamodule.test_replay_buffer_params.sample_from_all=False
+	cfg.datamodule.test_replay_buffer_params.num_buffer_sampled=1
+
+	datamodule_args = dict(
+		shuffle_test_scenes=True, randomize_batch_order=True, 
+		permute_scenes=True,
+		sample_weights_table=None, # Mix of any frame skip value, unweighted
+	)
+	datamodule_args.update(kwargs)
+	# Init Datamodule
+	datamodule: pl.LightningDataModule = hydra.utils.instantiate(cfg.datamodule, transforms=transforms, 
+														train_size=1, val_size=1, 
+														**datamodule_args
+														)
+	datamodule.prepare_data()
+	datamodule.setup('test')
+
+	return datamodule

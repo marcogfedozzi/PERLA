@@ -1,0 +1,26 @@
+head:
+  misalignment:
+    k: 0
+    s: 1
+    pow: 0
+    
+eyes:
+  misalignment:
+    k: 0
+    s: 1
+    pow: 0
+arms: 
+  translation:
+    k: 35
+    s: 1
+    pow: 1
+      
+  misalignment:
+    k: 0.7 
+    s: 1
+    pow: 1
+    
+  viscosity:
+    k: [5, 0.005]
+
+name: armsonly

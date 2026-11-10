@@ -1,9 +1,0 @@
-defaults:
-  - early_stop
-  - loginputvideo
-  - lr_monitor
-  - checkpoint
-  - progressbar
-  - logpacmap
-  - logsimilarity_binocular
-  - _self_

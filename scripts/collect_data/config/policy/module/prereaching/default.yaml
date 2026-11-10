@@ -1,0 +1,28 @@
+defaults:
+  - _self_
+  - target_scheduler: default
+  - field_params: mature
+  - noise_params: default
+  - joint_ctrl_params: default
+  - controller: multi
+  - low_pass_target_beta: smooth_arms
+
+_target_: perla.behaviors.prereaching.PrereachingBehavior
+_partial_: true
+
+target_scheduler: null
+
+env: null
+head_target_name: head_target
+eyes_target_name: eyes_target
+left_hand_target_name: hand_target
+right_hand_target_name: hand_target_1
+handedness: both
+hand_obstacle_names: []
+head_obstacle_names: []
+reference_qpos: ${env.env.init_pose.target_joint_posture}
+isolate_actuator_groups: true
+
+field_params: null
+noise_params: null
+joint_ctrl_params: null

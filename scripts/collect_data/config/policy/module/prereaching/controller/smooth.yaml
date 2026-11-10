@@ -1,0 +1,6 @@
+_target_: perla.control.id_control.SmoothMultiController
+_partial_: true
+
+alpha: 0.5
+
+gravity_compensation_on: true

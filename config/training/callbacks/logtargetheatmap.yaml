@@ -1,7 +1,0 @@
-log_targetheatmap_callback:
-  _target_: arche.training.callbacks.LogTargetHeatmap
-
-  target_name: ${tuple:input,action}
-  aggregation_operation: std
-  vmin: null
-  vmax: null

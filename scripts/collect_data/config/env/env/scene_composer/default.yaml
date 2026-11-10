@@ -1,0 +1,93 @@
+_target_: mimoEnv.scene_composition.scene_composer.SceneComposer
+
+mimo_version: ${env.env.MIMo_version}
+room_size_min: [1, 1, 0.7]
+room_size_max: [2, 2, 1.5]
+
+template_dir: templates
+template_scene_file: template_scene.xml
+
+output_scene_file: random_explore_scene.xml
+
+deco_template_asset_file: asset_deco_template.xml
+deco_template_geom_file: geom_deco_template.xml
+
+toys_num_range: [5,12]
+toy_template_asset_file: asset_toy_template.xml
+toy_template_body_file: body_toy_template.xml
+toy_area_frustum_deg: ${oc.select:env.env.init_pose.toy_area_frustum_deg,30} #30
+toy_distance_range: [0.5, 1.5]
+toy_scale_range: [0.03, 0.06]
+toy_z_max: 1.0
+
+init_mimo_pos: ${env.env.init_pose.init_xpos}
+init_mimo_quat: ${env.env.init_pose.init_xquat}
+locked_position: ${env.env.init_pose.locked}
+mimo_min_dist_from_wall: 0.6
+
+simulation_timestep: 0.005
+
+toy_dataset_path: ${hydra:runtime.cwd}/toys4k
+
+asset_dir: ${hydra:runtime.cwd}/room_textures
+
+wallparams:
+  floor:
+    material:
+      specular:
+        min: 0.0
+        max: 0.6
+      shininess:
+        min: 0.0
+        max: 0.8
+  wall:
+    material:
+      specular:
+        min: 0.0
+        max: 0.0
+      shininess:
+        min: 0.0
+        max: 0.0
+  ceil:
+    material:
+      specular:
+        min: 0.0
+        max: 0.0
+      shininess:
+        min: 0.0
+        max: 0.0
+  
+  deco:
+    material:
+      specular:
+        min: 0.0
+        max: 0.0
+      shininess:
+        min: 0.0
+        max: 0.0
+    geom:
+      size_x:
+        min: 0.2
+        max: 0.6
+
+lightparams:
+  static:
+    ambient:
+      min: 0.0
+      max: 0.0
+    diffuse:
+      min: 0.1
+      max: 0.6
+    specular:
+      min: 0.0
+      max: 0.4
+  ambient:
+    ambient:
+      min: 0.4
+      max: 0.8
+    diffuse:
+      min: 0.0
+      max: 0.0
+    specular:
+      min: 0.0
+      max: 0.0

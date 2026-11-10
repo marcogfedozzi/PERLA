@@ -1,0 +1,14 @@
+defaults:
+  - regression_action
+  - _self_
+
+
+
+_target_: perla.training.regressor.LitMultimodalRegressorExtra
+
+extra_input_keys:
+ - ${tuple:input,qvel}
+
+input_features_normalizer:
+  _target_: torch.nn.BatchNorm1d
+  num_features: 47

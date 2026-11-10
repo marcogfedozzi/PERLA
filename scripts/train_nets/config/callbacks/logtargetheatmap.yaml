@@ -1,0 +1,7 @@
+log_targetheatmap_callback:
+  _target_: perla.training.callbacks.LogTargetHeatmap
+
+  target_name: ${tuple:input,action}
+  aggregation_operation: std
+  vmin: null
+  vmax: null

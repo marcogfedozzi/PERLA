@@ -1,7 +1,7 @@
 import cv2 as cv
 import numpy as np
 from numpy.typing import NDArray
-from arche.vision.v1sh import V1SH
+from perla.vision.v1sh import V1SH
 from mimoVision.vision import LogPolarVision
 
 from math import ceil, floor, sqrt

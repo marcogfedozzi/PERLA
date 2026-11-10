@@ -3,8 +3,8 @@ import numpy as np
 from numpy.typing import NDArray
 from typing import List
 
-from arche.control import XField
-from arche.control.frames import Frame
+from perla.control import XField
+from perla.control.frames import Frame
 
 
 class EEFPoint():

@@ -2,7 +2,7 @@ import numpy as np
 
 from mimoEnv.envs.mimo_env import MIMoEnv
 
-from arche.control.utils import JointGroup
+from perla.control.utils import JointGroup
 
 from matplotlib import pyplot as plt
 from matplotlib.collections import LineCollection
