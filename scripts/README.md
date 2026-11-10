@@ -82,8 +82,8 @@ hydra:
     params:
       seed: range(0,5)
       module.run_id: <run_id0>, <run_id1>, ...
-			module.project_name: simclr_tt_visppc_cross
-			module.entity_name: user-name
+      module.project_name: simclr_tt_visppc_cross
+      module.entity_name: user-name
 ```
 
 running the full sweep with
@@ -110,8 +110,8 @@ hydra:
   sweeper:
     params:
       module.run_id: <probe_run_id0>, <probe_run_id1>, ...
-			module.project_name: regress-simclr_tt_visppc_cross
-			module.entity_name: user-name
+      module.project_name: regress-simclr_tt_visppc_cross
+      module.entity_name: user-name
 ```
 
 ## 6. Regression Evaluation

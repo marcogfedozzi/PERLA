@@ -4,7 +4,7 @@
 
 This repository contains the code for **PERLA**, an architecture designed to evaluate the impact of the primitive coordinated eye-hand movements acted by newborns on the later formation of their visuomotor representations.
 
-The theoretical bases behind this work are provided in my doctoral thesis "The Role of Primitive Visuomotor Coordination in the Formation of Neonatal Representations", available on [IRIS](https://hdl.handle.net/11567/1322540).
+The theoretical bases behind this work are provided in my doctoral thesis "The Role of Primitive Visuomotor Coordination in the Formation of Neonatal Representations" [[Fedozzi, 2026](#fedozzi-2026)]<a id="back-fedozzi-2026"></a>.
 
 ## The Theoretical Grounds
 
@@ -75,11 +75,12 @@ git clone --recurse-submodules https://gitlab.iit.it/cognitiveInteraction/perla.
 
 There is no need to manually create a virtual environment or install any dependency, as `uv` will take care to install the necessary requirements the first time it is used to run a script in this project.
 
-There are a few dependencies that are used only for the statistical evaluation procedure, and these are not installed by `uv` by default. To add them run:
-
-```bash
-.../perla$ uv sync --all-extras
-```
+> [!IMPORTANT]
+> There are a few dependencies that are used only for the statistical evaluation procedure, and these are not installed by `uv` by default. To add them run:
+> 
+> ```bash
+> uv sync --all-extras
+> ```
 
 # Configuration files and Modularity
 
@@ -94,15 +95,15 @@ As an example, consider the training process described below in [Self-Supervised
 @hydra.main(version_base="1.3.2", config_path="../config/training", config_name="default")
 def main(cfg: DictConfig):
 
-    ...
-    
-    module: _LightningModule = hydra.utils.instantiate(cfg.module)
+  ...
+  
+  module: _LightningModule = hydra.utils.instantiate(cfg.module)
 ```
 
 Hydra requires to decorate the `main` function pointing at the default configuration file to use when running the script. Note that another configuration file can be instead using at runtime by specifying it in the command line
 
 ```bash
-.../perla$ uv run scripts/train_nets/train_network.py --config-name another_config
+uv run scripts/train_nets/train_network.py --config-name another_config
 ```
 
 The only thing this code knows about the `module` is that it should be an instance of a subclass of `_LightningModule` (defined in [perla/training/utils.py](/src/perla/training/utils.py)).
@@ -125,7 +126,7 @@ defaults:
 Or even from the command line, without ever touching a file
 
 ```bash
-.../perla$ uv run scripts/train_nets/train_network.py variants/net=simclr_tt_visppc
+uv run scripts/train_nets/train_network.py variants/net=simclr_tt_visppc
 ```
 
 More information about how to do parameter override from the command line can be found on the [Hydra tutorial](https://hydra.cc/docs/tutorials/intro/) page, and the definition of the config tree structure for each example directory can be found in the README files provided there.
@@ -135,7 +136,7 @@ More information about how to do parameter override from the command line can be
 Using `uv` means that scripts have to be run using the following command:
 
 ```bash
-.../perla$ uv run <scriptname>
+uv run <scriptname>
 ```
 
 The functionalities of **PERLA** library are shown with a few example scripts located under the [scripts](/scripts/) directory. These can be used for all three phases of the representation formation and evaluation:
@@ -143,6 +144,11 @@ The functionalities of **PERLA** library are shown with a few example scripts lo
 - training Self-Supervised Learning models on that data, see [Self-Supervised Pretraining](#self-supervised-pretraining);
 - training and evaluating probes on those pretrained models, see [Probing Representations](#probing-representations);
 
+> [!NOTE]
+> All code snippets present in this and all other README files are intended to be run in the root of the project, i.e.
+> ```bash
+> /your-install-path/perla$ uv run
+> ```
 
 ## Data Collection
 
@@ -153,7 +159,7 @@ In RL the observations would be used to fill a Replay Buffer and train the polic
 The default collection process can be run with
 
 ```bash
-.../perla$ uv run scripts/collect_trajectory.py
+uv run scripts/collect_trajectory.py
 ``` 
 
 and this will proceed to generate one trajectory in which MIMo is controlled with the prereaching-inspired policy.
@@ -169,7 +175,7 @@ A more in-depth explanation of the collection process and the parameters of the 
 > [!TIP]
 > There are three main options for MuJoCo renderingL "glfw", "egl", and "mesa". An environment file is provided for each on, so that it the desired one can be toggled at run time from uv run, like so:
 > ```bash
-> .../perla$ uv run --env-file .mujoco_env/egl <scriptname> 
+> uv run --env-file .mujoco_env/egl <scriptname> 
 > ```
 
 ## Self-Supervised Pretraining
@@ -181,19 +187,19 @@ Training uses [PyTorch Lightning](https://lightning.ai/docs/pytorch/stable) as a
 A training instance can be run with 
 
 ```bash
-.../perla$ uv run scripts/train_nets/train_network.py
+uv run scripts/train_nets/train_network.py
 ```
 
 where, again, Hydra parameters can be modified from the command line
 
 ```bash
-.../perla$ uv run scripts/train_nets/train_network.py trainer.min_epochs=10 embedding_size=128
+uv run scripts/train_nets/train_network.py trainer.min_epochs=10 embedding_size=128
 ```
 
 and parameters group are already provided for convenience
 
 ```bash
-.../perla$ uv run scripts/train_nets/train_network.py variants/regime=scarcity module/optimizer=sgd
+uv run scripts/train_nets/train_network.py variants/regime=scarcity module/optimizer=sgd
 ```
 
 The default training is conducted with a "Visuomotor Contrastive Learning Through Time" model, defined as `LitVisPPC_Cross_SimCLR_TT` in [perla/training/simclr_tt.py](/src/perla/training/simclr_tt.py), where Contrastive Learning is used to bring projected encodings closer both in time and across modality.
@@ -219,7 +225,7 @@ As we might want to compare backbones trained on different versions of the datas
 The collection reuses the same code that collected the original dataset, with the differences in the environment and policy described in the [collect_oracle.yaml](/scripts/collect_data/config/collect_oracle.yaml) configuration file.
 
 ```bash
-.../perla$ uv run scripts/collect_trajectory.py --config-name collect_probe
+uv run scripts/collect_trajectory.py --config-name collect_probe
 ``` 
 
 ### Training Linear Probes on Pretrained Backbones
@@ -231,7 +237,7 @@ As happened in the data collection, the training procedure reuses existing code,
 The command for training a probe becomes:
 
 ```bash
-.../perla$ uv run scripts/train_nets/train_network.py --config-name train_probe
+uv run scripts/train_nets/train_network.py --config-name train_probe
 ```
 
 Note that the parameter `datamodule.datapath` is used to point at the path where the new trajectories for probe training were stored.
@@ -250,13 +256,13 @@ Loads each test trajectory sequentially, computing the regression error for each
 The script can be run with:
 
 ```bash
-.../perla$ uv run scripts/evaluate_representations/regression_collection.py
+uv run scripts/evaluate_representations/regression_collection.py
 ```
 
 As for the pretraining, this script uses the `run_id` of a probe training to load the trained module, and therefore requires the `entity_name`, `project_name` and `run_id`. These, as well as some other parameters, are specified in the [config](/scripts/evaluate_representations/config/collection/) files, or can be set at runtime:
 
 ```bash
-.../perla$ uv run scripts/evaluate_representations/regression_collection.py module.run_id=0c8fe240
+uv run scripts/evaluate_representations/regression_collection.py module.run_id=0c8fe240
 ```
 
 > [!NOTE]
@@ -283,11 +289,7 @@ run_id_dict:
 
 The [bambi](https://bambinos.github.io/bambi/) library is used to fit a Hierarchical Bayesian Linear Mixed Model on the regression error, using the *pretraining type* (Canalizing, Agnostic, etc), the *ablation*, and the *foveation* of the object as fixed effects, and the `run_id`s of both the pretraning and probe networks as random intercepts.
 
-The statistical model is plotted generating data similar to this for the entire data
-
-![Full LMM](/media/glmm_full.png)
-
-and this for data split depending on the toy distance from the foveated area of the image
+The statistical model is plotted generating data similar to this for data split depending on the toy distance from the foveated area of the image (more details in the appropriate [README](/scripts/evaluate_representations/README.md)):
 
 ![Foveated LMM](/media/glmm_foveation.png)
 
@@ -299,31 +301,31 @@ One of the most interesting features of Hydra is its ability to schedule multipl
 As an example, consider running a data collection with two different seeds, `0` and `1`. This can be easily achieved by adding one flag to the command line when running the script:
 
 ```bash
-.../perla$ uv run scripts/collect_trajectory.py -m simulation.seed=0,1
+uv run scripts/collect_trajectory.py -m simulation.seed=0,1
 ``` 
 
 This will run two instances of the script, where the only difference will be the seed used for the random operations.
 But this can be used for more involved differences, such as the control strentgth in the policy or MIMo's pose, all at the same time:
 
 ```bash
-.../perla$ uv run scripts/collect_trajectory.py -m policy/module/prereaching/field_params=mature,strong,weak env/env/init_pose=sitting,supine
+uv run scripts/collect_trajectory.py -m policy/module/prereaching/field_params=mature,strong,weak env/env/init_pose=sitting,supine
 ``` 
 
 This command will create 6 runs with all the combinations of parameters listed. The same can be achieved by specifying the following entry in the configuration file:
 
 ```yaml
 hydra:
-    sweeper:
-        params:
-            simulation.seed: 0,1
-            policy/module/prereaching/field_params: mature,strong,weak
-            env/env/init_pose: sitting
+  sweeper:
+    params:
+      simulation.seed: 0,1
+      policy/module/prereaching/field_params: mature,strong,weak
+      env/env/init_pose: sitting
 ```
 
 and then the script only requires the `-m` flag from the command line
 
 ```bash
-.../perla$ uv run scripts/collect_trajectory.py -m
+uv run scripts/collect_trajectory.py -m
 ``` 
 
 With the large number of parameters that can be changed, this can lead to the collection of an enormous amount of different trajectories, as the sweeper passes all their combinations.
@@ -340,13 +342,13 @@ and then the parameters of the sweeper can be defined in the same way, with the 
 
 ```yaml
 hydra:
-    sweeper:
-        seed: 42
-        num_samples: 2
-        params:
-            simulation.seed: 0,1
-            policy/module/prereaching/field_params: mature,strong,weak
-            env/env/init_pose: sitting
+  sweeper:
+    seed: 42
+    num_samples: 2
+    params:
+      simulation.seed: 0,1
+      policy/module/prereaching/field_params: mature,strong,weak
+      env/env/init_pose: sitting
 ```
 
 This is particularly useful for collecting a large number of trajectories to form entire datasets with one command line and configuration file alone. Two configuration files are already provided in the [collect_data](/scripts/collect_data/) directory of scripts as a reference: [multi_collect.yaml](/scripts/collect_data/config/multi_collect.yaml) and [multi_collect_probe.yaml](/scripts/collect_data/config/multi_collect_probe.yaml).
@@ -361,7 +363,24 @@ Each subdirectory within the [scripts](/scripts/) directory has its own README f
 
 Since a large portion of the effectiveness of **PERLA** comes down to the modularity and capillarity of how its configuration files can be used to control the presented scripts, a README is also provided for the configuration tree in each subdirectory. These *will not* describe in detail every parameter, as for the most part these constitute different instantiations of classes presented in the library, and the documented source code is the best reference for them. They will however try to give a sense of the most impacting parameters, and describe those that appear only in the configuration files.
 
+# Known Issues and Fixes
+
+## OpenGL initialization fail at the start of data collection
+
+```bash
+Error in call to target 'torchrl.envs.libs.gym.GymEnv':
+FatalError('an OpenGL platform library has not been loaded into this process, this most likely means that a valid OpenGL context has not been created before mjr_makeContext was called')
+```
+
+This probably means that MuJoCo is trying to use GLFW for rendering, while you might be working on a headless machine (e.g. a remote server). Simply specify another of the OpenGL platform (`egl` for GPU rendering, `osmesa` for slower CPU rendering if no GPU is present on the machine).
+
+```bash
+uv run --env-file .mujoco_env/egl scripts/collect_data/collect_trajectory.py
+```
+
 # References
+
+- <a id="fedozzi-2026"></a>Fedozzi, Marco Gabriele. The Role of Primitive Visuomotor Coordination in the Formation of Neonatal Representations. Nov. 2026. unige.iris.cineca.it, https://unige.iris.cineca.it/handle/11567/1322540?mode=full. [↩](#back-fedozzi-2026)
 
 - <a id="blumberg-2023"></a> Blumberg, Mark S., and Karen E. Adolph. “Protracted Development of Motor Cortex Constrains Rich Interpretations of Infant Cognition.” Trends in Cognitive Sciences, vol. 27, no. 3, 2023, pp. 233–45.  [↩](#back-blumberg-2023)
 - <a id="fagard-2018"></a> Fagard, Jaqueline, et al. “Fetal Origin of Sensorimotor Behavior.” Frontiers in Neurorobotics, vol. 12, May 2018. Frontiers, https://doi.org/10.3389/fnbot.2018.00023. [↩](#back-fagard-2018)

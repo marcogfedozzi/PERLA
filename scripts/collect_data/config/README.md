@@ -38,52 +38,52 @@ grasping:     null
 reference_body: mimo_location
 
 grasping:
-	left_hand: 
-		close_pose:
-			robot_left_fingers: ${deg2rad:-160}
-	...
+  left_hand: 
+    close_pose:
+      robot_left_fingers: ${deg2rad:-160}
+  ...
 
 prereaching:
-	target_scheduler:
-		_target_: perla.control.target_scheduler.ComplexTargetScheduler # this is itself describing another object, in this case a `ComplexTargetScheduler`
-		weights: [0.8, 0.05, 0.1, 0.05, 0] # sample from saliency with 80% chance, from rand with 5% chance, from agnostic with 10% chance, from visattn_randhands with 5%, from fixed with 0%
-		period: 0.1 # the mean interval between two samples will be of 0.1 seconds
-		dist_args: # the paramerers of the Beta distribution centered in `period` and with support `2*period`
-			a: 3
-			b: 3
-		reference_body: upper_body # which of the bodies making up MIMo to use as a reference for relative localization of points in space
+  target_scheduler:
+    _target_: perla.control.target_scheduler.ComplexTargetScheduler # this is itself describing another object, in this case a `ComplexTargetScheduler`
+    weights: [0.8, 0.05, 0.1, 0.05, 0] # sample from saliency with 80% chance, from rand with 5% chance, from agnostic with 10% chance, from visattn_randhands with 5%, from fixed with 0%
+    period: 0.1 # the mean interval between two samples will be of 0.1 seconds
+    dist_args: # the paramerers of the Beta distribution centered in `period` and with support `2*period`
+      a: 3
+      b: 3
+    reference_body: upper_body # which of the bodies making up MIMo to use as a reference for relative localization of points in space
 
-		saliency:
-			_target_: perla.control.target_scheduler.SalientTargetScheduler # the `ComplexTargetScheduler` contains also an `SalientTargetScheduler` within itself
-			
-			dominant_eye: eye_${simulation.dominant_eye}${vision.eye_ver} # which eye is the dominant one ("left", "right") and is it logpolar or cartesian ("_lp", ""). Here this value depend in part on the `dominant_eye` defined in the `simulation` top-level group, and in part frmo the `eye_ver` defined in the `vision` top-level group
-			min_distance: 0.1 # minimum distance from the eye to clip the depth of the detected point
-			max_distance: 1.0 # maximum ""
-			window_persist: true # whether to empty the queue of past sampled points when a sampled is returned
-			window_len: 7	# the length of the queue of sampled points
-			default_target: [0.2, 0.0, 0.1] # fixed target relative to `reference_body` if no visual target is recorded
-			update_v1sh_every_n_steps: 1 # how many control steps should pass before updating the previous image in the V1SH (see later)
-			v1sh:
-				_target_: perla.vision.V1SH # once again, this defines an instance of the `V1SH` class
-				padding_mode: null # no padding defined here
-				downsample_iterations: 4	# how many times to downsample the image, each time halving its size before applying the filters
-				device: cuda # use cuda acceleration
-				dtype: ${type:torch.float32} # the data type of the filters and image
+    saliency:
+      _target_: perla.control.target_scheduler.SalientTargetScheduler # the `ComplexTargetScheduler` contains also an `SalientTargetScheduler` within itself
+      
+      dominant_eye: eye_${simulation.dominant_eye}${vision.eye_ver} # which eye is the dominant one ("left", "right") and is it logpolar or cartesian ("_lp", ""). Here this value depend in part on the `dominant_eye` defined in the `simulation` top-level group, and in part frmo the `eye_ver` defined in the `vision` top-level group
+      min_distance: 0.1 # minimum distance from the eye to clip the depth of the detected point
+      max_distance: 1.0 # maximum ""
+      window_persist: true # whether to empty the queue of past sampled points when a sampled is returned
+      window_len: 7	# the length of the queue of sampled points
+      default_target: [0.2, 0.0, 0.1] # fixed target relative to `reference_body` if no visual target is recorded
+      update_v1sh_every_n_steps: 1 # how many control steps should pass before updating the previous image in the V1SH (see later)
+      v1sh:
+        _target_: perla.vision.V1SH # once again, this defines an instance of the `V1SH` class
+        padding_mode: null # no padding defined here
+        downsample_iterations: 4	# how many times to downsample the image, each time halving its size before applying the filters
+        device: cuda # use cuda acceleration
+        dtype: ${type:torch.float32} # the data type of the filters and image
 
-				periphery_mask: ${vision.periphery_mask} # the shape of the mask covering the periphery of the image, based on the `vision` top-level group.
+        periphery_mask: ${vision.periphery_mask} # the shape of the mask covering the periphery of the image, based on the `vision` top-level group.
 
-				# Below are the definition for the various filters used by V1SH
-				chroma:
-					_target_: perla.vision.filters.ChromaFilter # class `ChromaFilter`
-					_partial_: true # will need to be fully instantiated in the code
+        # Below are the definition for the various filters used by V1SH
+        chroma:
+          _target_: perla.vision.filters.ChromaFilter # class `ChromaFilter`
+          _partial_: true # will need to be fully instantiated in the code
 
-					weight: 1.0 # relative weight
-					params: 
-						_target_: perla.vision.types.DoGParams # a Difference of Gaussian filter
-						kernel_size: 15	# overall size of 15 pixels
-						inner_sigma: 1 # the inner Gaussians has a sima of 1 pixel
-						outer_sigma: 5 # "" outer "" of 5 pixels
-				...
+          weight: 1.0 # relative weight
+          params: 
+            _target_: perla.vision.types.DoGParams # a Difference of Gaussian filter
+            kernel_size: 15	# overall size of 15 pixels
+            inner_sigma: 1 # the inner Gaussians has a sima of 1 pixel
+            outer_sigma: 5 # "" outer "" of 5 pixels
+        ...
 ```
 
 The chain of definition and dependencies runs quite deep, but since it follows exactly the source code, knowing that it is easy to understand what to modify and how.
@@ -146,13 +146,13 @@ The configurations inside [toy_controller/toy_path/](env/toy_controller/toy_path
 Each point is defined by the following structure
 ```yaml
 point:
-	...
-	time: ... # the [min,max] time in seconds needed to move to this point from the previous one
-	wait: ... # the [min,max] time in seconds to wait after reaching this point
-	offset: # where the point is located w.r.t. the `offset_body`
-		min: ... # min 3D vector distance from the `offset_body`
-		max: ... # max 3D vector distance from the `offset_body`
-	check_collision: ... # whether to stop the movement when collision with MIMo is detected
+  ...
+  time: ... # the [min,max] time in seconds needed to move to this point from the previous one
+  wait: ... # the [min,max] time in seconds to wait after reaching this point
+  offset: # where the point is located w.r.t. the `offset_body`
+    min: ... # min 3D vector distance from the `offset_body`
+    max: ... # max 3D vector distance from the `offset_body`
+  check_collision: ... # whether to stop the movement when collision with MIMo is detected
 ```
 
 The specific path used can be changes from the command line with
@@ -180,9 +180,9 @@ Each field is proportional to a distance metric $d$ between the target (the cent
 The group of fields for an EEF in a config file follows this structure  
 ```yaml
 EEF_name:
-	field_type:
-		k: ... # the term proportional to the type of metric $d$ used
-		s: ... # a scaling value that will divide $d$
-		pow: ... # an exponent to which (d/s) will be raised
-		is_repulsive: ... # whether the field should repel instead of attracting (e.g. obstacle avoidance)
+  field_type:
+    k: ... # the term proportional to the type of metric $d$ used
+    s: ... # a scaling value that will divide $d$
+    pow: ... # an exponent to which (d/s) will be raised
+    is_repulsive: ... # whether the field should repel instead of attracting (e.g. obstacle avoidance)
 ```
