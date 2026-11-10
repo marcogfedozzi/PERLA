@@ -82,6 +82,7 @@ rename.py
 main.py
 tmp_scene.xml
 *_old*
+old_*
 
 paper_figures
 

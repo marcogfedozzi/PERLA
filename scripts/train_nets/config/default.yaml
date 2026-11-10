@@ -8,7 +8,7 @@ defaults:
   - variants/vision: cartesian # specified to be called in wandb sweep
   - variants/regime: default
   - variants/frame_skip: mix
-  - override datamodule/scene_params/weights: saliency
+  - override datamodule/scene_params: canalizing
   - override module/optimizer: adam
   - override module/lr_scheduler: none
   - override hydra/launcher: joblib

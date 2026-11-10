@@ -1,8 +1,9 @@
 
 defaults:
   - probe
-  - _self
+  - _self_
   - override hydra/sweeper: random
+  - override /hydra/launcher: joblib
 
 
 simulation:

@@ -1,0 +1,32 @@
+defaults:
+  - _self_
+  - override hydra/launcher: joblib
+
+_convert_: partial
+video:
+  writer: pillow
+  path: videos_local/eyes
+
+
+plot_params:
+  step: 1
+
+datadir: data
+download_nonlocal: false
+scene_name: null # either provide a specific scene name
+scene_params: # OR define the parameters of the desired scene
+  prefix: scenelpc
+  seed: 0
+  weights: [1,0,0,0]
+  fp: w
+  jp: d
+  np: s
+  tp: e
+  sp: 0.5
+  fs: 10
+  mp: sup
+  h: b
+
+  launcher:
+    n_jobs: 1
+    max_nbytes: 1M

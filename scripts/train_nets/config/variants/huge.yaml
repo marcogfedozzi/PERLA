@@ -1,11 +1,5 @@
 # @package _global_
 
-
-trainer:
-  check_val_every_n_epoch: 20
-  min_epochs: 100
-  max_epochs: 300
-
 datamodule:
   train_size: 256
   val_size: 64

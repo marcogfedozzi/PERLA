@@ -1,4 +1,0 @@
-[0, 0, 1, 0, 0]
-
-# The targets are sampled randomly around the agent body
-# each EEF (head, l_hand, r_hand) is assigned different random target

@@ -7,6 +7,7 @@ defaults:
   - override module/lr_scheduler: none
   - override hydra/launcher: joblib
   - override variants: default # specified to be called in wandb sweep
+  - override variants/frame_skip: short
   - override variants/vision: cartesian # specified to be called in wandb sweep
   - override variants/net: regress_distance 
 
@@ -40,19 +41,15 @@ module:
   ppc_key: qpos
 
 
-logger:
-  project: regress-simclr-toypos
-
-
 trainer:
   default_root_dir: ${hydra:runtime.cwd}/rgr_models/
 
-hydra:
-  sweeper:
-    params:
-      seed: range(0,5)
-      module.run_id: ???
-
-  launcher:
-    n_jobs: 1
+#hydra:
+#  sweeper:
+#    params:
+#      seed: range(0,5)
+#      module.run_id: ???
+#
+#  launcher:
+#    n_jobs: 1
   

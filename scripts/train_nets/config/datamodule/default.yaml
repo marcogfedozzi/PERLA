@@ -1,6 +1,6 @@
 defaults:
   - _self_
-  - scene_params: default
+  - scene_params: canalizing
   - replay_buffer_params@train_replay_buffer_params: default
   - replay_buffer_params@validation_replay_buffer_params: default
   - replay_buffer_params@test_replay_buffer_params: default
@@ -47,3 +47,6 @@ transforms: null
 steps_per_epoch: null
 prefetch: 4
 
+train_size: null
+val_size: null
+test_size: null

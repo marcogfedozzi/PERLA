@@ -1,10 +1,10 @@
 pose: sit # sup # sit(ting), sup(ine), or none (null) 
 
-regr_type: dist-multi
+regr_type: dist
 
-traj_path: "results/toydist-multi"
+traj_path: "results/toydist"
 
-plot_path: "plots_local/toydist-multi"
+plot_path: "plots_local/toydist"
 
 real3d_label: "real_dist"
 regr3d_label: "regr_dist"
@@ -16,10 +16,10 @@ palette:
   Canalizing: "#0072B2"
   Agnostic:   "#009E73"
   Oracle:     "#D55E00"
-  Unimodal:   "#7570B3"
+  #Unimodal:   "#7570B3"
 
 backbones_by_pretrain:
-  Canalizing: 6265dd63, 374ab057, 60016d19 # ???
-  Oracle:     ed5d7663, 0d54c27b, 5a1cca96 # ???
-  Agnostic:   3b08e600, 6382cb6e, 40595d64 # ???
-  Unimodal:   b1da65bf, e43de29b, de9aa573 # ???
+  Canalizing: 095bc6bc #6265dd63, 374ab057, 60016d19 # ???
+  Oracle:     3d87971b #ed5d7663, 0d54c27b, 5a1cca96 # ???
+  Agnostic:   a5f7ce13 #3b08e600, 6382cb6e, 40595d64 # ???
+  #Unimodal:   [095bc6bc] #b1da65bf, e43de29b, de9aa573 # ???

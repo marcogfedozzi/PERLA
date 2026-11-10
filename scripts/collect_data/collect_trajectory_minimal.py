@@ -67,11 +67,11 @@ def main(cfg: DictConfig):
 
 		obs_with_action: TensorDict = policy(obs)
 
-		stepped_obs: TensorDict 		= env.step(obs_with_action)
+		stepped_obs: TensorDict = env.step(obs_with_action)
 
 		buffer.extend(stepped_obs)
 
-		obs: TensorDict							= step_mdp(stepped_obs)
+		obs: TensorDict = step_mdp(stepped_obs)
 	
 	buffer.dump(dirpath)
 

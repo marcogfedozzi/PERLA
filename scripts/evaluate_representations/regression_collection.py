@@ -257,6 +257,7 @@ def main(cfg: DictConfig):
 		# all the collectors to the perla env, polluting it
 		data_extractor = collClass(
 			run_id=cfg.module.run_id,
+			backbone_run_id=regression_module.backbone_run_id,
 			vis_checker=vis_checker,
 			**cfg.collect.collector.params,
 		)

@@ -7,8 +7,6 @@ trainer:
   accelerator: gpu
   devices: -1
   num_nodes: 1
-  min_epochs: 100
-  max_epochs: 100
 
 datamodule:
   train_size: 16

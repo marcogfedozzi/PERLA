@@ -16,7 +16,7 @@ import perla
 from perla.training.utils import _LightningModule
 
 
-@hydra.main(version_base="1.3.2", config_path="../config/training", config_name="default")
+@hydra.main(version_base="1.3.2", config_path="config", config_name="default")
 def main(cfg: DictConfig):
 	perla.utils.set_logging(cfg.loglevel)
 

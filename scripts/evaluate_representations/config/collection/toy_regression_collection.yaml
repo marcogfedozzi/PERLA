@@ -4,7 +4,7 @@ defaults:
   - _self_
 _convert_: partial
 
-datadir: toyreach_data
+datadir: data_probe
 scene_params:
   prefix: probe_scenelpc
   seed: ${tuple:690,699}

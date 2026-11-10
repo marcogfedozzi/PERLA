@@ -22,7 +22,7 @@ Assume we want to collect 200 trajectories with different random parameters each
 
 Canalizing
 ```bash
-uv run scripts/collect_data/collect_trajectory.py hydra.sweeper.num_samples=200 babbling=canalizing --config-name multiple_trajectories
+uv run scripts/collect_data/collect_trajectory.py -m hydra.sweeper.num_samples=200 babbling=canalizing --config-name multiple_trajectories
 ```
 
 specifying `babbling=agnostic` or `babbling=oracle` is enough to collect observations of the other babbling type.
@@ -32,16 +32,25 @@ Each trajectory will be saved as a memmapped tensordict on the disk, by default 
 
 Pretrain the default VM-CLTT network with a given seed on the Canalizing dataset
 ```bash
-uv run scripts/train_nets/train_network.py seed=0 datamodule.scene_params=canalizing
+uv run scripts/train_nets/train_network.py seed=0 datamodule/scene_params=canalizing
 ```
 
 or train multiple runs sequentially with 5 seeds for each dataset
 
 ```bash
-uv run scripts/train_nets/train_network.py -m seed=range(0,5) datamodule.scene_params=canalizing,agnostic,oracle
+uv run scripts/train_nets/train_network.py -m seed=range(0,5) datamodule/scene_params=canalizing,agnostic,oracle
 ```
 
 Store somewhere (or know where to find) the `run_id` that `wandb` will generate for each training run.
+These details are provided by wandb logger at the start of a run:
+```bash
+...
+wandb: Run data is saved locally in models/wandb/run-<timestamp>-<run_id>
+wandb: Run `wandb offline` to turn off syncing.
+wandb: Syncing run run_<run_id>
+wandb: 🚀 View run at https://wandb.ai/<entityt_name>/<project_name>/runs/<run_id>
+...
+```
 The `project_name` of the default config is "simclr_tt_visppc_cross", and is defined for each network type in the [variants/net/](train_nets/config/variants/net/) directory of the configs.
 
 ## 3. Collect probing dataset
@@ -49,7 +58,7 @@ The `project_name` of the default config is "simclr_tt_visppc_cross", and is def
 This dataset is similar to the Oracole one, but differs in some of the possible parameters, as well as in the number of toys spawned in the environment.
 
 ```bash
-uv run scripts/collect_data/collect_trajectory.py hydra.sweeper.num_samples=200 --config-name multiple_probe_trajectories
+uv run scripts/collect_data/collect_trajectory.py -m hydra.sweeper.num_samples=200 --config-name multiple_probe_trajectories
 ```
 
 These trajectories will be stored by default under the `data_probe` directory.

@@ -39,6 +39,7 @@ class LitRegressor(_LightningModule):
 		self.save_hyperparameters(ignore=["heads", "loss"])
 
 		cfg = get_wandb_config(project_name, entity_name, run_id)
+		self.backbone_run_id = run_id
 
 		backbone: pl.LightningModule = hydra.utils.instantiate(cfg["module"])
 

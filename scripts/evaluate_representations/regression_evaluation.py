@@ -74,11 +74,15 @@ def build_backbone_to_pretrain(
     backbone_to_pretrain: dict[str, str] = {}
 
     for pretrain_type, backbone_ids in backbones_by_pretrain.items():
+        
         if not isinstance(backbone_ids, list):
-            raise TypeError(
-                f"backbones_by_pretrain['{pretrain_type}'] must be a list of backbone ids, "
-                f"got {type(backbone_ids)}"
-            )
+            if isinstance(backbone_ids, str):
+                backbone_ids = [backbone_ids,]
+            else:
+                raise TypeError(
+                    f"backbones_by_pretrain['{pretrain_type}'] must be a list of backbone ids, "
+                    f"got {type(backbone_ids)}"
+                )
 
         for backbone_id in map(str, backbone_ids):
             if backbone_id in backbone_to_pretrain:
@@ -663,37 +667,6 @@ def analyze_spatial_distributions_and_errors(
     return dunn_matrix
 
 
-# ----------------------------------------------------------------------------
-# Intraclass correlation
-# ----------------------------------------------------------------------------
-def icc1(df: pd.DataFrame, group_col: str, value_col: str) -> float:
-    """One-way random-effects ICC(1) for (possibly unbalanced) groups."""
-    groups = df.groupby(group_col)[value_col]
-    avg_group_size = groups.size().mean()
-    grand_mean = df[value_col].mean()
-
-    ms_between = (
-        groups.apply(lambda g: len(g) * (g.mean() - grand_mean) ** 2).sum() / (groups.ngroups - 1)
-    )
-    ms_within = (
-        groups.apply(lambda g: ((g - g.mean()) ** 2).sum()).sum() / (len(df) - groups.ngroups)
-    )
-
-    return (ms_between - ms_within) / (ms_between + (avg_group_size - 1) * ms_within)
-
-
-def per_group_icc(df: pd.DataFrame) -> None:
-    """Print ICC(1) of run-level median errors across backbones, per pretraining type."""
-    df_agg = (
-        df.groupby(["Pretraining_Type", "Backbone_ID", "Run_ID"])["Error_3D"]
-        .median()  # or mean, whichever matches the KW aggregation choice
-        .reset_index()
-    )
-    print("*" * 5, " ICC1 ", "*" * 5)
-    for pretrain, sub in df_agg.groupby("Pretraining_Type"):
-        print(pretrain, icc1(sub, group_col="Backbone_ID", value_col="Error_3D"))
-    print("-" * 20)
-
 
 # ----------------------------------------------------------------------------
 # Bayesian mixed models: plotting
@@ -825,8 +798,8 @@ def plot_lmm_spatial_facets(model, results, palette: dict[str, str]):
         preds_df.select_dtypes(include=["object", "category"]).columns,
     )
 
-    pretrain_order = ["Canalizing", "Agnostic", "Oracle", "Unimodal"]
-    ablation_order = ["Full", "No-Vis", "No-PPC"]
+    pretrain_order = [pt for pt in DEFAULT_PALETTE if pt in preds_df["Pretraining_Type"].values]
+    ablation_order = [ab for ab in ABLATION_MARKERS if ab in preds_df["Ablation"].values]
     regions = ["Fovea", "Parafovea", "Periphery"]
 
     region_col = _find_column(preds_df, "Eccentricity", "Eccentricity_Region")
@@ -840,7 +813,7 @@ def plot_lmm_spatial_facets(model, results, palette: dict[str, str]):
     for ax, region in zip(axes, regions):
         region_df = _filter_contains(preds_df, region_col, region)
 
-        for i, pt in enumerate(pretrain_order):
+        for i, pt in enumerate(palette.keys()):
             color = palette.get(pt, "#333333")
             pt_df = _filter_contains(region_df, pretrain_col, pt)
 
@@ -910,13 +883,13 @@ def fit_bayesian_model(formula: str, data: pd.DataFrame, build_only_first: bool 
 
 def linear_mixed_model(df: pd.DataFrame, eval_ctx: dict[str, Any]) -> None:
     """Pretraining_Type x Ablation model, with convergence diagnostics and plots."""
-    df_agg = aggregate_log_run_errors(df, ["Pretraining_Type", "Backbone_ID", "Run_ID", "Ablation"])
+    df_agg = aggregate_log_run_errors(df, ["Pretraining_Type", "Backbone_Run_ID", "Run_ID", "Ablation"])
     print(df_agg)
 
     formula = (
         "log_Error_3D ~ Pretraining_Type * Ablation + "
-        "(1 | Pretraining_Type:Backbone_ID) + "
-        "(1 | Pretraining_Type:Backbone_ID:Run_ID)"
+        "(1 | Pretraining_Type:Backbone_Run_ID) + "
+        "(1 | Pretraining_Type:Backbone_Run_ID:Run_ID)"
     )
     model, results = fit_bayesian_model(formula, df_agg, build_only_first=True)
 
@@ -924,7 +897,7 @@ def linear_mixed_model(df: pd.DataFrame, eval_ctx: dict[str, Any]) -> None:
     print("*" * 10)
     summary = az.summary(
         results,
-        var_names=["Pretraining_Type", "Ablation", "1|Pretraining_Type:Backbone_ID"],
+        var_names=["Pretraining_Type", "Ablation", "1|Pretraining_Type:Backbone_Run_ID"],
     )
     print(summary)
     print("*" * 10)
@@ -951,13 +924,13 @@ def linear_mixed_model(df: pd.DataFrame, eval_ctx: dict[str, Any]) -> None:
 def linear_mixed_model_regions(df: pd.DataFrame, eval_ctx: dict[str, Any]) -> None:
     """Pretraining_Type x Ablation x Eccentricity_Region model."""
     df_agg = aggregate_log_run_errors(
-        df, ["Pretraining_Type", "Backbone_ID", "Run_ID", "Ablation", "Eccentricity_Region"]
+        df, ["Pretraining_Type", "Backbone_Run_ID", "Run_ID", "Ablation", "Eccentricity_Region"]
     )
 
     formula = (
         "log_Error_3D ~ Pretraining_Type * Ablation * Eccentricity_Region + "
-        "(1 | Pretraining_Type:Backbone_ID) + "
-        "(1 | Pretraining_Type:Backbone_ID:Run_ID)"
+        "(1 | Pretraining_Type:Backbone_Run_ID) + "
+        "(1 | Pretraining_Type:Backbone_Run_ID:Run_ID)"
     )
     model, results = fit_bayesian_model(formula, df_agg)
 
@@ -1017,7 +990,7 @@ def load_trajectories(
 
 
 @hydra.main(
-    version_base="1.3.2", config_path="config/evaluation", config_name="toy_regression_evaluation"
+    version_base="1.3.2", config_path="config/evaluation", config_name="dist_regression_evaluation"
 )
 def main(cfg: DictConfig) -> None:
     eval_ctx = build_eval_context(cfg)

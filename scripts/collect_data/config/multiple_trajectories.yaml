@@ -4,6 +4,7 @@ defaults:
   - logpolar_cartesian
   - _self_
   - override hydra/sweeper: random
+  - override /hydra/launcher: joblib
 
 
 simulation:

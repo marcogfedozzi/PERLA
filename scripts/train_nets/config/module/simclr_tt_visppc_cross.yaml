@@ -3,8 +3,8 @@ defaults:
   - ppc_encoder: medium
   - optimizer: adam
   - optimizer@projector_optimizer:  adam
-  - projector@vis_projector:        small
-  - projector@multi2vis_projector:  medium
+  - projector@vis_projector:        small # use shallow projector for unimodal -> unimodal projection
+  - projector@multi2vis_projector:  medium # use deeper projectors for multimodal -> unimodal projection
   - projector@ppc_projector:        small
   - projector@multi2ppc_projector:  medium
   - projector@multi_projector:      small
@@ -15,20 +15,27 @@ defaults:
   - loss@loss.multi_ppc:  simclr_loss
   - _self_
 
+# All the numerical values written here were found after random sweeping with wandb
+
 _target_: perla.training.simclr_tt.LitVisPPC_Cross_SimCLR_TT
 
-dominant_eye: left
-ppc_key: qpos # actuation, limits, qpos, torque, velocity
+dominant_eye: left # which eye's image to encode (left, right, both)
+ppc_key: qpos # which component of proprioception to encode (actuation, limits, qpos, torque, velocity)
 
-detach_k_net: true
+detach_k_net: true # whether to apply stop gradient to the Key network
 
-
+# Different embedding sized can be used for each modality
 vis_encoder:
   embedding_size: 64
 
 ppc_encoder:
   embedding_size: 32
 
+# Even if all losses are SimCLR Losses, different temperatures can be specified,
+# leading to flatter or spikier softargmax distributions in the InfoNCE computation.
+# The `ignore_radius` is used to avoid considering as negatives elements from the same
+# trajectory closer than a given radius, as the observations might change too slowly
+# for any meaningful difference to be encoded.
 loss:
   vis:
     temperature: 0.05 # 0.1
@@ -53,6 +60,7 @@ projector_optimizer:
 intramodal_weight: 1.0
 intermodal_weight: 1.0
 
+# How slowly to update the EMA copy of the Query net
 k_net_ema_decay: 0.9 # 0.99
 
 vis_projector:
