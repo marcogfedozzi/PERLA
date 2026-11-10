@@ -94,9 +94,9 @@ As an example, consider the training process described below in [Self-Supervised
 @hydra.main(version_base="1.3.2", config_path="../config/training", config_name="default")
 def main(cfg: DictConfig):
 
-	...
-	
-	module: _LightningModule = hydra.utils.instantiate(cfg.module)
+    ...
+    
+    module: _LightningModule = hydra.utils.instantiate(cfg.module)
 ```
 
 Hydra requires to decorate the `main` function pointing at the default configuration file to use when running the script. Note that another configuration file can be instead using at runtime by specifying it in the command line
@@ -110,7 +110,7 @@ In the [default](/scripts/train_nets/config/default.yaml) config file used the a
 
 ```yaml
 defaults:
-	...
+    ...
   - variants/net: simclr_tt_visppc_cross
 ```
 
@@ -118,7 +118,7 @@ We could change the entire structure of the network by simply pointing to anothe
 
 ```yaml
 defaults:
-	...
+    ...
   - variants/net: simclr_tt_visppc
 ```
 
@@ -276,9 +276,9 @@ run_id_dict:
   Canalizing:
     <run_id1>
     <run_id2>
-		...
-	Agnostic:
-		...
+        ...
+    Agnostic:
+        ...
 ```
 
 The [bambi](https://bambinos.github.io/bambi/) library is used to fit a Hierarchical Bayesian Linear Mixed Model on the regression error, using the *pretraining type* (Canalizing, Agnostic, etc), the *ablation*, and the *foveation* of the object as fixed effects, and the `run_id`s of both the pretraning and probe networks as random intercepts.
@@ -313,11 +313,11 @@ This command will create 6 runs with all the combinations of parameters listed. 
 
 ```yaml
 hydra:
-	sweeper:
-		params:
-			simulation.seed: 0,1
-			policy/module/prereaching/field_params: mature,strong,weak
-			env/env/init_pose: sitting
+    sweeper:
+        params:
+            simulation.seed: 0,1
+            policy/module/prereaching/field_params: mature,strong,weak
+            env/env/init_pose: sitting
 ```
 
 and then the script only requires the `-m` flag from the command line
@@ -332,7 +332,7 @@ To use this sweeper instead of the default one it is necessary to point to it in
 
 ```yaml
 defaults:
-	...
+    ...
   - override hydra/sweeper: random
 ```
 
@@ -340,13 +340,13 @@ and then the parameters of the sweeper can be defined in the same way, with the 
 
 ```yaml
 hydra:
-	sweeper:
-		seed: 42
-		num_samples: 2
-		params:
-			simulation.seed: 0,1
-			policy/module/prereaching/field_params: mature,strong,weak
-			env/env/init_pose: sitting
+    sweeper:
+        seed: 42
+        num_samples: 2
+        params:
+            simulation.seed: 0,1
+            policy/module/prereaching/field_params: mature,strong,weak
+            env/env/init_pose: sitting
 ```
 
 This is particularly useful for collecting a large number of trajectories to form entire datasets with one command line and configuration file alone. Two configuration files are already provided in the [collect_data](/scripts/collect_data/) directory of scripts as a reference: [multi_collect.yaml](/scripts/collect_data/config/multi_collect.yaml) and [multi_collect_probe.yaml](/scripts/collect_data/config/multi_collect_probe.yaml).
