@@ -16,7 +16,7 @@ palette:
   Canalizing: "#0072B2"
   Agnostic:   "#009E73"
   Oracle:     "#D55E00"
-  #Unimodal:   "#7570B3"
+  #Unimodal:   "#CC79A7"
 
 backbones_by_pretrain:
   Canalizing: 095bc6bc #6265dd63, 374ab057, 60016d19 # ???

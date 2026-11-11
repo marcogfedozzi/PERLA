@@ -7,8 +7,6 @@ import os
 from typing import Callable, Optional, Dict, Tuple
 import mujoco
 
-from gymnasium.envs.mujoco.mujoco_rendering import MujocoRenderer
-
 class _BaseEnvRenderer():
 
 	def __init__(self, env: MIMoToysEnv, *args, **kwargs):
@@ -33,6 +31,8 @@ class RGBRenderer(_BaseEnvRenderer):
 			codec = 'MP4V',
 			to_cartesian: bool = True,
 			cam_config: Optional[Dict] = None,
+			height=480,
+			width=480,
 			*args, **kwargs):
 		"""
 		img_eye_func is a callable to be applied to the image gotten from the eye before drawing it.
@@ -44,18 +44,25 @@ class RGBRenderer(_BaseEnvRenderer):
 		
 		super().__init__(env)
 
-		print(f"---- {cam_config} ----")
 
 		if cam_config is None or not cam_config:
 			cam_config = {
-					"lookat": self.env.scene_data["mimo_pos"] + np.asanyarray([0,0,0.3]),
+					"trackbodyname": "head",
 					"distance": 2,
 					"azimuth": self.env.scene_data["mimo_angle"] * 180 / np.pi - 120,
 					"elevation": -20
 				}
 
+		self.renderer = mujoco.Renderer(self.env.model, height=height, width=width)
+		self.cam = mujoco.MjvCamera()
 
-		self.renderer = MujocoRenderer(self.env.model, self.env.data, cam_config)
+		self.cam.type = mujoco.mjtCamera.mjCAMERA_TRACKING
+		self.cam.trackbodyid = env.model.body(cam_config["trackbodyname"]).id
+		self.cam.distance = cam_config["distance"]
+		self.cam.elevation = cam_config["elevation"]
+		self.cam.azimuth = cam_config["azimuth"]
+
+		#v = self.renderer._get_viewer("rgb_array")
 
 		self.eye_name = eye_name
 		self.out_video = None
@@ -95,10 +102,12 @@ class RGBRenderer(_BaseEnvRenderer):
 		# orient camera before rendering
 		
 		# Get image
-		#img_out = self.env.render() # Check not None (render_mode=rgb_array)
+		self.renderer.update_scene(self.env.data, camera=self.cam)
 
-		img_out = self.renderer.render("rgb_array", camera_name=self.env.camera_name)
+		img_out = self.renderer.render()
 
+		if td is None:
+			return cv.cvtColor(img_out, cv.COLOR_RGB2BGR)
 
 		h_out, w_out = img_out.shape[:2]
 		
@@ -118,14 +127,13 @@ class RGBRenderer(_BaseEnvRenderer):
 
 		# First POV 
 		img_eye_resized = cv.resize(img_eye, (new_w_eye, h_out), interpolation=cv.INTER_NEAREST)
-
 		
 		# Edit image if needed
 
 		combined_img = cv.cvtColor(np.concatenate([img_out, img_eye_resized], axis=1), cv.COLOR_RGB2BGR)
 
 		return combined_img
-
+	
 
 class VideoRGBRenderer(RGBRenderer):
 	
@@ -172,8 +180,6 @@ class VideoRGBRenderer(RGBRenderer):
 
 		combined_img = super().render(td, img_eye_func_kwargs)
 		
-		#print(f"---- {self.env.data.body('upper_body').xpos=} ----")
-		#print(f"---- {self.env.data.body('head').xpos=} ----")
 
 		if not self._is_init:
 			fourcc = cv.VideoWriter_fourcc(*self.codec)
@@ -188,6 +194,7 @@ class VideoRGBRenderer(RGBRenderer):
 
 		
 	def close(self):
+		super().close()
 		try:
 			self.out_video.release()
 		except AttributeError:

@@ -14,6 +14,7 @@ from tqdm import tqdm
 import torchrl
 
 import numpy as np
+import mujoco
 
 import perla
 from perla.actors import CoordinatedPolicy
@@ -53,38 +54,31 @@ def main(cfg: DictConfig):
 	if cfg.simulation.n_pre_steps > 0:
 		with env.set_toy_control(False):
 			td = env.rollout(cfg.simulation.n_pre_steps)[-1]
-	env.render()
 
 	if env.init_pose.name == "sitting":
 		cam_config = {
-			"lookat": env.data.body("upper_body").xpos + np.asanyarray([0,0,0.3]),
+			"trackbodyname": "head",
 			"distance":1.5,
 			"azimuth": env.scene_data["mimo_angle"] * 180 / np.pi - 45,
 			"elevation": -40
 		}
 	elif env.init_pose.name == "supine":
 
-		print(f"---- {env.data.site('eef:head').xpos=} ----")
-		print(f"---- {env.data.body('head').xpos=} ----")
-		print(f"---- {env.data.body('upper_body').xpos=} ----")
-		print(f"---- {env.data.body('mimo_location').xpos=} ----")
-
-		frame = OffsetFrame(env, "mimo_location", "body", np.array([0,0,10])) # no idea why [0,0,10 worked here]
-		print(f"---- {frame.xpos=} ----")
-
 		cam_config = {
-			"lookat": frame.xpos,
-			"distance": 1.5,
-			"azimuth": env.scene_data["mimo_angle"] * 180 / np.pi - 120,
-			"elevation": -30
+			"trackbodyname": "head",
+			"distance": 2,
+			"azimuth": env.scene_data["mimo_angle"] * 180 / np.pi - 135,
+			"elevation": -10
 		}
 	else:
 		cam_config = None
 
 
 	render_kwargs = {
-		"codec": "mp4", # change the format to 'png' to instead store the frames as separate images
-		"cam_config": cam_config
+		"codec": "png", #"png", #"mp4", # change the format to 'png' to instead store the frames as separate images
+		"cam_config": cam_config,
+		"width": 480,
+		"height": 480
 	}
 
 
@@ -96,10 +90,13 @@ def main(cfg: DictConfig):
 
 				td_waction = policy(td)
 
+				#td_waction["action"] = torch.zeros_like(td_waction["action"])
+
 				stepped_td = env.step(td_waction)
 
 				td = torchrl.envs.step_mdp(stepped_td)
 
+				#renderer.render(None)
 				renderer.render(td)
 
 				step_bar.update()
