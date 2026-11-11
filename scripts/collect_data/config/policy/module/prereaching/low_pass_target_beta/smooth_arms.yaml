@@ -1,4 +1,4 @@
 head: 0.1
-eyes: 1e-6
+eyes: 0.01 #1e-6
 left_hand: 0.3
 right_hand: 0.3

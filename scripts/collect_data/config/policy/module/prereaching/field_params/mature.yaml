@@ -16,7 +16,7 @@ eyes:
     s: 1
     pow: 2
   viscosity:
-    k: [0, 0.4]
+    k: [0, 0.6]
 arms: 
   translation:
     k: 50 # 50

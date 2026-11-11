@@ -5,6 +5,9 @@ from perla.envs import MIMoToysEnv
 import numpy as np
 import os
 from typing import Callable, Optional, Dict, Tuple
+import mujoco
+
+from gymnasium.envs.mujoco.mujoco_rendering import MujocoRenderer
 
 class _BaseEnvRenderer():
 
@@ -23,12 +26,14 @@ class NoneRenderer(_BaseEnvRenderer):
 
 class RGBRenderer(_BaseEnvRenderer):
 	MAX_FPS = 20
+	
 
 	def __init__(self, env: MIMoToysEnv, output_path, fps,
-			  eye_name: str | Tuple[str, str], img_eye_func: Optional[Callable] = None,
-			  codec = 'MP4V',
-				to_cartesian: bool = True,
-			  *args, **kwargs):
+			eye_name: str | Tuple[str, str], img_eye_func: Optional[Callable] = None,
+			codec = 'MP4V',
+			to_cartesian: bool = True,
+			cam_config: Optional[Dict] = None,
+			*args, **kwargs):
 		"""
 		img_eye_func is a callable to be applied to the image gotten from the eye before drawing it.
 			Parameters can be passed during teh `render` call. This can be used for example to draw
@@ -38,6 +43,19 @@ class RGBRenderer(_BaseEnvRenderer):
 		"""
 		
 		super().__init__(env)
+
+		print(f"---- {cam_config} ----")
+
+		if cam_config is None or not cam_config:
+			cam_config = {
+					"lookat": self.env.scene_data["mimo_pos"] + np.asanyarray([0,0,0.3]),
+					"distance": 2,
+					"azimuth": self.env.scene_data["mimo_angle"] * 180 / np.pi - 120,
+					"elevation": -20
+				}
+
+
+		self.renderer = MujocoRenderer(self.env.model, self.env.data, cam_config)
 
 		self.eye_name = eye_name
 		self.out_video = None
@@ -73,9 +91,14 @@ class RGBRenderer(_BaseEnvRenderer):
 
 		if self.step % self.write_every > 0:
 			return
+
+		# orient camera before rendering
 		
 		# Get image
-		img_out = self.env.render() # Check not None (render_mode=rgb_array)
+		#img_out = self.env.render() # Check not None (render_mode=rgb_array)
+
+		img_out = self.renderer.render("rgb_array", camera_name=self.env.camera_name)
+
 
 		h_out, w_out = img_out.shape[:2]
 		
@@ -107,10 +130,10 @@ class RGBRenderer(_BaseEnvRenderer):
 class VideoRGBRenderer(RGBRenderer):
 	
 	def __init__(self, env: MIMoToysEnv, output_path, fps, 
-			  eye_name: str | Tuple[str, str], img_eye_func: Optional[Callable] = None,
-			  codec = 'MP4V',
-				to_cartesian: bool = True,
-			  *args, **kwargs):
+			eye_name: str | Tuple[str, str], img_eye_func: Optional[Callable] = None,
+			codec = 'MP4V',
+			to_cartesian: bool = True,
+			*args, **kwargs):
 		"""
 		img_eye_func is a callable to be applied to the image gotten from the eye before drawing it.
 			Parameters can be passed during teh `render` call. This can be used for example to draw
@@ -119,7 +142,7 @@ class VideoRGBRenderer(RGBRenderer):
 			the source to avoid too high fps
 		"""
 		
-		super().__init__(env, output_path, fps, eye_name, img_eye_func, codec, to_cartesian)
+		super().__init__(env, output_path, fps, eye_name, img_eye_func, codec, to_cartesian, *args, **kwargs)
 
 		self.out_video = None
 	
@@ -148,6 +171,9 @@ class VideoRGBRenderer(RGBRenderer):
 		# Edit image if needed
 
 		combined_img = super().render(td, img_eye_func_kwargs)
+		
+		#print(f"---- {self.env.data.body('upper_body').xpos=} ----")
+		#print(f"---- {self.env.data.body('head').xpos=} ----")
 
 		if not self._is_init:
 			fourcc = cv.VideoWriter_fourcc(*self.codec)
