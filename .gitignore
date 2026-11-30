@@ -67,7 +67,10 @@ tmp-data
 ## Visuals ##
 
 toys4k
-room_textures
+room_textures/ceil/*.png
+room_textures/deco/*.png
+room_textures/floor/*.png
+room_textures/wall/*.png
 
 ## Hydra logs ##
 
@@ -99,3 +102,8 @@ mount_data.sh
 ## Un-Ignore files even if they match above patterns ##
 
 !media/*
+
+!room_textures/ceil/ceiling*.png
+!room_textures/deco/decoration*.png
+!room_textures/floor/floor*.png
+!room_textures/wall/wall*.png
