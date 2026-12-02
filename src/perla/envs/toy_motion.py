@@ -36,7 +36,7 @@ class MIMoToysEnv(MIMoCustomEnv):
 				 toy_controller: AMCtrl,
 				 touch_params: Dict,
 
-				 frame_skip: int = 1,
+				 frameskip: int = 1,
 
 				 vestibular_params=None,
 				 actuation_model=SpringDamperModel,
@@ -52,21 +52,21 @@ class MIMoToysEnv(MIMoCustomEnv):
 				 reference_body_name="mimo_location",
 				 **kwargs,
 	):
-		
+
 		self.ver = MIMo_version
 		self.init_pose: BodyPose = init_pose
 
 		self.scene_composer: SceneComposer = scene_composer
-		
+
 		self.scene_data = self.scene_composer.make_scene()
 		self.scene_composer.write_scene_file()
 
-
 		super().__init__(self.scene_composer.output_scene_file,
 				 self.init_pose.fixed_joint_posture,
-				 frame_skip, proprio_params, touch_params, vision_params, vestibular_params,
+				 frameskip, proprio_params, touch_params, vision_params, vestibular_params,
 				 actuation_model, goals_in_observation, done_active, proprio_class, touch_class,
 				 vision_class, vestibular_class, **kwargs)
+
 
 		# WARN: self.toy_ctrl needs to be reset before usage, as it is initialized
 		# with num_toys=-1, as the scene file is not yet created at this point.

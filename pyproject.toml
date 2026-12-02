@@ -53,10 +53,6 @@ Homepage = "https://gitlab.iit.it/cognitiveInteraction/perla"
 [tool.uv.build-backend]
 module-root = "src"
 
-[tool.uv.workspace]
-members = [
-    "MIMo"
-]
 
 [tool.uv.sources]
-mimo = { workspace = true }
+mimo = { path = "MIMo", editable = true }

@@ -100,6 +100,7 @@ def main(cfg: DictConfig):
 	random.seed(cfg.simulation.seed)
 
 
+	
 	# -- Environment -- #
 
 	env: MIMoToysEnv = perla.utils.make_env(cfg)
@@ -107,6 +108,7 @@ def main(cfg: DictConfig):
 	# -- Policy -- #
 
 	policy: CoordinatedPolicy = perla.utils.make_policy(cfg, env)
+
 
 	# -- Preparation -- #
 
